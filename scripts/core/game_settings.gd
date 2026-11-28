@@ -72,6 +72,8 @@ const DEFAULTS := {
 	"character_voices": "wordless",
 	## C-LOD: detail postav v dálce (0 nízký – rychlejší, 1 střední, 2 vysoký). Jen prezentace tohoto klienta.
 	"crowd_detail": 1,
+	## Adaptivní hudba „Tíha“ podle tlaku domácnosti (dluhy, hádky, skleslost). Jen prezentace tohoto hráče.
+	"adaptive_music": true,
 }
 
 ## Sprostá slova pro cenzuru (kmeny; porovnává se začátek slova bez diakritiky na malých písmenech).

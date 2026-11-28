@@ -1,0 +1,80 @@
+@@@FILE res://main.gd
+@@@OLD
+## Stupeň napětí dvojice: 0 nic, 1 dusno, 2 studená válka (ColdWar). Jen autorita, jinak 0.
+@@@NEW
+# ---------------------------------------------------------------- adaptivní hudba „Tíha“ (f, 27. 11. 2026 večer)
+# Autorita spočítá pro postavu malý soukromý snapshot tlaku domácnosti (ScoreSnapshot); vlastníkovi jde v net_detail.
+# Dopisy domů (upomínka, výzva k vystěhování, dopis z policie) zvednou počítadlo – klient podle změny zahraje cue.
+
+const ScoreSnapshot := preload("res://scripts/sim/score_snapshot.gd")
+## Testy / ladění: false = snapshot vždy prázdný (hudba domácnosti mlčí).
+var score_enabled := true
+var _score_letters := {}  # jméno postavy -> počet dopisů (jen běhový stav, neukládá se)
+
+
+## Přišel dopis domů: adresátům (kdo ho doma uvidí) se zvedne počítadlo. Jen autorita.
+func score_letter(who: Array) -> void:
+	if not _gossip_authority():
+		return
+	for s in who:
+		if s == null or not is_instance_valid(s) or not s.has_method("command"):
+			continue
+		var n := String(s.sim_name)
+		_score_letters[n] = mini(int(_score_letters.get(n, 0)) + 1, ScoreSnapshot.MAX_LETTERS)
+		s.set("_detail_dirty", true)
+	if _score_letters.size() > 64:
+		var alive := {}
+		for s in sims:
+			if is_instance_valid(s):
+				alive[String(s.sim_name)] = true
+		for k in _score_letters.keys():
+			if not alive.has(k):
+				_score_letters.erase(k)
+
+
+## Snapshot tlaku pro postavu s (soukromý – jen autorita; jinde prázdný).
+func score_snapshot(s: Node) -> Dictionary:
+	if not score_enabled or s == null or not is_instance_valid(s) or not _gossip_authority() or not s.has_method("command"):
+		return ScoreSnapshot.empty()
+	return ScoreSnapshot.compute(self, s, int(_score_letters.get(String(s.sim_name), 0)))
+
+
+## Stupeň napětí dvojice: 0 nic, 1 dusno, 2 studená válka (ColdWar). Jen autorita, jinak 0.
+@@@FILE res://scripts/sim/sim_agent.gd
+@@@OLD
+	return {"traits": trait_ids.duplicate(), "moodlets": ml, "rel": rel, "mem": mem,
+		"queue": player_queue.size(), "mind": mental.detail(mental_cfg()), "grudge": grudge}
+@@@NEW
+	var d := {"traits": trait_ids.duplicate(), "moodlets": ml, "rel": rel, "mem": mem,
+		"queue": player_queue.size(), "mind": mental.detail(mental_cfg()), "grudge": grudge}
+	# Adaptivní hudba: soukromý tlak domácnosti (jen vlastník postavy, viz ScoreSnapshot).
+	if world != null and is_instance_valid(world) and world.has_method("score_snapshot"):
+		d["score"] = world.score_snapshot(self)
+	return d
+@@@FILE res://scripts/sim/bills_hooks.gd
+@@@OLD
+		"late_fee":
+			for x in _adults_home(world):
+@@@NEW
+		"late_fee":
+			if world.has_method("score_letter"):
+				world.score_letter(_adults_home(world))
+			for x in _adults_home(world):
+@@@OLD
+		"evict_notice":
+			for x in _live(world):
+@@@NEW
+		"evict_notice":
+			if world.has_method("score_letter"):
+				world.score_letter(_live(world).filter(func(x): return _adult(x)))
+			for x in _live(world):
+@@@FILE res://scripts/sim/hustle_hooks.gd
+@@@OLD
+		if not BillsHooks._adults_home(world, n).is_empty():
+			var amount: int = hustle_of(world).reveal(n)
+@@@NEW
+		if not BillsHooks._adults_home(world, n).is_empty():
+			if world.has_method("score_letter"):
+				world.score_letter(BillsHooks._adults_home(world, n) + [s])
+			var amount: int = hustle_of(world).reveal(n)
+@@@END

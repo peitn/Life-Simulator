@@ -12,6 +12,7 @@ const Preview := preload("res://scripts/ui/character_preview.gd")
 const SliderEditor := preload("res://scripts/ui/personality_slider_editor.gd")
 const AppearanceEditor := preload("res://scripts/ui/appearance_slider_editor.gd")
 const VoiceEditor := preload("res://scripts/ui/voice_editor.gd")
+const StoryEditor := preload("res://scripts/ui/story_editor.gd")
 
 var _clothing_studio: Control
 var main: Node
@@ -23,7 +24,7 @@ var _height: SpinBox
 var _grammar: OptionButton
 var _gender: OptionButton
 var _hair: OptionButton
-var _trait: OptionButton
+var _story: VBoxContainer
 var _style: OptionButton
 var _visual_preview: VBoxContainer
 var _sliders: VBoxContainer
@@ -125,13 +126,6 @@ func _ready() -> void:
     studio_button.text = "Dílna oblečení — vytvořit vlastní kus"
     studio_button.pressed.connect(_open_clothing_studio)
     body.add_child(studio_button)
-    _trait = OptionButton.new()
-    _trait.name = "StartingTrait"
-    for id in Schema.TRAIT_SLIDERS:
-        _trait.add_item(String(Schema.TRAIT_SLIDERS[id]))
-        _trait.set_item_metadata(_trait.item_count - 1, String(id))
-    _label_field(body, "Výchozí osobnostní rys", _trait)
-    _trait.item_selected.connect(_on_trait_selected)
     _visual_preview = Preview.new()
     body.add_child(_visual_preview)
     _appearance = AppearanceEditor.new()
@@ -142,6 +136,12 @@ func _ready() -> void:
     _voice = VoiceEditor.new()
     _voice.voice_changed.connect(_on_voice_changed)
     body.add_child(_voice)
+    body.add_child(HSeparator.new())
+    # C7b: Povaha (výrazné rysy s rozpočtem, aspirace) a Příběh (rodina, dětství, práce, město, příběh,
+    # volitelné těžké zkušenosti jen podle nastavení obsahu). Jemné ladění rysů zůstává v posuvnících níže.
+    _story = StoryEditor.new()
+    _story.story_changed.connect(_on_story_changed)
+    body.add_child(_story)
     body.add_child(HSeparator.new())
     _sliders = SliderEditor.new()
     _sliders.custom_minimum_size = Vector2(0, 370)
@@ -202,9 +202,7 @@ func _refresh() -> void:
     _select_metadata(_grammar, String(data["identity"]["grammar"]))
     _select_metadata(_gender, String(data["identity"]["gender_identity"]))
     _select_metadata(_hair, String(data["hair"]["style"]))
-    var traits: Array = data["personality"].get("traits", [])
-    if not traits.is_empty():
-        _select_metadata(_trait, String(traits[0]))
+    _story.load_data(data)
     _age.set_value_no_signal(float(data["body"]["age"]))
     _height.set_value_no_signal(float(data["body"]["height_cm"]))
     _visual_preview.show_draft(data)
@@ -254,12 +252,17 @@ func _on_hair_selected(index: int) -> void:
     data["hair"]["style"] = _hair.get_item_metadata(index)
     _push(data, "Hair")
 
-func _on_trait_selected(index: int) -> void:
-    if index < 0 or index >= _trait.item_count:
+## C7b: změny ze sekce Povaha a příběh. StoryEditor.apply_changes slučuje jen pole z bílé listiny;
+## celý koncept stejně znovu validuje Main.create_offline_character (strict + nastavení obsahu).
+func _on_story_changed(changes: Dictionary, description: String, coalesce: String) -> void:
+    if not _session.is_open():
         return
     var data: Dictionary = _session.draft()
-    data["personality"]["traits"] = [String(_trait.get_item_metadata(index))]
-    _push(data, "Starting trait")
+    if not StoryEditor.apply_changes(data, changes):
+        return
+    # Předvolba rysů mění i spojité posuvníky → překreslit je; texty a výběry ne (kurzor zůstane na místě).
+    var redraw: bool = changes.has("personality") and (changes["personality"] as Dictionary).has("trait_levels")
+    _push(data, description, redraw, coalesce)
 
 
 func _on_style_selected(index: int) -> void:

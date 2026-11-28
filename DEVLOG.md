@@ -1,3 +1,71 @@
+## 2026-11-28 ~20:50 UTC — Claude scheduled run `main-claude-20261128b-story`
+- Zadání vrací TVORBU POSTAVY jako prioritu (ROADMAP: C5 🟡, C6 ⬜, C7 🟡, C8 ⬜) → rotace (g) odložena. Přeplánování zbývajících běhů editoru v ROADMAP.md (C7b → C6a → C6b → C6c → C5-fin → C7c → C8), plán v místnosti #600.
+- **C7b Povaha a příběh** (scripts/ui/story_editor.gd, scripts/character/story_effects.gd): výrazné rysy jako předvolba s rozpočtem 4 bodů a konflikty, synchronizovaná se spojitými posuvníky (≥0,75 / ≤0,25); aspirace (max 2); rodina, dětství, minulé práce (max 3, nápověda startovního oboru kariéry), rodné město, krátký příběh (600 znaků, 12 řádků, živý filtr řídicích/bidi znaků, počítadlo); volitelné těžké zkušenosti jen při zapnutých tématech (sbalené, obsahová poznámka, při off se nenabízejí ani za běhu). Panel „Co to dělá“ a popis pro čtečku obrazovky u každé volby: mechanika rysů generovaná z Traits.DEFS, u aspirací/rodiny/dětství/traumat otevřeně „zatím jen příběh“. Rodově neutrální texty. Zapojeno do tvorby (místo jednoho rysu) i do úpravy postavy (hradlo _draft_mutable, server validuje strict).
+- Ověřeno: test_story_editor 106/106; regrese 12 sad + 2 SceneTree skripty PASS (viz AUDIT.md). Gemini flash-lite 6 nálezů (1 částečně přijat – accessibility_description, 5 zamítnuto s důvodem).
+- Poznatky: godot_check kontroluje jen 60 pevných skriptů (nové soubory nezachytí → GDScript.reload()); LineEdit.insert_text_at_caret v Godotu 4.7 nevysílá text_changed; Validator.clean_text ořezává okraje, pro psaní nevhodný.
+- Známé problémy: aspirace a traumata zatím bez herního dopadu (C7c / PTSD); vizuální QA jen headless.
+- GitHub: NEsynchronizováno – v plánované relaci chybí add_repo; HEAD c349df9. Render: žádný (UI, bez 3D změny). Blender nepoužit. Audio Engine nepoužit.
+- room_last_id: 601 (plán #600, shrnutí #601). room_files: beze změny; kód k review jako příloha NEodeslán (výstup nástroje ořezává base64) – klíčová pravidla vložena do zprávy #601, celé soubory v projektu a v HF záloze. AUDIT.md v místnosti neaktualizován (velikost; stav v #601 a v paměti).
+- Další krok: C6a – shell editoru se záložkami Tělo / Obličej / Kůže / Vlasy / Oblečení / Identita / Povaha / Příběh, ZÁKLAD/POKROČILÉ, focus graf klávesnice/gamepadu, škálování UI.
+
+## 2026-11-28 ~08:20 UTC — Claude scheduled run `main-claude-20261128a-moneygossip`
+- (c)/(g) **Drby z peněžních tajemství** (Grok #591/#594): GossipNetwork – nové pravdivé druhy `gambling` (content addiction, replika bez detailu), `dirty_money`, `police`; MONEY_SECRET_KINDS. Svědci = kdo se doma dozvěděl při odhalení prosázených peněz / kšeftu nebo dopisu z policie (GamblingHooks/HustleHooks._on_learn); přiznání drb nezakládá.
+- rumor_tip (oba hooks): drb o sázkách / kšeftech / policii, který se donese dospělému doma, zatímco tajemství trvá → šance 0,5 × víra na okamžité provalení (RNG posluchače, jen autorita, respektuje nastavení obsahu). Posluchač si pamatuje, že to začalo drbem.
+- Ověřeno: test_money_gossip 53/53; regrese PASS (gossip 116, gambling 128, hustle 138, rivalry 152, gossip_confront 97, save_game 46, bills 144, slander_cross_player 97, adult_social_integration 55, household_score 114, household_dynamics_slice 63, infidelity 157, net_protocol 34, multiplayer 67); godot_check 60/60. Gemini 3.5-flash 6 nálezů (1 částečně přijat – kontrola obsahu v main, 5 zamítnuto s důvodem, AUDIT.md).
+- Audio Engine: retry tools/fetch_score_audio.tscn znovu HTTP 429 → stemy „Tíha“ zůstávají syntetická náhrada (TODO).
+- GitHub: NEsynchronizováno – nástroj add_repo v plánované relaci chybí; HEAD c349df9. Render: žádný (bez 3D změny). Blender nepoužit.
+- Známé problémy: „doma“ = všichni dospělí na parcele (až budou NPC z města, omezit na domácnost); multiplayer test má občasné časování.
+- room_last_id: 599 (plán #596, Grok #597, review balík #598, shrnutí #599). room_files: beze změny (AUDIT.md v místnosti neaktualizován – 175 kB; stav v paměti a #599). Paměť 5a383c5d rev 40.
+- Návrh dalšího kroku: (g) drb „debt“ z návštěvy lichváře + skutečné vystěhování; relaps → citlivost okolí; (b) ořez stěn kamerou.
+
+## 2026-11-27 ~21:30 UTC — Claude scheduled run `main-claude-20261127b-score`
+- (f) **Adaptivní hudba „Tíha“ podle tlaku domácnosti**: NOVÉ scripts/sim/score_snapshot.gd (soukromý snapshot money/conflict/low/secret/letters, jen autorita, kvantizace 0,05, sanitizace), scripts/audio/household_score.gd (5 synchronních stemů, hystereze 0,35/0,2 + min. 20 s, plynulé přechody, strop vrstev, rychlý čas tišeji, zvuk dopisu, vypnutí v nastavení), main.gd (score_letter, score_snapshot), SimAgent._build_detail (score v net_detail vlastníkovi), BillsHooks (upomínka, výzva k vystěhování → dopis), HustleHooks (dopis z policie), Infidelity.has_secret_affair, AudioManager (choose_track/play_music „tiha“), EngineSfx (odchod/návrat z domu podle veřejného away), GameSettings adaptive_music + přepínač v menu.
+- Audio Engine: MIDI tiha_bed/money/conflict/low/secret (60 BPM, 32 doby) vyrenderovány (Surge Subtle Pad + Sub 1, Sub Perc; GM Tremolo Strings, Piano, Celesta; šablony pro SFX), uloženy v knihovně Audio Engine lifesim (midi/, sounds/tiha/). Přenos do Godotu SELHAL (HTTP 429 z peiti-audio-mcp.hf.space/files pro server Godotu, HTTPRequest i lib_add) → NÁHRADA tools/score_fallback.gd (synth.gd, stejné noty). TODO: tools/fetch_score_audio.tscn v dalším běhu.
+- Ověřeno: test_household_score 114/114; regrese PASS (audio_engine_sfx 220, audio_tone 222, voice 110, bills 144, hustle 138, infidelity 157, gambling 128, cold_war 72, career 146, save_game 46, net_protocol 34, player_commands 40, emotional_hud 11, mp_reconnect 72, household_dynamics_slice 63, full_playable_slice 87, psyche_presentation 19, --test); multiplayer 66/67 → 67/67 po opakování (časování); godot_check 60/60.
+- Audit: Gemini 3.5-flash 2 kola (1 přijat – SILENT_DB −80 dB, ostatní zamítnuto/artefakty zkrácení, viz AUDIT.md); Grok #594 – přijato vypnutí v nastavení + test přechodů, průměr domácnosti zamítnut (soukromí); ChatGPT bez odpovědi (#593).
+- Známé problémy: skutečné rendery Audio Engine nepřeneseny; poslech neověřen (headless); test_multiplayer časově citlivý.
+- GitHub: NEsynchronizováno – nástroj add_repo v relaci chybí (ToolSearch nic); HEAD c349df9. Render: žádný (bez 3D změny). Blender nepoužit.
+- room_last_id: 595 (plán #593, Grok #594, shrnutí #595). room_files: beze změny. Paměť 5a383c5d rev 39.
+- Návrh dalšího kroku: přenést rendery Audio Engine (fetch_score_audio); rotace (g) – drby z odhalení kšeftu/hazardu (Grok #591/#594), relaps a citlivost, skutečné vystěhování; (b) ořez stěn kamerou.
+
+## 2026-11-27 ~09:00 UTC — Claude scheduled run `main-claude-20261127a-hustle`
+- (g) **K2 šedá ekonomika a drobná kriminalita**: NOVÉ scripts/sim/hustle.gd (Hustle v1) – 3 kšefty mimo parcelu (fuška načerno 7–15 h / 4 h / 550–950 kr; překupování 10–21 h / 2 h / 500–1700 kr, méně při vysoké pozornosti; krádež v obchodě 8–20 h / 1 h / 120–380 kr), max 1 kšeft denně, jen 18+, pozornost policie (heat, −0,035/den), šance na chycení (základ + 0,35·heat, praxe max −30 %, strop 0,6), pokuty (krádež 1200, překupování 3000), záznam v rejstříku (překupování vždy, krádež od 2. přestupku do 30 dní), kontrola úřadu u fušky při podpoře (12 %, podpora pryč + 2500), tajný příjem → večerní odhalení, přiznání, slib skončit (14 dní, porušení = relaps), AI 1 kostka denně v okně 10–15 h jen pod finančním tlakem, úklid záznamů bez historie, striktní snapshot.
+- NOVÉ scripts/sim/hustle_hooks.gd: výdělek do lot.funds (kniha „hustle“), pokuta z rozpočtu a zbytek jako účet „fine“, vina (poctiví) / adrenalin (nepoctiví), dopis z policie domů (vztah, křivda, studená válka s partnerem, padá tajemství – jen když je někdo doma), revoke_benefits, odhalení/přiznání/slib, AI vstupy (napětí účtů, směna dnes), HUD bez čísel.
+- ZMĚNĚNÉ: household_bills.gd (druh „fine“, exekutor po 28 dnech po splatnosti, revoke_benefits), career.gd (job_search record_penalty), career_hooks.gd (postih z rejstříku), household_dynamics.gd, main.gd (hustle_* API, tick, HUD), sim_agent.gd (AI, odchod na kšeft s vlastní replikou, _finish), action_library.gd (5 akcí), net_session.gd (validace), game_save.gd (dynamics.hustle), hud.gd (filtr).
+- **Testy:** NOVÝ tests/test_hustle 138/138; regrese PASS bills 144, career 146, gambling 128, save_game 46, player_commands 40, multiplayer 67, net_protocol 34, household_dynamics_slice 63, cold_war 72, door_force 82, substances 40, infidelity 157, h4b_server_persistence 110, mp_reconnect 72; godot_check 60/60.
+- **Audit:** Gemini 3.5-flash 10 nálezů – 1 přijat (úklid záznamů), 9 zamítnuto s důvodem (AUDIT.md); self-review oprava (tajemství při chycení bez nikoho doma). ChatGPT bez odpovědi (#590).
+- **Render:** žádný (bez 3D změny). Blender nepoužit.
+- **GitHub:** NEsynchronizováno – v plánované relaci chybí nástroj add_repo; HEAD c349df9.
+- **Známé:** kšefty nemají vizuál ani zvuk (postava jen odejde); policie je abstraktní (žádné vyšetřování, žádné NPC policisté); žádné obsahové nastavení pro kriminalitu (je součástí základního tónu hry).
+- **Další krok:** rotace (f) zvuk – adaptivní hudba podle napětí domácnosti (dluhy, hádky, deprese) přes Audio Engine + zvuky odchodu/policejního dopisu; v (g) později skutečné vystěhování a zastavárna/herna ve městě; v (b) ořez stěn kamerou.
+- Zálohy originálů: previews/automation-backups/main-claude-20261127a/*.bak.
+- room_last_id: 592 (plán #590, Grok #591 – zapracováno/otevřené body v paměti, shrnutí #592). room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 rev 36 (výňatek běhu), ROADMAP.md 7164b3b50b234125b12ea520a3eed70f neaktualizován (velikost). Paměť 5a383c5d rev 38.
+- Otevřené z Grok #591: ENet test soukromí kšeftů druhým klientem, napojení odhalení na GossipNetwork.
+
+## 2026-11-26 ~20:40 UTC — Claude scheduled run `main-claude-20261126b-force`
+- (b)/(c) **B4b-3 trucování a vyražení dveří**: DoorPrivacy v2 (scripts/sim/door_privacy.gd) – důvod zámku „sulk“ (3 h) se sokem `from`, paměť hádek `conflicts` (TTL 2 h, max 32, ukládá se), vyražené dveře `broken` (max 16, ukládá se), `sulk_open_chance` (≤ 35 %), `force_chance` (vztek ≥ 60, vztah ≤ 20, max 50 %), migrace save v1 → v2 (+ kontrola po migraci).
+- HouseholdDynamics: hádka/urážka → `privacy.note_conflict` oběma. UtilityPlanner: coping „hide“ × (1 + 2·sulk_urge), urge = čerstvost hádky × (0,4 + 0,6·vztek). Stažení do postele po hádce = trucování; sokovi otevře zřídka, ostatním jako „chce být o samotě“.
+- PrivacyHooks: `force_door` (jen zamčené dveře, do 1,8 m, ne vlastní zámek, ne ze spánku): odemčeno + rozbité; oběť/uvnitř −18/−10 vztah, strach, bezpečí, stres, moodlet, ColdWar „insult“; svědci do 10 m −3; aktér krátká úleva od vzteku, ale vždy ostuda (+ vina, když oběť měl rád). `ai_try_force` (po odmítnutí, RNG postavy, max 1×/den), `repair` (1800 kr z rozpočtu, `door_repair` v knize), zámečník po dni jen s penězi. Rozbité dveře nejdou zamknout (`door_broken` v main.lot_apply_action).
+- Síť: LOT_KINDS + `force` / `repair` (1 argument, valid_int, přísný limiter, aktér = postava hráče). UI: tlačítka Vyrazit (K) / Opravit v režimu zařizování, HUD řádky (trucuješ – s kým; vyražené dveře a cena).
+- **Testy:** NOVÝ tests/test_door_force 82/82; regrese PASS door_privacy 89, door_locks 119, lot_doors 154, save_game 46, net_protocol 34, multiplayer 67, cold_war 72, household_dynamics_slice 63, player_commands 40, gambling 128, bills 144, h4b_server_persistence 110; godot_check 60/60.
+- **Audit:** Gemini 3.5-flash přetížený → 3.5-flash-lite: 10 nálezů, 2 přijaty (kontrola po migraci v1, ostuda aktéra vždy), 1 částečně (vlastnictví parcely – až budou cizí parcely ve městě), 7 zamítnuto s důvodem (AUDIT.md). ChatGPT bez odpovědi (#588).
+- **Render:** žádný (bez nové 3D geometrie; vizuál rozbitého křídla zatím chybí – TODO). Blender nepoužit.
+- **GitHub:** NEsynchronizováno – v plánované relaci chybí nástroj add_repo; HEAD c349df9.
+- **Známé:** klient nevidí, že jsou dveře rozbité (stav jen na autoritě; tlačítko Opravit u klienta vždy aktivní, rozhodne server); vyražení hráčem vyžaduje, aby postava stála u dveří (žádný automatický příchod); ořez stěn kamerou zbývá.
+- **Další krok:** rotace (g) – K2 nelegální kariéry + skutečné vystěhování + herna ve městě; v (b) později ořez stěn kamerou, vizuál rozbitých dveří a replikace stavu `broken` klientům.
+- Zálohy originálů: previews/automation-backups/main-claude-20261126b/*.bak.
+- room_last_id: 589 (plán #588, shrnutí #589). room_files: beze změny. Paměť 5a383c5d rev 37.
+
+## 2026-11-26 ~08:30 UTC — Claude scheduled run `main-claude-20261126a-gambling`
+- (g) Hazard se skutečnými penězi: GamblingLedger (scripts/sim/gambling.gd) + GamblingHooks; vklad z rozpočtu parcely (cash_out bez jména), house edge ~−10 %, honění ztrát zvedá vklad, skoro-výhra a velká výhra živí závislost, tajené prohry → večerní odhalení doma (vztah, křivda, studená válka u partnera), přiznání (confess_gambling), rejstřík vyloučených 60 dní (self_exclude) a relaps, denní limit 8 vkladů, server validuje. Save dynamics.gambling v1.
+- Testy: test_gambling 128/128; regrese PASS (14 sad, viz AUDIT); godot_check 60/60.
+- Audit: Gemini 3.5-flash-lite 6 nálezů (1 přijat částečně – odhalení večer a jen před bdělými, 5 zamítnuto s důvodem). ChatGPT bez odpovědi.
+- GitHub: NEsynchronizováno – v plánované relaci chybí nástroj add_repo; HEAD c349df9.
+- Render: žádný (bez 3D změny). Blender nepoužit.
+- Zálohy originálů: previews/automation-backups/main-claude-20261126a/*.bak.
+- room_last_id: viz CHECKPOINT (plán #585). room_files: beze změny (AUDIT.md v místnosti neaktualizován – velikost).
+- Další krok: (b)/(c) rotace – B4b-3 vyražení dveří / zamykání po hádce, nebo (g) K2 nelegální kariéry + skutečné vystěhování.
+
 
 ## 2026-11-23 ~22:13 UTC — main-fallback-1795471946-259735 — PARTIAL B4b hinge regression (test only)
 - No verified PRIMARY productive completion in prior 75min: latest main slander checkpoint mtime 1795463480 (~19:51 UTC); checked sequence, lock v3, history and source.
@@ -1121,3 +1189,29 @@
 - Zálohy originálů: previews/automation-backups/main-claude-20261124b/*.bak.
 - room_last_id: 578 (plán #577, shrnutí #578; Grok #576). room_files: AUDIT/ROADMAP v místnosti neaktualizovány (přenos base64 z Godotu do konektoru nejde). Paměť 5a383c5d.
 - Návrh dalšího kroku: rotace (b) B4b-2 – Blender assety dveří a oken, AI zamyká sama, prosba o odemčení; nebo (g) životní náklady a dluhy (napojit mzdy na nájem/jídlo).
+
+
+## 2026-11-25 ~07:55 UTC — `main-claude-20261125a-bills` — checkpoint: implementace HouseholdBills + BillsHooks (bez testu), godot_check 60/60.
+
+## 2026-11-25 ~08:40 UTC — Claude scheduled run `main-claude-20261125a-bills`
+- (g) **životní náklady a dluhy** ✅: NOVÉ scripts/sim/household_bills.gd (účty, eskalace, půjčky, podpora, tlak, AI, HUD, striktní snapshot), scripts/sim/bills_hooks.gd (dopady, zabavení, návštěva lichváře a odhalení dluhu, přiznání, třenice money, finanční stres), tests/test_bills.gd/.tscn, docs/household-bills.md.
+- ZMĚNĚNÉ: household_dynamics, action_library, sim_agent, main, game_save, net_session, hud; README, docs/roadmap, docs/testing, docs/multiplayer, ROADMAP, AUDIT.
+- Testy: test_bills 144/144; regrese PASS career 146, save_game 46, multiplayer 67, player_commands 40, household_dynamics_slice 63, net_protocol 34, lot_buy 111, cold_war 72, romance 113, emotional_hud 11, h4b_server_persistence 110, rivalry 152, door_locks 119, mp_reconnect 72, infidelity 157; godot_check 60/60.
+- Audit: Gemini 3.5-flash 7 nálezů – 2 přijaty, 2 částečně, 3 zamítnuty (AUDIT.md). ChatGPT bez odpovědi (#579).
+- POZOR: godot_check nezachytí chybu odvození typu (`var x := bool and ...`) – projeví se až při spuštění; vždy spouštět testy.
+- GitHub: NEsynchronizováno – v relaci chybí nástroj add_repo (HEAD c349df9). Render: žádný (bez 3D změny). Blender nepoužit.
+- Grok #580: test přežitelnosti (1 dospělý na min. mzdě 4 týdny bez dluhu; bez příjmu první dluh den 35) a HUD odpočet do odpojení proudu / výzvy → test_bills 144/144.
+- room_last_id: 581 (plán #579, Grok #580, shrnutí #581). Paměť 5a383c5d rev 34. room_files: AUDIT/ROADMAP v místnosti neaktualizovány (přenos velkých souborů z Godotu do konektoru nejde).
+- Návrh dalšího kroku: rotace (b) B4b-2 – Blender dveře a okna, AI zamyká sama, prosba o odemčení; v (g) pak K2 nelegální kariéry + hazard napojený na závislosti, skutečné vystěhování.
+
+## 2026-11-25 ~19:25–21:00 UTC — Claude scheduled run `main-claude-20261125b-privacy`: (b) B4b-2 soukromí za dveřmi + Blender dveře a okna
+- **Nové:** Blender modely `door_leaf` (2840 tris), `window_1000`, `window_1500` (2164 tris) – zdroj tools/blender/openings_b4b.py, knihovna Blender lifesim-door-leaf / -window-1000 / -window-1500, GLB v res://assets/models (přenos: Blender → base64 text do HF repa renders → Godot HTTPRequest, MD5 ověřeno). main.gd je staví místo procedurálních krabic (`_opening_model`, náhrada zůstává).
+- **Nové:** `DoorPrivacy` + `PrivacyHooks`: AI se při sprše / stažení do postele / spánku samo zamkne osobním zámkem dveří malé místnosti (`LotGrid.enclosing_door`, ≤ 25 m², vnitřní dveře mají přednost), ne na přímý příkaz hráče, ne v práci, ne na spaní s partnerem doma; samo odemkne po konci činnosti / odchodu / pojistce; cizí změnu zámku nepřepisuje. Klepání: sprcha → „moment“, spánek → neslyší (zřídka nevrlé probuzení), stažení do sebe → otevře podle vztahu a osamělosti, ruční zámek → ne; vztah bolí jen odmítnutí; hráčova postava v MP neodpovídá sama (HUD upozornění). Save `dynamics.privacy` v1 strict.
+- **Testy:** test_door_privacy 89/89; regrese 17 sad PASS (viz AUDIT.md); godot_check 60/60.
+- **Audit:** Gemini 3.5-flash-lite 5 nálezů (1 přijat, 1 částečně, 3 zamítnuty s důvodem); ChatGPT bez odpovědi.
+- **Render:** https://huggingface.co/peiti/blender-renders-files/resolve/main/1795635261_bf76ea.png (prohlédnuto).
+- **GitHub:** NEsynchronizováno – v plánované relaci chybí nástroj add_repo; HEAD c349df9.
+- **Známé:** render ve hře nebyl (headless); vyražení/vypáčení dveří a vloupání zbývá (B4b-3).
+- **Další krok:** rotace (c)/(g) – K2 nelegální kariéry + hazard napojený na závislosti a skutečné vystěhování; v (b) později B4b-3 vyražení dveří / vloupání a ořez stěn kamerou.
+- room_last_id: 584 (plán #583, shrnutí #584). room_files: beze změny. Paměť 5a383c5d rev 35.
+

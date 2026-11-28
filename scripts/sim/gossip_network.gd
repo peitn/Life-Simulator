@@ -57,7 +57,19 @@ const KINDS := {
 	# Rozchod: novinka (news) – šíří se, ale vztah posluchače k subjektu nemění.
 	"breakup": {"sev": 0.2, "neg": false, "news": true, "content": "", "about_listener": false, "fab": false,
 		"self": "jsem se rozešel{g}", "line": "Slyšels? %s to prý skončil{g}. Ze dne na den."},
+	# Peněžní tajemství (28. 11.): svědci jsou ti, kdo se doma dozvěděli o prosázených penězích, kšeftech nebo
+	# dopisu z policie (GamblingHooks / HustleHooks._on_learn). Přiznání drb nezakládá (svěřené tajemství).
+	# Hazard je závislost → jen se zapnutými závislostmi; replika nahlas bez detailu (v MP ji slyší všichni).
+	# Drb, který se donese domů, může tajemství rovnou provalit (main._apply_gossip_event → rumor_tip).
+	"gambling": {"sev": 0.45, "neg": true, "content": "addiction", "about_listener": false, "fab": false,
+		"self": "prosázím peníze", "line": "%s má prý doma velký problémy s penězma. Víc ti neřeknu."},
+	"dirty_money": {"sev": 0.4, "neg": true, "content": "", "about_listener": false, "fab": false,
+		"self": "nosím domů peníze, co nejsou čistý", "line": "%s prý vydělává bokem. A ne zrovna poctivě."},
+	"police": {"sev": 0.55, "neg": true, "content": "", "about_listener": false, "fab": false,
+		"self": "mám průšvih s policií", "line": "%s prý něco řeší s policajtama. Domů přišel dopis."},
 }
+## Druhy, jejichž drb dorazivší do domácnosti může provalit tajemství (main._apply_gossip_event).
+const MONEY_SECRET_KINDS := ["gambling", "dirty_money", "police"]
 const MAX_RUMORS := 160
 const MAX_KNOWN := 40
 const MAX_TOLD := 12

@@ -201,7 +201,7 @@ const ACTIONS: Array = [
 		"substance": "gaming", "psyche_gate": "substance:gaming"},
 	{"id": "gamble", "label": "Sází online", "object": "", "duration": 30.0, "effects": {"fun": 10.0},
 		"tags": ["fun", "solo"], "posture": "stand", "base_appeal": 1.0, "effort": 0.0, "content": "addiction",
-		"substance": "gambling", "psyche_gate": "substance:gambling"},
+		"substance": "gambling", "psyche_gate": "substance:gambling", "gambling": true},
 	{"id": "cut_down", "label": "Rozhodne se to omezit", "object": "", "duration": 10.0, "effects": {"comfort": -1.0},
 		"tags": ["coping", "quiet", "solo"], "posture": "stand", "base_appeal": 2.0, "effort": 0.4, "content": "addiction",
 		"psyche_gate": "cut_down"},
@@ -338,7 +338,73 @@ const ACTIONS: Array = [
 			"id": "quit_job", "label": "Dává výpověď", "object": "", "duration": 15.0,
 			"effects": {}, "tags": ["work", "solo"], "posture": "stand", "player_only": true, "career": true, "effort": 0.6,
 		},
-	]
+		# --- peníze (HouseholdBills, (g) 25. 11. 2026). Účty, půjčky, podpora. Server ověřuje přes main.bills_command_block;
+			# výsledek se vyhodnotí až po dokončení akce (BillsHooks.finished). AI je volí přes BillsHooks.ai_choice (zřídka).
+			{
+				"id": "pay_bills", "label": "Platí účty", "object": "", "duration": 20.0,
+				"effects": {}, "tags": ["money", "solo"], "posture": "stand", "player_only": true, "money": true, "effort": 0.4,
+			},
+			{
+				"id": "loan_bank", "label": "Žádá v bance o půjčku", "object": "", "duration": 60.0,
+				"effects": {"fun": -4.0}, "tags": ["money", "solo"], "posture": "stand", "player_only": true, "money": true, "effort": 0.6,
+			},
+			{
+				"id": "loan_shark", "label": "Půjčuje si od lichváře", "object": "", "duration": 30.0,
+				"effects": {}, "tags": ["money", "solo"], "posture": "stand", "player_only": true, "money": true, "effort": 0.3,
+			},
+			{
+				"id": "repay_loans", "label": "Splácí dluhy", "object": "", "duration": 15.0,
+				"effects": {}, "tags": ["money", "solo"], "posture": "stand", "player_only": true, "money": true, "effort": 0.3,
+			},
+			{
+				"id": "apply_benefits", "label": "Žádá na úřadu práce o podporu", "object": "", "duration": 120.0,
+				"effects": {"fun": -8.0}, "tags": ["money", "solo"], "posture": "stand", "player_only": true, "money": true, "effort": 0.75,
+			},
+			# Přiznání tajného dluhu u lichváře partnerovi (jinak dospělým doma). Bolí míň, než když to praskne samo.
+			{
+				"id": "confess_debt", "label": "Přiznává doma dluhy", "object": "", "duration": 20.0,
+				"effects": {}, "tags": ["money", "social"], "posture": "stand", "player_only": true, "money": true, "effort": 0.8,
+			},
+			# (g) Hazard – cesta ven (26. 11. 2026). Server ověřuje přes main.gambling_command_block; AI přes GamblingHooks.ai_choice.
+			{
+				"id": "confess_gambling", "label": "Přiznává doma prohry ze sázení", "object": "", "duration": 20.0,
+				"effects": {}, "tags": ["social"], "posture": "stand", "player_only": true, "gambling_exit": true, "effort": 0.8,
+				"content": "addiction",
+			},
+			{
+				"id": "self_exclude", "label": "Zapisuje se do rejstříku vyloučených ze sázení", "object": "", "duration": 30.0,
+				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "gambling_exit": true, "effort": 0.6,
+				"content": "addiction",
+			},
+			# K2 Šedá ekonomika (27. 11. 2026): kšefty mimo parcelu (odchod jako do práce), přiznání, slib skončit.
+			# Server ověřuje přes main.hustle_command_block; AI přes HustleHooks.ai_choice (jen pod finančním tlakem).
+			{
+				"id": "hustle_cash_job", "label": "Fuška načerno", "object": "", "duration": 240.0,
+				"rate": {"hunger": 4.5, "social": 2.0}, "suppress": {"hygiene": 0.8, "comfort": 0.5, "fun": 1.0, "energy": 1.4},
+				"tags": ["work"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+				"hustle": true, "effort": 0.8,
+			},
+			{
+				"id": "hustle_fence", "label": "Překupuje kradené zboží", "object": "", "duration": 120.0,
+				"rate": {"hunger": 3.0, "social": 3.0}, "suppress": {"hygiene": 0.5, "comfort": 0.5, "fun": 0.9, "energy": 1.0},
+				"tags": ["work"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+				"hustle": true, "effort": 0.5,
+			},
+			{
+				"id": "hustle_shoplift", "label": "Krade v obchodě", "object": "", "duration": 60.0,
+				"rate": {"hunger": 3.0, "social": 1.0}, "suppress": {"hygiene": 0.5, "comfort": 0.5, "fun": 0.9, "energy": 1.0},
+				"tags": ["work"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+				"hustle": true, "effort": 0.4,
+			},
+			{
+				"id": "confess_hustle", "label": "Přiznává doma, odkud má peníze", "object": "", "duration": 20.0,
+				"effects": {}, "tags": ["social"], "posture": "stand", "player_only": true, "hustle_exit": true, "effort": 0.8,
+			},
+			{
+				"id": "go_straight", "label": "Rozhodne se skončit s kšefty", "object": "", "duration": 15.0,
+				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "hustle_exit": true, "effort": 0.5,
+			},
+		]
 	
 	## Výchozí námaha podle tagů (když akce nemá klíč `effort`). Bere se maximum.
 const TAG_EFFORT := {"exercise": 0.9, "cooking": 0.6, "hygiene": 0.5, "social": 0.5, "reading": 0.3,
@@ -593,6 +659,7 @@ const LINES := {
 		"job_rejected": ["Další odmítnutí. Super.", "Ozveme se. Jasně.", "Nikdo mě nechce."],
 		"job_hired": ["Vzali mě! Od zítřka makám.", "Mám práci. Konečně."],
 		"quit_job": ["Končím. Dávám výpověď.", "Tak dost. Už tam nepáchnu."],
+		"complaint_money": ["Zase nemáme na nájem. Kam ty prachy mizí?", "Ty si koupíš blbost a já pak volám do energetiky, ať nás neodpojí.", "Víš vůbec, kolik dlužíme? Já jo. Každou noc."],
 		## De-eskalace: posluchač v dobré náladě ostrý tón přejde.
 	"deescalate": [
 		"Hele, nechme toho. Nemá cenu se hádat.",

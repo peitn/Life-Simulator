@@ -54,12 +54,12 @@
       0.0132200000807643,
       -0.095260001718998
     ],
-    "bones": 17,
+    "bones": 17.0,
     "composed_from": [
       "body",
       "character_head"
     ],
-    "glb_bytes": 4911492,
+    "glb_bytes": 4911492.0,
     "lsx_crc": {
       "body": "fb77b75a",
       "character_head": "d674db1b"
@@ -286,21 +286,21 @@
       },
       "fine_tris": 6928.0,
       "hair_morphs": {
-        "hair_long__hair_long__hair_main": 25,
-        "hair_short__hair_short__hair_main": 8
+        "hair_long__hair_long__hair_main": 25.0,
+        "hair_short__hair_short__hair_main": 8.0
       },
       "head": {
-        "faces": 9580,
+        "faces": 9580.0,
         "keys": {
-          "eyes": 9,
-          "head": 90,
-          "lashes": 21,
-          "mouth": 7
+          "eyes": 9.0,
+          "head": 90.0,
+          "lashes": 21.0,
+          "mouth": 7.0
         },
-        "morphs": 97,
-        "topo_verts": 9678,
-        "tris": 18346,
-        "verts": 10158
+        "morphs": 97.0,
+        "topo_verts": 9678.0,
+        "tris": 18346.0,
+        "verts": 10158.0
       },
       "height": 1.78,
       "key_resid": {
@@ -456,19 +456,29 @@
           ]
         }
       },
-      "neck_cut_tris": 192,
-      "neck_lifted_verts": 547,
-      "seam_cap_verts": 13,
-      "seam_head_verts": 1196,
-      "seam_loop_verts": 16
+      "neck_cut_tris": 192.0,
+      "neck_lifted_verts": 547.0,
+      "seam_cap_verts": 13.0,
+      "seam_head_verts": 1196.0,
+      "seam_loop_verts": 16.0
     },
-    "morphs": 10,
+    "morphs": 10.0,
     "ok": true,
-    "parts": 18,
+    "parts": 18.0,
     "realism_revision": "2026-11-12-v6-neck-bend",
     "source": "tools/blender/char.py + scripts/assets/head_builder.gd",
-    "tris": 27462,
-    "verts": 14916
+    "tris": 27462.0,
+    "verts": 14916.0
+  },
+  "door_leaf": {
+    "bones": 0,
+    "glb_bytes": 156392,
+    "md5": "251631912432b0272f66fe2addd68ba9",
+    "meta": {},
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/openings_b4b.py",
+    "tris": 2840
   },
   "fridge": {
     "aabb_max": [
@@ -513,5 +523,25 @@
     "source": "tools/blender/furn.py",
     "tris": 2896.0,
     "verts": 1856.0
+  },
+  "window_1000": {
+    "bones": 0,
+    "glb_bytes": 157244,
+    "md5": "9806ba01ea112364b5bfc3421184db20",
+    "meta": {},
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/openings_b4b.py",
+    "tris": 2164
+  },
+  "window_1500": {
+    "bones": 0,
+    "glb_bytes": 157240,
+    "md5": "908153709d57ecf1010304e4977d66e3",
+    "meta": {},
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/openings_b4b.py",
+    "tris": 2164
   }
 }

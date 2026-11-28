@@ -81,6 +81,9 @@ const OPENING_EDGE := 1
 const OPENING_GAP := 1
 ## Prostor dveří: kolik buněk na každou stranu musí zůstat bez pevného nábytku a statických překážek.
 const DOOR_DEPTH := 2
+## B4b-2: největší „místnost“ (buňky 0,25 × 0,25 m), kterou AI považuje za soukromou (≈ 25 m²). Větší oblast
+## za jedněmi dveřmi je celý byt – kvůli sprše se nezamyká vchod.
+const ROOM_MAX_CELLS := 400
 const CELL := 0.25
 const MAX_ITEMS := 64
 const START_FUNDS := 15000
@@ -142,6 +145,7 @@ const REASON_TEXT := {
 	"lock_seals": "Zamčením pro všechny by se k některým věcem nedalo dojít.",
 	"lock_traps": "Zamčením by někdo zůstal zavřený.",
 	"lock_not_yours": "Tyhle dveře zamkl někdo jiný – klíč nemáš.",
+	"door_broken": "Dveře jsou vyražené – zámek nedrží, dokud je někdo neopraví.",
 	"lock_who": "Pro tuhle postavu zamknout nemůžeš.",
 }
 
@@ -190,6 +194,8 @@ var _seg_cache: Dictionary = {}
 ## jinak klíč postavy (SimAgent ho nastaví jen na dobu výpočtu své trasy). _nav_unlock = dveře, jejichž zámek
 ## se dočasně ignoruje (LotNav.lock_blocker zjišťuje, čí zámek cestu zavřel).
 var nav_viewer := ""
+## B4b-2: cache enclosing_door (klíč = revize + rozložení + buňka + limit).
+var _enclosing_cache: Dictionary = {}
 var _nav_unlock := 0
 var _reach_views: Dictionary = {}
 var _vk_in := ""
@@ -1268,6 +1274,93 @@ func door_close_seals(oid: int) -> bool:
 		if was[k] == 1 and not _target_reached(after, targets[k]):
 			return true
 	return false
+
+
+## B4b-2: dveře, které uzavírají místnost kolem bodu p (x, z): {"oid", "cells"} nebo {} (žádné / příliš velká oblast).
+## Počítá se bez zámků (pohled ""). Kandidát = dveře, po jejichž zavření se z buňky p nedá dojít na ulici a oblast
+## kolem p má nejvýš max_cells buněk; vybere se nejmenší oblast (dveře koupelny před vchodem do bytu). Místnost
+## se dvěma vchody vlastní dveře nemá. Výplň z p je omezená na max_cells + 1 kroků (velká zahrada = rychlé ne).
+func enclosing_door(p: Vector2, max_cells: int = ROOM_MAX_CELLS) -> Dictionary:
+	if not is_finite(p.x) or not is_finite(p.y) or openings.is_empty():
+		return {}
+	var c := cell_of_world(p)
+	if not _in_grid(c.x, c.y):
+		return {}
+	var t := _idx(c.x, c.y)
+	# Cache podle revize parcely a buňky (audit Gemini 25. 11.: víc postav začne sprchu/spánek naráz).
+	var ck := "%d:%d:%d:%d" % [revision, _layout_serial, t, max_cells]
+	if _enclosing_cache.has(ck):
+		return (_enclosing_cache[ck] as Dictionary).duplicate()
+	var saved_v := nav_viewer
+	var saved_u := _nav_unlock
+	nav_viewer = ""
+	_nav_unlock = 0
+	var best := {}
+	var before := _reach_before()
+	_build_edges({})
+	if _target_reached(before, t):
+		for oid in sorted_oids():
+			if not is_door(String(openings[oid]["kind"])):
+				continue
+			_build_edges({}, int(oid))
+			var n := _flood_cut(t, max_cells)
+			if n > 0 and (best.is_empty() or n < int(best["cells"])):
+				best = {"oid": int(oid), "cells": n}
+	_build_edges({})
+	nav_viewer = saved_v
+	_nav_unlock = saved_u
+	if _enclosing_cache.size() >= 64:
+		_enclosing_cache.clear()
+	_enclosing_cache[ck] = best.duplicate()
+	return best
+
+
+## Výplň z buňky t po aktuálních hranách: počet buněk oblasti, když je odříznutá od ulice a nejvýš limit,
+## jinak −1. Bod použití uvnitř předmětu (t neprůchozí) se zakládá přes průchozí sousedy bez stěny.
+func _flood_cut(t: int, limit: int) -> int:
+	var seen := {}
+	var queue := PackedInt32Array()
+	if _walkable(t):
+		seen[t] = true
+		queue.append(t)
+	else:
+		for j in _open_neighbors(t):
+			if _walkable(j) and not seen.has(j):
+				seen[j] = true
+				queue.append(j)
+	if queue.is_empty():
+		return -1
+	var head := 0
+	while head < queue.size():
+		var i := queue[head]
+		head += 1
+		var cx := i % gw
+		var cz := i / gw
+		if (cx == 0 or cz == 0 or cx == gw - 1 or cz == gh - 1) and _street_open(cx, cz):
+			return -1
+		for j2 in _open_neighbors(i):
+			if not seen.has(j2) and _walkable(j2):
+				seen[j2] = true
+				queue.append(j2)
+				if queue.size() > limit:
+					return -1
+	return queue.size()
+
+
+## Sousední buňky, ke kterým od buňky i nevede stěna (podle aktuálních hran).
+func _open_neighbors(i: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var cx := i % gw
+	var cz := i / gw
+	if cx > 0 and _vedge[cz * (gw + 1) + cx] == 0:
+		out.append(i - 1)
+	if cx < gw - 1 and _vedge[cz * (gw + 1) + cx + 1] == 0:
+		out.append(i + 1)
+	if cz > 0 and _hedge[cz * gw + cx] == 0:
+		out.append(i - gw)
+	if cz < gh - 1 and _hedge[(cz + 1) * gw + cx] == 0:
+		out.append(i + gw)
+	return out
 
 
 ## Zavřelo by zazdění dveří oid postavu, ke které se dosud dalo dojít od ulice? pts = polohy postav (x, z).

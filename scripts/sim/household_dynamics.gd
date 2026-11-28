@@ -23,6 +23,10 @@ const Romance := preload("res://scripts/sim/romance.gd")
 const Infidelity := preload("res://scripts/sim/infidelity.gd")
 const Rivalry := preload("res://scripts/sim/rivalry.gd")
 const Career := preload("res://scripts/sim/career.gd")
+const Bills := preload("res://scripts/sim/household_bills.gd")
+const Privacy := preload("res://scripts/sim/door_privacy.gd")
+const Gambling := preload("res://scripts/sim/gambling.gd")
+const Hustle := preload("res://scripts/sim/hustle.gd")
 
 ## Krok modulu v herních minutách.
 const TICK := 10.0
@@ -49,7 +53,7 @@ const DISHES_VISIBLE_MINUTES := 240.0
 const FRICTION_P := {"noise": 0.25, "bathroom": 0.2, "dishes": 0.12}
 ## Odstup mezi třenicemi stejného druhu u stejné dvojice (herní minuty) – jinak by jedno
 ## nádobí naštvalo desetkrát.
-const FRICTION_COOLDOWN := {"noise": 360.0, "bathroom": 360.0, "dishes": 720.0}
+const FRICTION_COOLDOWN := {"noise": 360.0, "bathroom": 360.0, "dishes": 720.0, "money": 1440.0}
 ## Následky jedné třenice pro toho, koho to štve.
 const FRICTION_STRESS := 3.0
 const FRICTION_GRUDGE := 2.0
@@ -66,7 +70,9 @@ const MORNING_LIGHT_MOOD := 4.0
 const MORNING_LIGHT_MINUTES := 120.0
 ## Místo, ke kterému se váže vzpomínka na třenici (oživí ji příští použití stejného objektu).
 const FRICTION_PLACE := {"noise": "bed", "bathroom": "shower", "dishes": "stove"}
-const COMPLAINT_LABEL := {"noise": "hluk v noci", "bathroom": "obsazená koupelna", "dishes": "nádobí po vaření"}
+## "money" = hádka o peníze (BillsHooks, jen při finančním tlaku domácnosti).
+const COMPLAINT_LABEL := {"noise": "hluk v noci", "bathroom": "obsazená koupelna", "dishes": "nádobí po vaření",
+	"money": "peníze a účty"}
 
 # ---------------------------------------------------------------- společné chvíle
 ## Oba dělají „gaučovou“ akci do SHARED_DIST m od sebe → film spolu; oba vaří → vaření spolu.
@@ -133,6 +139,14 @@ var infidelity = Infidelity.new()
 var rivalry = Rivalry.new()
 ## Práce, šéf, povýšení a rivalita v práci (scripts/sim/career.gd); dopady aplikuje CareerHooks; ukládá se s domácností.
 var career = Career.new()
+## Účty, životní náklady, půjčky a podpora ((g), scripts/sim/household_bills.gd); dopady aplikuje BillsHooks; ukládá se s domácností.
+var bills = Bills.new()
+## Zámky kvůli soukromí a klepání na dveře (B4b-2, scripts/sim/door_privacy.gd); dopady dělá PrivacyHooks; ukládá se.
+var privacy = Privacy.new()
+## Hazard se skutečnými penězi ((g) 26. 11., scripts/sim/gambling.gd); dopady GamblingHooks; ukládá se s domácností.
+var gambling = Gambling.new()
+## Šedá ekonomika a drobná kriminalita (K2, 27. 11., scripts/sim/hustle.gd); dopady HustleHooks; ukládá se s domácností.
+var hustle = Hustle.new()
 
 
 func _init() -> void:
@@ -454,6 +468,10 @@ func _on_conversation(_sim, _partner, info: Dictionary) -> void:
 		rivalry.on_conflict(String(_sim.sim_name), String(_partner.sim_name),
 			float(_sim.relationships.get(_partner.sim_name, 0.0)), float(_partner.relationships.get(_sim.sim_name, 0.0)),
 			float(info.get("now", _sim.now())))
+	# B4b-3: hádka nebo urážka – oba si ji pamatují; stažení do postele krátce potom = trucování za zamčenými dveřmi
+	# (DoorPrivacy.note_conflict / PrivacyHooks.on_action_started). Klíče = jména uzlů (jako zámky dveří).
+	if outcome in ["argue", "insult"] and is_instance_valid(_sim) and is_instance_valid(_partner):
+		privacy.note_conflict(String(_sim.name), String(_partner.name), float(info.get("now", _sim.now())))
 	# Manipulative events are not ordinary awkward chats or physical fights.
 	# Do not inflate the normal-talk denominator when tracking coercion.
 	if outcome in ["reproach", "guilt_trip", "blame_shift", "emotional_blackmail", "stonewalling"]:

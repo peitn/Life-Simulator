@@ -689,8 +689,9 @@ func call_in_sick(n: String, mental: bool, now: float) -> Dictionary:
 
 
 ## Obvolávání inzerátů. roll 0..1, dep 0..1 (deprese ubírá jiskru v pohovoru), pref = preferovaný obor.
+## record_penalty 0..0,2 = záznam v rejstříku (K2 Hustle) – personalista si prověří trestní minulost.
 ## Vrací {"ok", "hired", "track", "level", "reason"}.
-func job_search(n: String, roll: float, dep: float, pref: String, now: float) -> Dictionary:
+func job_search(n: String, roll: float, dep: float, pref: String, now: float, record_penalty: float = 0.0) -> Dictionary:
 	var b := command_block(n, "job_search", now)
 	if b != "":
 		return {"ok": false, "hired": false, "reason": b, "track": "", "level": 0}
@@ -702,6 +703,7 @@ func job_search(n: String, roll: float, dep: float, pref: String, now: float) ->
 	var fresh_fire := day - int(r["fired_day"]) < SEARCH_FIRED_DAYS and int(r["fired_day"]) <= day
 	if fresh_fire:
 		p -= 0.18
+	p -= _fin(record_penalty, 0.0, 0.2, 0.0)
 	p = clampf(p, 0.05, 0.8)
 	if _fin(roll, 0.0, 1.0, 1.0) >= p:
 		return {"ok": true, "hired": false, "reason": "", "track": "", "level": 0, "p": p}

@@ -40,10 +40,19 @@ const ACTION_ONESHOTS := {
 const ALL_IDS := ["step_wood_1", "step_wood_2", "step_wood_3", "step_wood_4",
 		"step_grass_1", "step_grass_2", "step_grass_3", "step_grass_4",
 		"amb_clock", "sfx_bottle", "sfx_fridge", "loop_pages", "loop_phone", "loop_pen",
-		"loop_duvet", "music_creator"]
+		"loop_duvet", "music_creator",
+		"score_bed", "score_money", "score_conflict", "score_low", "score_secret",
+		"sfx_letter", "sfx_door_leave", "sfx_door_return"]
+## Odchod z domu / návrat (práce, kšeft, herna – veřejný stav „away“): dveře a klíče u postavy (27. 11. 2026).
+const DOOR_LEAVE := "sfx_door_leave"
+const DOOR_RETURN := "sfx_door_return"
+const DOOR_HEAR_DIST := 30.0
+const DOOR_DB := -8.0
 
 var am: Node = null
-var stats := {"steps": 0, "steps_wood": 0, "steps_grass": 0, "loops": 0, "oneshots": 0}
+var stats := {"steps": 0, "steps_wood": 0, "steps_grass": 0, "loops": 0, "oneshots": 0, "door_leave": 0, "door_return": 0}
+var _away := {}      # sim -> poslední známý stav „away“ (veřejný: SimAgent.away / SimPuppet.net_posture)
+var _home_pos := {}  # sim -> poslední poloha na parcele (odchod zní tam, odkud postava odešla)
 var _walk := {}      # sim -> {"last": Vector3, "t": float, "i": int, "player": AudioStreamPlayer3D}
 var _loops := {}     # sim -> AudioStreamPlayer3D
 var _clock_player: AudioStreamPlayer
@@ -138,6 +147,7 @@ func _update_steps(delta: float, speed_index: int) -> void:
 			continue
 		seen[sim] = true
 		var pos: Vector3 = sim.global_position
+		_track_away(sim, pos, listener, speed_index)
 		var st: Dictionary = _walk.get(sim, {})
 		if st.is_empty():
 			_walk[sim] = {"last": pos, "t": 0.0, "i": _rng.randi_range(0, 3), "player": null}
@@ -165,6 +175,66 @@ func _update_steps(delta: float, speed_index: int) -> void:
 			if p != null and is_instance_valid(p):
 				p.queue_free()
 			_walk.erase(k)
+	for k in _away.keys():
+		if not seen.has(k):
+			_away.erase(k)
+			_home_pos.erase(k)
+
+
+## Veřejný stav „postava je pryč z parcely“: SimAgent.away (autorita) nebo net_posture "away" (loutka v síti).
+static func is_away(sim: Object) -> bool:
+	if sim == null:
+		return false
+	var a = sim.get("away")
+	if a is bool:
+		return a
+	return String(sim.get("net_posture")) == "away" if sim.get("net_posture") != null else false
+
+
+## Hlídá přechody odchod/návrat; první pozorování postavy zvuk nespouští (načtení hry, připojení).
+func _track_away(sim: Node3D, pos: Vector3, listener, speed_index: int) -> void:
+	var now_away := is_away(sim)
+	if not _away.has(sim):
+		_away[sim] = now_away
+		if not now_away:
+			_home_pos[sim] = pos
+		return
+	var was: bool = _away[sim]
+	_away[sim] = now_away
+	if not now_away:
+		_home_pos[sim] = pos
+		if was:
+			_door_sound(sim, DOOR_RETURN, pos, listener, speed_index)
+		return
+	if not was:
+		_door_sound(sim, DOOR_LEAVE, _home_pos.get(sim, pos), listener, speed_index)
+
+
+func _door_sound(sim: Node3D, id: String, where: Vector3, listener, speed_index: int) -> void:
+	stats["door_leave" if id == DOOR_LEAVE else "door_return"] += 1
+	if speed_index >= 3:
+		return
+	if listener != null and (listener as Vector3).distance_to(where) > DOOR_HEAR_DIST:
+		return
+	var parent := sim.get_parent()
+	if parent == null or not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	var s := WavLoader.load_wav(path(id), false)
+	if s == null:
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.name = "DoorCue"
+	p.stream = s
+	p.bus = "SFX"
+	p.unit_size = 3.0
+	p.max_distance = DOOR_HEAR_DIST
+	p.attenuation_filter_cutoff_hz = 3000.0
+	p.attenuation_filter_db = -10.0
+	p.volume_db = DOOR_DB
+	parent.add_child(p)
+	p.global_position = where + Vector3(0, 1.0, 0)
+	p.play()
+	p.finished.connect(p.queue_free)
 
 
 func _play_step(sim: Node3D, st: Dictionary, pos: Vector3) -> void:

@@ -1,0 +1,70 @@
+@@@FILE res://AUDIT.md
+@@@OLD
+# Life Simulator – quality audit
+
+@@@NEW
+# Life Simulator – quality audit
+
+## 2026-11-27 večer — (f) adaptivní hudba „Tíha“ podle tlaku domácnosti (`main-claude-20261127b-score`)
+Rozsah: NOVÉ scripts/sim/score_snapshot.gd, scripts/audio/household_score.gd, tests/test_household_score.gd/.tscn, tests/score_stubs.gd, tools/fetch_score_audio.gd/.tscn, tools/score_fallback.gd, audio/engine/score_*.wav (5), sfx_letter/sfx_door_leave/sfx_door_return.wav; ZMĚNĚNÉ main.gd, scripts/sim/sim_agent.gd, bills_hooks.gd, hustle_hooks.gd, infidelity.gd, scripts/audio/audio_manager.gd, engine_sfx.gd, scripts/core/game_settings.gd, scripts/ui/settings_menu.gd.
+
+### a) Self-review
+- Všechny nové a změněné soubory znovu přečteny. Opraveno: (1) první verze vložení patche skriptem přidala tabulátor do víceřádkových řetězců (obal godot_run_script) → main.gd obnoven ze zálohy, změny jdou přes tools/patches/*.patch; (2) zbytečná proměnná `from` v EngineSfx; (3) samotné tajemství by skladbu spouštělo (váha 0,6) → SECRET_WEIGHT 0,3 pod prahem 0,35; (4) ztlumený režim duševního zdraví neměl vliv → deprese ×0,6; (5) sanitizace obřího float počtu dopisů ořezána před převodem na int.
+- Soukromí: snapshot počítá jen autorita; v síti putuje výhradně v `net_detail` (RPC `_s2c_private` vlastníkovi), SYNC_PROPS ho nenesou (test). Host poslouchá jen vlastní postavu (`net.my_sim`), cizí snapshot se ani nepočítá (test se stubem). Klient snapshot jen sanitizuje, nic neposílá.
+- Citlivost: deprese ovlivňuje hudbu jen při povoleném obsahu duševního zdraví (vypnuto = jen běžná nálada, ztlumeno = slabší). Žádný text, žádné číslo, nic, co by šlo „optimalizovat“; hudba nic neodměňuje.
+
+### b) Testy
+- tests/test_household_score 114/114: snapshot (kvantizace, NaN/inf, 9 vadných vstupů, fuzz 300), vrstvy (strop součtu, rychlý čas), hystereze, zdroj offline/host/klient, soubory (5 stemů stejné délky 32 s, mono 22 050 Hz, špička, šev, .import keep; 3 SFX), scéna (peníze, studená válka, skleslost + nastavení, tajemství ze 4 systémů, dopisy z upomínky / vystěhování / policie), net_detail vs. veřejná replikace, režisér s AudioManagerem (vstup, náběh vrstev, dopis jen při změně a ne při přepnutí postavy, plynulé přechody, vypnutí v nastavení, odchod po minimální době, zastavení stemů), odchod/návrat (EngineSfx), výkon 0,04 ms.
+- Regrese PASS: audio_engine_sfx 220, audio_tone 222, voice 110, bills 144, hustle 138, infidelity 157, gambling 128, cold_war 72, career 146, save_game 46, net_protocol 34, player_commands 40, emotional_hud 11, mp_reconnect 72, household_dynamics_slice 63, full_playable_slice 87, psyche_presentation 19, headless `--test` OK, godot_check 60/60.
+- test_multiplayer: 1. běh 66/67 (časově citlivá kontrola „klientské hodiny převzaly pauzu“, synchronizací 1/3), opakování 67/67 – známá nestabilita časování, nesouvisí se změnou (hodiny nečtou net_detail).
+
+### c) Nezávislý audit
+- Gemini 3.5-flash, kolo 1 (zkrácený pseudokód): 9 nálezů. #1–#4, #8 neplatí pro skutečný kód (name vs. sim_name, weight, has_secret, score_letter, sanitize – artefakty mého zkrácení); #5 zamítnut (mental je RefCounted, nemůže být „freed“); #6 zamítnut s důvodem – špatná nálada je běžná emoce, ne diagnóza; GameSettings „vypnuto“ výslovně zachovává běžný životní stres; deprese (dep.burden) se při vypnutí do hudby nedostane (test); #7 neplatí (kód konstanty používá); #9 zamítnut – výpočet 0,04 ms à 0,5 s, čtení z net_detail by na hostu zpožďovalo až o 10 herních minut.
+- Gemini 3.5-flash, kolo 2 (skutečný režisér): #4 PŘIJAT – SILENT_DB −60 dB byl nad prahem umlčení (≈ −66 dB) → konec doznívání by poskočil nahoru; nyní −80 dB. #1–#3 artefakty zkrácení (skutečný kód má ScoreSnapshot.empty(), lokální g/t, ošetřené am == null). #5 zamítnut: přehrávače startují ve stejném snímku, mixují se ve stejném audio vlákně se stejnou délkou smyčky, nedriftují; nastavit pozici podle základu by při každém startu cvaklo.
+- Grok #594: bod 6 – přijato vypnutí v nastavení (GameSettings `adaptive_music`, přepínač v menu) a test plynulých přechodů; „intenzita podle průměru domácnosti“ zamítnuta – v síti by hudba prozrazovala soukromý stav ostatních; offline se drží vybrané postavy jako vrstva napětí. Body 1–5 (praxe a pozornost, drby z odhalení, relaps a citlivost, smyčka dluh→kšeft, ENet test soukromí, dopis jako soukromá notifikace) zapsány jako otevřené pro (g).
+- ChatGPT: plán #593, bez odpovědi.
+- Konektor Audio Engine: rendery hotové (Surge XT Subtle Pad + Sub 1, Sub Perc; FluidSynth GM Tremolo Strings / Acoustic Grand Piano / Celesta; šablony rustling_leaves, wood_knock, door_creak, wind_chimes), MIDI i surové WAV v knihovně Audio Engine (projekt lifesim, midi/tiha_*.mid, sounds/tiha/*_raw.wav). PŘENOS DO GODOTU SELHAL: https://peiti-audio-mcp.hf.space/files/… vrací serveru Godotu HTTP 429 (HTTPRequest s opakováním i lib_add), sandbox nemá na hf.space přístup. Ve hře jsou proto NÁHRADNÍ stemy ze syntezátoru projektu ve stejné kompozici (tools/score_fallback.gd). TODO: spustit tools/fetch_score_audio.tscn, až /files přestane vracet 429.
+
+### d) Otevřené
+- Přenos skutečných renderů Audio Engine (viz výše). Poslech nikdo neověřil (headless, bez reproduktorů); kontrola jen měřením (špička, RMS, šev, délky).
+- ENet test se dvěma klienty, že snapshot druhého hráče na klientu chybí (dnes ověřeno stubem + kontraktem SYNC_PROPS a existujícím test_multiplayer „cizí postavy nemají soukromá data“).
+
+@@@FILE res://ROADMAP.md
+@@@OLD
+- ⬜ Transfer of Surge renders from Audio Engine (the connector works: Surge, 3,008 patches), stems by tension,
+  footsteps, doors, arguments (raised voices), apartment ambience.
+@@@NEW
+- ✅ Footsteps, action sounds, creator music from Audio Engine (27. 10. 2026).
+- ✅ **Adaptivní hudba „Tíha“** (27. 11. 2026 večer): 5 synchronních smyček (základ, peníze, konflikt, skleslost,
+  tajemství) podle soukromého tlaku domácnosti vlastní postavy (dluhy a účty, studená válka, deprese / nálada,
+  tajemství), hystereze, plynulé přechody, vypnutelné v nastavení; zvuk dopisu domů (upomínka, výzva k vystěhování,
+  dopis z policie) a odchodu / návratu z práce či kšeftu. Testy test_household_score 114/114.
+- ⭐ Přenést skutečné rendery Audio Engine (dnes náhrada syntezátorem kvůli HTTP 429) – tools/fetch_score_audio.tscn.
+- ⬜ Surge stemy pro denní hudbu, prostorová ambience čtvrtí, hlasy v hádkách podle intenzity.
+@@@FILE res://docs/roadmap.md
+@@@OLD
+- ⬜ Surge stems by tension, footsteps; door slams tied to argument intensity and temperament.
+@@@NEW
+- ✅ Footsteps, action sounds and creator music from the Audio Engine connector; door slams by stress and
+  temperament (27 Oct 2026).
+- ✅ Adaptive household music "Tíha" (27 Nov 2026): five synchronised 32 s loops (bed, money, conflict, low mood,
+  secret) weighted by the private household-pressure snapshot of your own character, with hysteresis, smooth
+  fades and a settings toggle; sounds for letters home and for leaving / returning. See [audio.md](audio.md).
+- ⭐ Replace the fallback stems with the real Audio Engine renders once its file endpoint stops returning HTTP 429.
+@@@FILE res://docs/testing.md
+@@@OLD
+| Test | Checks | Last known |
+|---|---|---|
+@@@NEW
+| Test | Checks | Last known |
+|---|---|---|
+| `test_household_score` | Adaptive music "Tíha": snapshot quantisation and sanitising (invalid input, fuzz 300), layer targets and cap, hysteresis, listening source offline / host / client (stubs), stem and SFX files (equal 32 s length, format, level, loop seam), real household scene (money, cold war, low mood with content settings, secrets from four systems, letters from reminders, eviction notices and police), private `net_detail` vs. public replication, director with the real AudioManager (entry, layers, letter cue only on change, smooth fades, settings toggle, exit, stop), leaving / returning sounds, performance | 114 |
+@@@FILE res://README.md
+@@@OLD
+## Status
+
+@@@NEW
+## Status
+
+- **27 Nov 2026 (evening):** adaptive household music "Tíha" (`scripts/sim/score_snapshot.gd`, `scripts/audio/household_score.gd`, `tests/test_household_score.tscn` 114/114): five synchronised loops (bed, money, conflict, low mood, secret) mixed from a private household-pressure snapshot of your own character (overdue bills, cold war, depression or low mood, carried secrets); entry and exit with hysteresis, smooth fades, a settings toggle. Letters home and leaving / returning have their own sounds. The stems in the repository are a fallback rendered by the project's synthesiser in the same composition; the Audio Engine renders could not be transferred in this run (HTTP 429).
+@@@END

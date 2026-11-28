@@ -726,6 +726,18 @@ func _rebuild_commands(sim) -> void:
 			if bool(a.get("career", false)) and main.has_method("career_command_block") and main._gossip_authority() \
 					and main.career_command_block(sim, String(a["id"])) != "":
 				continue
+			# Peníze ((g)): offline/host jen akce, které teď dávají smysl; klientovi rozhodne server.
+			if bool(a.get("money", false)) and main.has_method("bills_command_block") and main._gossip_authority() \
+					and main.bills_command_block(sim, String(a["id"])) != "":
+				continue
+			# Hazard ((g)): přiznání / rejstřík jen když dávají smysl; klientovi rozhodne server.
+			if bool(a.get("gambling_exit", false)) and main.has_method("gambling_command_block") and main._gossip_authority() \
+					and main.gambling_command_block(sim, String(a["id"])) != "":
+				continue
+			# Šedá ekonomika (K2): kšefty jen v otevírací době, přiznání / slib jen když dávají smysl; klientovi rozhodne server.
+			if (bool(a.get("hustle", false)) or bool(a.get("hustle_exit", false))) and main.has_method("hustle_command_block") \
+					and main._gossip_authority() and main.hustle_command_block(sim, String(a["id"])) != "":
+				continue
 			if a.has("psyche_gate") and String(a["id"]) != "seek_help" \
 					and (not sim.has_method("psyche_gate") or float(sim.psyche_gate(String(a["psyche_gate"]))) <= 0.0):
 				continue

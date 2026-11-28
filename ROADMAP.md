@@ -54,7 +54,22 @@ Principles (including ChatGPT's comments, message 38):
 | 🟡 C7 | **Editor II – who this is**:<br>• Identity: name, nickname, pronouns and gender, identity, orientation, ✅ voice (27 Oct 2026: VoiceSynth formant synthesis, Voice section with live async preview in creator and editor, own voice in conversations; test_voice 86).<br>• Personality: traits with points and conflicts, aspirations.<br>• Backstory: family, childhood, past jobs; optional traumas and predispositions with an explanation of their effects, only according to the content settings.<br>• Templates (file + short code).<br>• **Accessibility**: keyboard/gamepad without having to hit small sliders, UI scaling, readable typography, screen-reader labels. | Navigation without a mouse, sensitive options hidden when the topics are off, share code from the UI |
 | ⬜ C8 | **Integration and audit**:<br>• Menu → editor → game (offline and MP join with own character).<br>• Changing clothes in game; performance.<br>• Gemini audit of sensitivity (stereotypes, inclusivity) and input safety; ChatGPT review. | E2E game-entry test, spawn privacy test, determinism across peers |
 
-## (a) Simulation core
+### Remaining character-creation plan by run (re-planned 28 Nov 2026, sent to ChatGPT for comments)
+	
+	The data layer (CharacterData v20, validator, codec, randomizer, migrations) and most appearance systems are done;
+	what is missing is mainly the editor itself. Each run below is one complete, tested piece:
+	
+	| Run | Piece | Acceptance test |
+	|---|---|---|
+	| ✅ **C7b** (28 Nov evening; test_story_editor 106/106) | **Personality & story section** (`StoryEditor`, `StoryEffects`) in the creator and the owner editor: distinct traits as a preset with the 4-point budget and trait conflicts (kept in sync with the continuous `trait_levels` sliders), aspirations (max 2), family, childhood, past jobs (max 3, mapped to the starting career), hometown, short backstory (600 chars, control/bidi filter), optional hard experiences only when mental-health topics are on (collapsed, with a content note) and an honest explanation of what each choice does in the game *today*. | `test_story_editor`: budget/conflict rules, sync with sliders, content gating live, text filter, creator → game, owner editor Apply/undo, privacy of the public snapshot, keyboard focus, timing |
+	| ⭐ **C6a** (next run) | **Editor shell**: tabs Body / Face / Skin / Hair / Clothing / Identity / Personality / Story instead of one long scroll, shared by creator and editor; BASIC / ADVANCED mode; focus graph for keyboard and gamepad (no fiddly sliders: ±step keys); UI scale setting; muted cinematic theme. | navigation without a mouse across all tabs, scale 0.8–1.6 without clipping at 320 px |
+	| C6b | **Preview**: zoom full body / face, light presets day / night / interior, pose and idle-animation picker, slider apply-time budget measured per group. | slider apply time < budget, zoom/lights never touch the draft |
+	| C6c | **Random character with locks + presets + templates**: lock any attribute group or field during randomise, neutral body/face presets (no ethnic ones), template save/load as file and short share code from the UI (codec exists). | locks hold over 500 seeds, distribution stays plausible, share-code round trip from the UI |
+	| C5-fin | **Clothing in play**: outfit follows the situation (sleep, sport, work, formal), manual change in game, MP replication of the active outfit, sleeve-weight fix from the render QA. | situation switch test, ENet outfit replication, render inspected |
+	| C7c | **Identity polish + aspirations in play**: nickname/pronoun usage in dialogue lines, name-filter feedback in the UI; aspirations become AI goals (utility bonus, satisfaction moodlets). Traumas get gameplay only with the memory/trigger (PTSD) system in (a). | aspiration changes AI choices measurably, no identity → behaviour coupling |
+	| C8 | **Integration and audit**: main menu → editor → game (offline and MP join with own character), spawn privacy, determinism across peers, performance; Gemini sensitivity audit (stereotypes, inclusivity, input safety) and ChatGPT review. | E2E game-entry test, spawn privacy test, cross-peer determinism |
+	
+	## (a) Simulation core
 - ✅ GameClock: game minutes, speeds 0–4, days of the week, phases of the day, stepping for tests/server.
 - ✅ Needs: hunger, energy, hygiene, fun, social, comfort (quadratic urgency, weights).
 - ✅ **Stress** (MentalState):
@@ -133,7 +148,8 @@ Principles (including ChatGPT's comments, message 38):
 - 🟡 B3 (22. 11. večer): ✅ postavy obcházejí postavené zdi (LotNav: BFS + vyhlazení, nedosažitelný cíl = přerušení a paměť, zazděná postava vyleze), ✅ kontrola cesty při nákupu/přesunu (blocks_path, access_unreachable), ✅ zeď nesmí zazdít postavu (traps_sim).
 - ✅ B4a (23. 11. ráno): dveře, okno a široké okno jako otvory ve stěnách (LotGrid v3 openings: ostění, odstupy, žádný T-spoj v otvoru, prostor dveří bez nábytku, dveře průchozí pro BFS/pathfinder/LotNav, okna neprůchozí + atmosféra), zazdění dveří nesmí odříznout cestu ani zavřít postavu (seals_off / door_traps), zbourání zdi bere i otvory, save v3 + migrace v2, MP open/unopen se serverovou autoritou, uzly stěny s otvory (zárubně, sklo, křídlo se otevře u postavy), nástroj Dveře/Okno (V/O/Shift+O). Oprava BFS: zeď po hranici parcely odděluje od ulice. test_lot_doors 147/147.
 - ✅ B4b-1 (24. 11. ráno): zamykání dveří – LotGrid v4 zámek (odemčeno / pro všechny / jen jedna postava), navigace z pohledu postavy, lock_traps/lock_seals, stavění nesmí nikoho uvěznit za cizím zámkem, pravidla klíčů na serveru (jen za sebe, opuštěný zámek odemkne kdokoli), důsledky (odmítnutí, vztah −2, bušení), kontrolka na dveřích, UI L/Shift+L. Test test_door_locks 119/119.
-- ⬜ B4b-2: Blender assety dveří a oken (TODO – teď procedurální), AI sama zamyká (hádka, studená válka, sprcha), vloupání/vyražení dveří, ořez stěn kamerou, chůze ulicí kolem parcely.
+- ✅ B4b-2 (25. 11. večer): Blender dveře a okna (GLB, náhrada zůstává) + AI se samo zamyká kvůli soukromí (sprcha, stažení do postele, spánek; jen malá místnost, ne s partnerem, samo odemkne) + klepání a odpovědi (moment / neslyší / otevře / odmítne; hráčova postava rozhoduje sama).
+- ⬜ B4b-3: vyražení / vypáčení dveří a vloupání, zamykání po hádce (přes studenou válku), ořez stěn kamerou, chůze ulicí kolem parcely.
 - ⬜ B5: podlahy a tapety, místnosti (detekce uzavřených prostor → atmosféra místnosti, okna = denní světlo), Blender assety pro styly katalogu, opotřebení a rozbití věcí, úvěry a dluhy s ekonomikou.
 - ⬜ City with districts (including more dangerous ones), bar, gambling hall, pawnshop, therapist/clinic, job centre.
 
@@ -202,8 +218,13 @@ Principles (including ChatGPT's comments, message 38):
   - v2 (parallel chat) brought apartment ambience, a tension layer and wordless argument voices (these stay).
 - ⬜ Door slams by argument intensity and personality (ChatGPT #127).
 - ✅ Anxiety in sound: low-pass on the music by level, heartbeat 70→140 BPM (generated at runtime).
-- ⬜ Transfer of Surge renders from Audio Engine (the connector works: Surge, 3,008 patches), stems by tension,
-  footsteps, doors, arguments (raised voices), apartment ambience.
+- ✅ Footsteps, action sounds, creator music from Audio Engine (27. 10. 2026).
+- ✅ **Adaptivní hudba „Tíha“** (27. 11. 2026 večer): 5 synchronních smyček (základ, peníze, konflikt, skleslost,
+  tajemství) podle soukromého tlaku domácnosti vlastní postavy (dluhy a účty, studená válka, deprese / nálada,
+  tajemství), hystereze, plynulé přechody, vypnutelné v nastavení; zvuk dopisu domů (upomínka, výzva k vystěhování,
+  dopis z policie) a odchodu / návratu z práce či kšeftu. Testy test_household_score 114/114.
+- ⭐ Přenést skutečné rendery Audio Engine (dnes náhrada syntezátorem kvůli HTTP 429) – tools/fetch_score_audio.tscn.
+- ⬜ Surge stemy pro denní hudbu, prostorová ambience čtvrtí, hlasy v hádkách podle intenzity.
 
 ## (g) UI, saving, economy, stories
 - ✅ HUD:
@@ -219,6 +240,9 @@ Principles (including ChatGPT's comments, message 38):
   - crisis help (116 123, findahelpline.com, 112/155).
 - ⬜ Saving/loading the game (MentalState already has to_dict/from_dict).
 - 🟨 Careers: legal K1 ✅ (24. 11. 2026 – 5 oborů × 5 úrovní, směny mimo parcelu, výkon/šéf/vyhoření, nemocenská se stigmatem nebo pochopením, vyhazov, hledání práce, souboj o povýšení a intriky, mzda do rozpočtu; docs/careers.md). Zbývá: životní náklady a dluhy, nelegální kariéry (K2), vymáhání, chudoba.
+- 🟨 Ekonomika domácnosti: životní náklady a dluhy ✅ (25. 11. 2026 ráno – nájem, energie podle spotřeby, jídlo, autoplatba, večerka na sekeru a prázdná spíž, upomínka, odpojený proud, výzva k vystěhování, exekutor; banka a tajný lichvář; podpora; přiznání dluhu; finanční stres a hádky o peníze; docs/household-bills.md). Dál: nelegální kariéry K2, hazard napojený na závislosti, skutečné vystěhování/stěhování.
+- 🟨 Hazard se skutečnými penězi ✅ (26. 11. 2026 ráno – vklad z rozpočtu domácnosti jako neutrální cash_out, záporné očekávání ~−10 %, honění ztrát, skoro-výhry a vzácná velká výhra prohlubují závislost, tajené prohry a večerní odhalení doma, přiznání, rejstřík vyloučených 60 dní a relaps, denní limit vkladů, serverová validace; docs/gambling.md). DALŠÍ: K2 nelegální kariéry, skutečné vystěhování, herna/sázkovna ve městě.
+- 🟨 Šedá ekonomika a drobná kriminalita K2 ✅ (27. 11. 2026 ráno – fuška načerno / překupování / krádež v obchodě mimo parcelu, pozornost policie, pokuty → účet „pokuta“ → exekutor, záznam v rejstříku zhoršuje hledání práce, kontrola úřadu u podpory, tajný příjem a odhalení doma, přiznání, slib skončit a relaps, AI jen pod finančním tlakem; docs/grey-economy.md). Chybí: větší nelegální kariéry, vyšetřování, vizuál/zvuk kšeftů.
 - ⬜ Emergent stories with lasting consequences, a character diary.
 - ⬜ Proposals from the room (to be scheduled after C8, no implementation yet):
   - an economy with its own currency in whole units, a ledger with a hash chain, loans/taxes/enforcement as processes
@@ -283,3 +307,13 @@ Principles (including ChatGPT's comments, message 38):
 - 23. 11. 2026 večer (main-claude-20261123b-slander): (c) **pomluva přes hranici hráčů** ✅ – posluchač-hráč rozhoduje sám (věřit / nevěřit / říct oběti, výchozí po 12 h), strop 3 pomluvy/den na oběť-hráče, SlanderPolicy + RPC verdiktu + HUD. test_slander_cross_player 97/97, regrese 10 sad PASS. Další: rotace (b) B4b Blender dveře/okna + zamykání dveří.
 - 24. 11. 2026 ráno (main-claude-20261124a-locks): (b) **B4b-1 zamykání dveří** ✅ – LotGrid v4 zámky, navigace z pohledu postavy, lock_traps/lock_seals, pravidla klíčů na serveru (+ opuštěný zámek), důsledky zamčení venku v AI, kontrolka, UI L. test_door_locks 119/119, regrese 17 sad PASS. Další: rotace (c) – rivalita v práci / kariéry, nebo (b) B4b-2 Blender dveře + AI zamyká.
 - 24. 11. 2026 večer (main-claude-20261124b-career): (c)+(g) **K1 kariéry a rivalita v práci** ✅ – Career + CareerHooks: rozvrh oborů, směna mimo parcelu (chodník, budík), kapacita z deprese/stresu/únavy/vyhoření, události v práci, absence a výtky, nemocenská (pochopení/stigma), vyhazov, hledání práce, souboj o povýšení (NPC i postava), intriky se stropem a odhalením → Rivalry, mzda do lot.funds, server validuje, save v1. test_career 146/146, regrese 15 sad PASS. Další: rotace (b) B4b-2 (Blender dveře/okna, AI zamyká sama) nebo (g) životní náklady a dluhy.
+- 25. 11. 2026 ráno (main-claude-20261125a-bills): (g) **životní náklady a dluhy** ✅ – HouseholdBills + BillsHooks, 6 peněžních akcí se serverovou validací, eskalace s trvalými následky (proud, výzva, exekutor), banka/lichvář (tajný dluh, návštěva, odhalení), podpora, finanční stres a třenice „peníze“; test_bills 144/144.
+- 25. 11. 2026 večer (main-claude-20261125b-privacy): (b) **B4b-2 soukromí za dveřmi + Blender dveře a okna** ✅ – DoorPrivacy/PrivacyHooks, LotGrid.enclosing_door (omezená výplň + cache), klepání v SimAgent._locked_out, save dynamics.privacy v1, Blender door_leaf/window_1000/window_1500; test_door_privacy 89/89, regrese 17 sad PASS.
+
+- 26. 11. 2026 ráno (main-claude-20261126a-gambling): (g) **hazard se skutečnými penězi** ✅ – GamblingLedger + GamblingHooks, akce gamble napojená na rozpočet, confess_gambling, self_exclude; test_gambling 128/128, regrese PASS.
+
+- 26. 11. 2026 večer (main-claude-20261126b-force): (b)/(c) **B4b-3 trucování a vyražení dveří** ✅ – DoorPrivacy v2 (sulk se sokem, paměť hádek, rozbité dveře, migrace v1), tah AI zalézt po hádce, vyražení hráčem (force) i AI (vzácně), následky pro oběť/svědky/aktéra/ColdWar, rozbité dveře nejdou zamknout, oprava z rozpočtu / zámečník jen s penězi; test_door_force 82/82, regrese 12 sad PASS. Zbývá z B4b: ořez stěn kamerou, vizuál a replikace rozbitých dveří, vloupání zvenku.
+- 27. 11. 2026 ráno (main-claude-20261127a-hustle): (g) **K2 šedá ekonomika a drobná kriminalita** ✅ – Hustle + HustleHooks, 5 akcí, účet pokuta, revoke_benefits, postih z rejstříku; test_hustle 138/138, regrese PASS.
+- 28. 11. 2026 ráno (main-claude-20261128a-moneygossip): (c)/(g) **drby z peněžních tajemství** ✅ – drby gambling / dirty_money / police ze svědectví odhalení, přiznání bez drbu, drb doma může tajemství provalit (rumor_tip); test_money_gossip 53/53.
+- DALŠÍ (28. 11.): (g) drb „debt“ z návštěvy lichváře, skutečné vystěhování, relaps → citlivost okolí; (b) ořez stěn kamerou.
+- (starší) DALŠÍ: rotace (f) zvuk – adaptivní hudba podle napětí domácnosti (dluhy, hádky, deprese) + zvuky odchodu a policejního dopisu; (g) později skutečné vystěhování a zastavárna/herna ve městě; (b) ořez stěn kamerou.

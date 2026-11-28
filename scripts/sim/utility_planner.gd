@@ -215,6 +215,10 @@ static func score_action(sim, a: Dictionary, hour: int) -> float:
 				mult *= 1.0 - 0.5 * w
 			if coping == "hide" or tags.has("quiet"):
 				mult *= 1.0 + w
+	# B4b-3: po hádce táhne zalézt do pokoje a zamknout se (trucování). Omezený tah 1..3×, slábne s časem od hádky,
+	# roste se vztekem (PrivacyHooks.sulk_urge). Nic nevynucuje – jen posune volbu mezi copingy.
+	if coping == "hide" and sim.has_method("sulk_urge"):
+		mult *= 1.0 + 2.0 * clampf(float(sim.sulk_urge()), 0.0, 1.0)
 	# Novost – stejnou věc dvakrát po sobě dělá nerad (impulzivní méně).
 	if a["id"] == sim.last_action_id:
 		mult *= 0.6 / Traits.mult_param(sim.trait_profile, "novelty")

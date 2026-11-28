@@ -284,6 +284,16 @@ func note_intimacy(a: String, b: String, ro, now: float) -> Dictionary:
 	return bt
 
 
+## Nese `a` nějaký tajný románek, o kterém aspoň jeden zrazený partner ještě neví? (adaptivní hudba – jen autorita)
+func has_secret_affair(a: String) -> bool:
+	for k in affairs:
+		var af: Dictionary = affairs[k]
+		var betrayed := String((af["betrays"] as Dictionary).get(a, ""))
+		if betrayed != "" and not (af["known_by"] as Array).has(betrayed):
+			return true
+	return false
+
+
 ## S kým má `a` tajný románek, o kterém zrazený `p` ještě neví ("" = s nikým). Nejčerstvější.
 func secret_lover(a: String, p: String) -> String:
 	var best := ""

@@ -435,7 +435,10 @@ func _s2c_slander_pending(items: Variant) -> void:
 ## Rate limit nákupů na hráče: [kapacita, doplnění za s].
 const LOT_BUCKET := [4.0, 1.0]
 const LotGridScript := preload("res://scripts/world/lot_grid.gd")
-const LOT_KINDS := ["buy", "sell", "move", "wall", "unwall", "open", "unopen", "lock"]
+const LOT_KINDS := ["buy", "sell", "move", "wall", "unwall", "open", "unopen", "lock", "force", "repair"]
+## B4b-3: důvody odmítnutí vyražení / opravy dveří (texty pro hráče).
+const PrivacyHooksScript := preload("res://scripts/sim/privacy_hooks.gd")
+const DoorPrivacyScript := preload("res://scripts/sim/door_privacy.gd")
 ## Stavba stěny navíc spouští BFS dosažitelnosti (~8 ms na startovní parcele, až ~35 ms na největší povolené
 ## mřížce) → přísnější vlastní limit, aby dávka požadavků nezasekla server (audit Gemini 22. 11.).
 const WALL_BUCKET := [2.0, 0.5]
@@ -492,7 +495,7 @@ func handle_lot_action(id: int, kind: Variant, args: Variant) -> String:
 		return "Neplatný požadavek."
 	var a: Array = args
 	var k := String(kind)
-	var want := 1 if k in ["sell", "unwall", "unopen"] else (3 if k == "open" else (2 if k == "lock" else 4))
+	var want := 1 if k in ["sell", "unwall", "unopen", "force", "repair"] else (3 if k == "open" else (2 if k == "lock" else 4))
 	if a.size() != want:
 		stats["rejected"] += 1
 		return "Neplatný požadavek."
@@ -545,7 +548,7 @@ func handle_lot_action(id: int, kind: Variant, args: Variant) -> String:
 			stats["rejected"] += 1
 			return String(LotGridScript.REASON_TEXT["lock_not_yours"])
 	# Osazení i vybourání otvoru jde přes stejný přísný limit jako stěny (vybourání dveří spouští BFS).
-	if (k == "open" or k == "unopen" or k == "lock") and mode != Mode.OFFLINE:
+	if (k == "open" or k == "unopen" or k == "lock" or k == "force" or k == "repair") and mode != Mode.OFFLINE:
 		var onow := _now()
 		if not _wall_limiters.has(id):
 			_wall_limiters[id] = Protocol.RateLimiter.new(WALL_BUCKET[0], WALL_BUCKET[1], onow)
@@ -557,6 +560,23 @@ func handle_lot_action(id: int, kind: Variant, args: Variant) -> String:
 			or not Protocol.valid_int(a[3], 0, 3)):
 		stats["rejected"] += 1
 		return "Neplatný požadavek."
+	# B4b-3: vyrazit / opravit dveře – dělá to postava hráče (offline vybraná postava); pravidla v PrivacyHooks
+	# (jen zamčené dveře, stát u nich, ne vlastní zámek; oprava z rozpočtu domácnosti). oid ověřen výše.
+	if k == "force" or k == "repair":
+		var who := String(players[id].get("sim", "")) if mode != Mode.OFFLINE else String(world.lot_my_sim())
+		if not world.has_method("privacy_force_door") or not world.has_method("privacy_repair_door"):
+			stats["rejected"] += 1
+			return String(PrivacyHooksScript.FORCE_TEXT["off"])
+		var fr: Dictionary = world.privacy_force_door(who, int(a[0])) if k == "force" else world.privacy_repair_door(who, int(a[0]))
+		if not bool(fr.get("ok", false)):
+			stats["rejected"] += 1
+			return String(PrivacyHooksScript.FORCE_TEXT.get(String(fr.get("reason", "")), "Tohle nejde."))
+		broadcast_lot()
+		if k == "force":
+			_notify(id, "Dveře jsou vyražené. Zámek nedrží, dokud je někdo neopraví (%d kr)." % DoorPrivacyScript.REPAIR_COST)
+		else:
+			_notify(id, "Dveře opravené (−%d kr). Zbývá %d kr." % [int(fr.get("price", 0)), int(world.lot.funds)])
+		return ""
 	var r: Dictionary = world.lot_apply_action(String(kind), a.duplicate(), actor)
 	if not bool(r.get("ok", false)):
 		return String(LotGridScript.REASON_TEXT.get(String(r.get("reason", "")), "Tohle nejde."))
@@ -1340,6 +1360,27 @@ func handle_command(id: int, sim_node: Variant, action_id: Variant, target: Vari
 		if tgt.object_tag != obj_tag:
 			stats["rejected"] += 1
 			return "Tuhle akci objekt nenabízí."
+	# (g) Peníze: účty, půjčky, podpora, přiznání dluhu – podmínky ověřuje server (klient nic nepodstrčí).
+	if bool(action.get("money", false)):
+		var mb: String = world.bills_command_block(sim, String(action_id)) if world.has_method("bills_command_block") else "unknown"
+		if mb != "":
+			stats["rejected"] += 1
+			return world.bills_block_text(mb) if world.has_method("bills_block_text") else "Tohle teď nejde."
+	# (g) Hazard: vklad, rejstřík vyloučených, denní limit, přiznání – rozhoduje server (klient nic nepodstrčí).
+	# Bez rozpočtu (účty vypnuté) zůstává sázení jen behaviorální akcí; cesta ven pak nejde.
+	if (bool(action.get("gambling", false)) or bool(action.get("gambling_exit", false))) and world.has_method("gambling_active") \
+			and (world.gambling_active() or bool(action.get("gambling_exit", false))):
+		var gbl: String = world.gambling_command_block(sim, String(action_id))
+		if gbl != "":
+			stats["rejected"] += 1
+			return sim.gendered(world.gambling_block_text(gbl))
+	# K2 šedá ekonomika: kšefty, otevírací doby, denní limit, věk, přiznání, slib – rozhoduje server (klient nic
+	# nepodstrčí). Bez rozpočtu (účty vypnuté) akce nejdou vůbec.
+	if bool(action.get("hustle", false)) or bool(action.get("hustle_exit", false)):
+		var hb: String = world.hustle_command_block(sim, String(action_id)) if world.has_method("hustle_command_block") else "unknown"
+		if hb != "":
+			stats["rejected"] += 1
+			return sim.gendered(world.hustle_block_text(hb)) if world.has_method("hustle_block_text") else "Tohle teď nejde."
 	# K1 kariéry: rozvrh, nemocenská, souboj o povýšení, zaměstnání – rozhoduje server (klient nic nepodstrčí).
 	if bool(action.get("career", false)):
 		var cb: String = world.career_command_block(sim, String(action_id)) if world.has_method("career_command_block") else "unknown"

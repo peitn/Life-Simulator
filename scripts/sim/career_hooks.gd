@@ -165,7 +165,11 @@ static func finished(world, s, act: Dictionary, frac: float, interrupted: bool, 
 		"job_search":
 			var dep: float = float(s.mental.dep.burden) if s.content_allowed("mental_health") else 0.0
 			var pref := Career.track_from_story(_past_work(world, s))
-			var r2: Dictionary = c.job_search(n, s.rng.randf(), dep, pref, now)
+			# K2: záznam v rejstříku bere šanci na slušnou práci.
+			var dyn = world.get("dynamics")
+			var hu = dyn.get("hustle") if dyn != null else null
+			var pen: float = float(hu.record_penalty(n)) if hu != null else 0.0
+			var r2: Dictionary = c.job_search(n, s.rng.randf(), dep, pref, now, pen)
 			if bool(r2.get("ok", false)):
 				_apply_search(s, r2)
 		"quit_job":

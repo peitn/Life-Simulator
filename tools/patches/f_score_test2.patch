@@ -1,0 +1,87 @@
+@@@FILE res://tests/test_household_score.gd
+@@@OLD
+	_units_director()
+	_files()
+@@@NEW
+	_units_director()
+	_source_modes()
+	_files()
+@@@OLD
+# ------------------------------------------------------------------ soubory
+@@@NEW
+# ------------------------------------------------------------------ koho peer poslouchá (síť)
+func _source_modes() -> void:
+	section("Zdroj snapshotu: offline / host / klient")
+	var Stub = load("res://tests/score_stubs.gd")
+	var Pup := GDScript.new()
+	Pup.source_code = "extends Node3D\nvar net_detail := {}\n"
+	Pup.reload()
+	var world: Node = Stub.new()
+	var net: Node = Stub.new()
+	world.net = net
+	var mine := Node3D.new()
+	mine.set_script(Pup)
+	mine.name = "Mine"
+	var other := Node3D.new()
+	other.set_script(Pup)
+	other.name = "Other"
+	world.sims = [mine, other]
+	world.selected = other
+	world.authority_snaps = {"Mine": {"money": 0.2, "conflict": 0.0, "low": 0.0, "secret": 0.0, "letters": 1},
+		"Other": {"money": 0.9, "conflict": 0.9, "low": 0.9, "secret": 1.0, "letters": 7}}
+	var Am := GDScript.new()
+	Am.source_code = "extends Node\nvar main\nvar current_track := \"\"\nvar speed_index := 1\n"
+	Am.reload()
+	var fake_am := Node.new()
+	fake_am.set_script(Am)
+	fake_am.main = world
+	var hs := HouseholdScore.new()
+	hs.am = fake_am
+	# offline: vybraná postava
+	net.mode = "offline"
+	var src: Dictionary = hs.source()
+	check(String(src["key"]) == "Other" and float(src["snap"]["money"]) == 0.9, "offline: poslouchá vybranou postavu")
+	# host: jen vlastní postava (my_sim), i když má vybranou cizí
+	net.mode = "host"
+	net.my_sim = "Mine"
+	world.snapshot_calls.clear()
+	src = hs.source()
+	check(String(src["key"]) == "Mine" and is_equal_approx(float(src["snap"]["money"]), 0.2) and not world.snapshot_calls.has("Other"),
+		"host: jen vlastní postava, cizí snapshot se ani nepočítá")
+	net.my_sim = ""
+	check(String(hs.source()["key"]) == "" and ScoreSnapshot.weight(hs.source()["snap"]) == 0.0, "host bez postavy: ticho")
+	# klient: soukromý net_detail vlastní loutky (sanitizovaný), nikdy výpočet ani cizí loutka
+	net.mode = "client"
+	net.my_sim = "Mine"
+	mine.net_detail = {"score": {"money": 0.66, "conflict": "x", "low": NAN, "secret": 1, "letters": 3, "evil": 1}}
+	other.net_detail = {"score": {"money": 1.0}}
+	world.snapshot_calls.clear()
+	src = hs.source()
+	check(String(src["key"]) == "Mine" and is_equal_approx(float(src["snap"]["money"]), 0.65) and float(src["snap"]["conflict"]) == 0.0
+		and float(src["snap"]["low"]) == 0.0 and int(src["snap"]["letters"]) == 3 and not src["snap"].has("evil"),
+		"klient: vlastní net_detail, sanitizovaný")
+	check(world.snapshot_calls.is_empty(), "klient snapshot nepočítá (není autorita)")
+	mine.net_detail = {}
+	check(ScoreSnapshot.weight(hs.source()["snap"]) == 0.0, "klient bez soukromých dat: ticho")
+	hs.free()
+	fake_am.free()
+	mine.free()
+	other.free()
+	world.free()
+	net.free()
+
+
+# ------------------------------------------------------------------ soubory
+@@@OLD
+	check(int(w.score_snapshot(jana)["letters"]) == l0 + 2, "výzva k vystěhování: další dopis")
+@@@NEW
+	check(int(w.score_snapshot(jana)["letters"]) == l0 + 2, "výzva k vystěhování: další dopis")
+	var pl := int(w.score_snapshot(petr)["letters"])
+	check(dyn.hustle.ensure(jn), "Jana v šedé ekonomice")
+	var hev := {"kind": "gig", "name": jn, "gig": "fence", "pay": 0, "caught": true, "fine": 3000, "record_added": true,
+		"fraud": false, "relapse": false, "hidden": false, "crime": true, "aborted": false, "first_record": true, "heat": 0.3}
+	w.lot.adjust_funds(5000 - int(w.lot.funds), now, "test", "")
+	HustleHooks._apply_gig(w, jana, hev, now)
+	check(int(w.score_snapshot(petr)["letters"]) == pl + 1 and int(w.score_snapshot(jana)["letters"]) == l0 + 3,
+		"dopis z policie: Petr doma i Jana")
+@@@END

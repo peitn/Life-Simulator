@@ -1,0 +1,63 @@
+@@@FILE res://docs/audio.md
+@@@OLD
+## Rebuilding
+@@@NEW
+## Adaptive household music "Tíha" (27 November 2026)
+
+When life at home gets heavy, the music director switches from the time-of-day track to **Tíha** ("Weight"), a
+piece built from five synchronised loops of exactly 32 s (A minor, 60 BPM, 8 bars: Am(add9) – F – Dm – E):
+
+| Stem | Instrument (Audio Engine render) | Driven by |
+|---|---|---|
+| `score_bed` | Surge XT "Subtle Pad" + "Sub 1" sub bass | always while the piece plays (gain 0.75) |
+| `score_money` | Surge XT "Sub Perc" ostinato on the roots, ticking quarter notes | `money` × 0.9 |
+| `score_conflict` | GM tremolo strings in minor seconds (E–F, C–B, A–B♭, G♯–A) | `conflict` × 0.85 |
+| `score_low` | sparse GM piano with long gaps | `low` × 0.85 |
+| `score_secret` | quiet off-beat celesta ticks with skipped beats | `secret` × 0.6 |
+
+The four colour layers are scaled down together when their sum exceeds 1.6; at game speed ≥ 3 everything is
+multiplied by 0.6. Gains change at most 0.25/s up and 0.12/s down, so nothing jumps; a layer below 0.0005 is
+muted at −80 dB. All five players start in the same frame and have the same length, so they stay in time.
+
+**Pressure snapshot** (`scripts/sim/score_snapshot.gd`), computed only on the authority (offline or server) for one
+character and quantised to 0.05:
+
+- `money` – `HouseholdBills.personal_strain` (overdue bills against weekly costs, power cut, eviction notice, empty
+  pantry, collection, a loan shark by stage, missed bank instalments);
+- `conflict` – the worst pair with anyone in the household: 0.45 × ColdWar stage (0–2) + 0.4 × heat;
+- `low` – bad mood (from −15, full at −60, at most 0.6) and, only when mental-health content is allowed,
+  depression burden (`dep.burden`, × 0.6 in the muted mode);
+- `secret` – 1 when the character carries a secret: a hidden loan-shark debt, hidden gambling losses, hidden
+  income from a hustle or an affair the betrayed partner does not know about;
+- `letters` – a counter of letters home (reminder with a late fee, eviction notice, police letter after being
+  caught), used only for the letter sound.
+
+Entry: overall weight = max(money, conflict, low, 0.3 × secret) ≥ 0.35; exit below 0.2 after at least 20 s. A
+secret alone never starts the piece; it only colours it.
+
+**Privacy.** The snapshot travels only inside the owner's private `net_detail` (`_s2c_private`), never through the
+public `MultiplayerSynchronizer` properties. A host listens only to its own character (`net.my_sim`) and never
+computes another player's snapshot for audio; a client only sanitises the numbers it received for its own puppet.
+Offline the selected character is used, like the tension layer.
+
+**Settings.** *Hudba podle tlaku doma* (`GameSettings.adaptive_music`, default on) turns the piece off; letters and
+door sounds stay, because they are sounds of the world, not music.
+
+**Letters and doors.** A rise of the letter counter plays `sfx_letter` (paper, mailbox flap; 3 s cooldown, no
+sound when the listened character changes or a game is loaded). `EngineSfx` watches the public "away" state
+(`SimAgent.away` or `net_posture == "away"`): leaving plays `sfx_door_leave` (keys, creak, door, lock) where the
+character last stood at home, returning plays `sfx_door_return`; nothing at speed ≥ 3, beyond 30 m from the
+camera or on the first observation.
+
+**Assets – honest status.** The Audio Engine renders (MIDI `midi/tiha_*.mid` and raw WAVs `sounds/tiha/*_raw.wav`
+in the Audio Engine library, project `lifesim`) exist, but this run could not transfer them into the Godot project:
+the connector's file endpoint returned HTTP 429 to the Godot server for every request. The WAVs in
+`res://audio/engine/` are therefore a **fallback** rendered by the project's own synthesiser with the same notes
+(`tools/score_fallback.gd`). `tools/fetch_score_audio.tscn` downloads the real renders, makes exact 32 s seamless
+loops (tail folded onto the start), converts to mono 22 050 Hz 16-bit and overwrites the same files. Nobody has
+listened to either version; checks are measurements only.
+
+Test: `tests/test_household_score.tscn` – 114 checks, see [testing.md](testing.md).
+
+## Rebuilding
+@@@END

@@ -106,7 +106,12 @@ Eight steps, each one complete and tested. Principles and details are in
 - ✅ Apartment ambience, tension layer, wordless raised voices in arguments, door slams (design v2).
 - ✅ Music design v3 (run 17): the original songs are back, the night song sets the tone, a new morning song
   in its spirit.
-- ⬜ Surge stems by tension, footsteps; door slams tied to argument intensity and temperament.
+- ✅ Footsteps, action sounds and creator music from the Audio Engine connector; door slams by stress and
+  temperament (27 Oct 2026).
+- ✅ Adaptive household music "Tíha" (27 Nov 2026): five synchronised 32 s loops (bed, money, conflict, low mood,
+  secret) weighted by the private household-pressure snapshot of your own character, with hysteresis, smooth
+  fades and a settings toggle; sounds for letters home and for leaving / returning. See [audio.md](audio.md).
+- ⭐ Replace the fallback stems with the real Audio Engine renders once its file endpoint stops returning HTTP 429.
 
 ## (g) UI, saving, economy, stories
 
@@ -198,3 +203,30 @@ repository remain the source of truth. The web port's source is not part of this
 ## Update 24 November 2026 (evening)
 - (c) Workplace rivalry ✅ via promotion contests and scheming (K1).
 - (g) Legal careers K1 ✅ (five tracks, shifts off the lot, sick days, firing, job search, wages into the household budget). Next in (g): living costs and debt, illegal careers (K2).
+- (g) Living costs and debt ✅ (25 Nov): rent, metered energy, food, autopay, tab/empty pantry, late fees, power cut, eviction notice, bailiff; bank loan and secret loan shark; unemployment benefit; financial stress and money arguments. Next in (g): illegal careers (K2), gambling tied to the addiction system, actual eviction/moving out.
+- (g) Gambling with real money ✅ (26 Nov): stakes from the household budget, negative expected value, chasing losses, hidden losses discovered at home, confession, self-exclusion register with relapse, daily limit, server validation (docs/gambling.md). Next in (g): illegal careers (K2) and actual eviction.
+- (g) Grey economy and petty crime K2 ✅ (27 Nov): cash-in-hand jobs, fencing, shoplifting off the lot; police attention, fines (unpaid → bill → bailiff), criminal record lowering job chances, benefit checks, secret income found out at home, confession, pledge to quit; AI only under financial pressure; server validation; private data. See [grey-economy.md](grey-economy.md).
+
+## Update 25 November 2026 (evening)
+- (b) **B4b-2** ✅: Blender door leaf and window models replace the procedural boxes (fallback kept); AI characters lock the door of a small room for privacy while showering, withdrawing into bed or sleeping, and unlock it themselves; knocking gets an answer that depends on the activity and the relationship, and a player's own character never answers automatically. Next in (b): B4b-3 forcing doors and break-ins, wall cut-away camera.
+
+## Update 26 November 2026 (evening)
+- (b)/(c) **B4b-3** ✅: sulking behind locked doors after arguments, forcing locked doors (players and, rarely, angry AI) with lasting consequences, broken doors that cannot be locked until repaired (budget or a locksmith when the household can pay). Save format `dynamics.privacy` v2 with v1 migration. `tests/test_door_force` 82/82.
+- Remaining in B4b: wall cut-away by the camera, broken-door visuals and replication to clients, break-ins from outside.
+- Next: (f) adaptive music driven by household tension (debt, arguments, depression); later in (g) actual eviction and a pawn shop / gambling venue in the city; in (b) wall cut-away by the camera.
+
+## Update 28 November 2026 (morning)
+- (c)/(g) **Money-secret gossip** ✅: true rumours `gambling` (gated by the addiction content setting, no detail when said aloud), `dirty_money` and `police` are created by the household members who discovered hidden gambling losses, hidden gig income or a police letter. Confessions create no rumour. A money rumour that reaches an adult at home can expose a still-hidden secret immediately (chance 0.5 × belief). Test `test_money_gossip` 53/53.
+- Next: a `debt` rumour from loan-shark visits, actual eviction, relapse and how others react to it; camera wall cut-away in (b).
+
+## Update 28 November 2026 (evening) — character creator re-planned
+
+Character creation is the priority again until it is finished. Remaining runs, each one complete and tested:
+
+1. ✅ **C7b** personality and story section (distinct traits with budget and conflicts, aspirations, family, childhood, past jobs, hometown, backstory, optional hard experiences gated by content settings, honest effect explanations) — `tests/test_story_editor` 106/106.
+2. ⭐ **C6a** editor shell: tabs Body / Face / Skin / Hair / Clothing / Identity / Personality / Story, basic/advanced mode, keyboard and gamepad focus graph, UI scale.
+3. **C6b** preview: zoom body/face, day/night/interior light presets, poses, slider apply-time budget.
+4. **C6c** random character with locks, neutral presets, templates from the UI (file and share code).
+5. **C5-fin** clothing in play: outfit by situation, manual change in game, multiplayer replication, sleeve weight fix.
+6. **C7c** identity polish and aspirations as AI goals.
+7. **C8** integration (menu → editor → game, offline and multiplayer join) and sensitivity audit.

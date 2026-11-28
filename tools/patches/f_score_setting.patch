@@ -1,0 +1,84 @@
+@@@FILE res://scripts/core/game_settings.gd
+@@@OLD
+	"crowd_detail": 1,
+}
+@@@NEW
+	"crowd_detail": 1,
+	## Adaptivní hudba „Tíha“ podle tlaku domácnosti (dluhy, hádky, skleslost). Jen prezentace tohoto hráče.
+	"adaptive_music": true,
+}
+@@@FILE res://scripts/ui/settings_menu.gd
+@@@OLD
+var _crowd: OptionButton
+@@@NEW
+var _crowd: OptionButton
+var _adaptive_music: CheckBox
+@@@OLD
+	_profanity = _check(v, "Sprostá mluva v dialozích (vypnuto = cenzura k***a)")
+@@@NEW
+	_adaptive_music = _check(v, "Hudba podle tlaku doma (dluhy, hádky, skleslost)")
+	_adaptive_music.name = "AdaptiveMusic"
+	_adaptive_music.tooltip_text = "Když je doma zle, hraje skladba Tíha s vrstvami podle toho, co tlačí. Vypnuto = jen hudba podle denní doby."
+	_adaptive_music.toggled.connect(func(on: bool): _apply("adaptive_music", on))
+	_profanity = _check(v, "Sprostá mluva v dialozích (vypnuto = cenzura k***a)")
+@@@OLD
+	_profanity.button_pressed = bool(_settings.get_value("profanity"))
+	if _crowd != null:
+@@@NEW
+	_profanity.button_pressed = bool(_settings.get_value("profanity"))
+	if _adaptive_music != null:
+		_adaptive_music.button_pressed = bool(_settings.get_value("adaptive_music"))
+	if _crowd != null:
+@@@FILE res://scripts/audio/household_score.gd
+@@@OLD
+## Kterou postavu tento peer poslouchá a její snapshot. {"key": String, "snap": Dictionary}
+func source() -> Dictionary:
+	var main = am.main if am != null else null
+@@@NEW
+## Hráč si skladbu může vypnout (Nastavení → „Hudba podle tlaku doma“). Jen prezentace tohoto peeru.
+func enabled() -> bool:
+	var gs := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
+	return gs == null or bool(gs.get_value("adaptive_music"))
+
+
+## Kterou postavu tento peer poslouchá a její snapshot. {"key": String, "snap": Dictionary}
+func source() -> Dictionary:
+	var main = am.main if am != null else null
+@@@OLD
+	var w := ScoreSnapshot.weight(snap)
+	var na := next_active(active, w, active_time)
+@@@NEW
+	# Vypnutá skladba: rovnou pryč (dopisy dál zní – jsou to zvuky světa, ne hudba).
+	var w := ScoreSnapshot.weight(snap) if enabled() else 0.0
+	var na := next_active(active, w, active_time) if enabled() else false
+@@@FILE res://tests/test_household_score.gd
+@@@OLD
+	section("Tlak opadne → skladba odejde")
+@@@NEW
+	section("Přechody nejsou skokové; vypnutí v nastavení")
+	var prev: Dictionary = sc.gains.duplicate()
+	var maxjump := 0.0
+	w.dynamics.cold_war.pairs.clear()
+	for i in 30:
+		sc._poll_left = 0.0
+		sc.step(0.05)
+		for k in sc.gains:
+			maxjump = maxf(maxjump, absf(float(sc.gains[k]) - float(prev[k])))
+		prev = sc.gains.duplicate()
+	check(maxjump <= HouseholdScore.RISE * 0.05 + 0.0001, "změna zesílení za krok ≤ rychlost × dt (%.4f), i při náhlé změně tlaku" % maxjump)
+	settings.set_value("adaptive_music", false, false)
+	sc._poll_left = 0.0
+	sc.step(0.01)
+	check(not sc.active, "vypnuto v nastavení → skladba okamžitě neaktivní (vrstvy doznějí)")
+	var cues2: int = sc.stats["letter_cues"]
+	w.score_letter([jana])
+	sc._poll_left = 0.0
+	sc.step(0.01)
+	check(int(sc.stats["letter_cues"]) == cues2 + 1, "dopis zní i s vypnutou skladbou (zvuk světa)")
+	settings.set_value("adaptive_music", true, false)
+	sc._poll_left = 0.0
+	sc.step(0.01)
+	check(sc.active, "zapnuto zpět → skladba hraje (dluh trvá)")
+
+	section("Tlak opadne → skladba odejde")
+@@@END

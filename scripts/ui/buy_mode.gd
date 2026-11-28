@@ -244,10 +244,18 @@ func _build_ui() -> void:
 		lb.focus_mode = Control.FOCUS_ALL
 		lb.pressed.connect(lock_selected.bind(String(spec[2])))
 		_lock_box.add_child(lb)
+	# B4b-3: vyrazit zamčené dveře (postava musí stát u nich) / zaplatit opravu vyražených.
+	for spec2 in [["Force", "Vyrazit (K)", "force"], ["Repair", "Opravit", "repair"]]:
+		var fb := Button.new()
+		fb.name = String(spec2[0])
+		fb.text = String(spec2[1])
+		fb.focus_mode = Control.FOCUS_ALL
+		fb.pressed.connect(door_force_action.bind(String(spec2[2])))
+		_lock_box.add_child(fb)
 	_status = _label("", 15, Color(0.95, 0.55, 0.45))
 	_status.custom_minimum_size = Vector2(PANEL_W - 20, 0)
 	v.add_child(_status)
-	v.add_child(_label("Myš/Enter postavit · R otočit · klik na věc vybrat · Del prodat · M přesunout · T zeď · V dveře · O okno · L zámek · Esc zavřít", 13, C_DIM))
+	v.add_child(_label("Myš/Enter postavit · R otočit · klik na věc vybrat · Del prodat · M přesunout · T zeď · V dveře · O okno · L zámek · K vyrazit · Esc zavřít", 13, C_DIM))
 
 
 func _select_category(c: String) -> void:
@@ -344,6 +352,13 @@ func _refresh() -> void:
 			(_lock_box.get_node("Unlock") as Button).disabled = lk == ""
 			(_lock_box.get_node("LockAll") as Button).disabled = lk == LotGrid.LOCK_ALL
 			(_lock_box.get_node("LockMe") as Button).disabled = main.lot_my_sim() == "" or lk == main.lot_my_sim()
+			(_lock_box.get_node("Force") as Button).disabled = lk == "" or main.lot_my_sim() == "" or lk == main.lot_my_sim()
+			# Rozbití vidí jen autorita (offline / host); klientovi tlačítko nechá a rozhodne server.
+			var knows: bool = main.has_method("privacy_is_broken") and main.has_method("_privacy_on") and main._privacy_on()
+			var is_broken: bool = knows and main.privacy_is_broken(selected_oid)
+			(_lock_box.get_node("Repair") as Button).disabled = knows and not is_broken
+			if is_broken:
+				_open_label.text += " · vyražené"
 		_open_box.visible = true
 	else:
 		_open_box.visible = false
@@ -723,6 +738,16 @@ func lock_selected(how: String) -> void:
 	main.request_lot_action("lock", [selected_oid, want])
 
 
+## B4b-3: "force" = vyrazit vybrané zamčené dveře (moje postava u nich musí stát), "repair" = zaplatit opravu.
+## Rozhoduje autorita (NetSession.handle_lot_action → main.privacy_force_door / privacy_repair_door).
+func door_force_action(how: String) -> void:
+	if selected_oid == 0 or main == null or main.lot == null or not main.lot.openings.has(selected_oid):
+		return
+	if how != "force" and how != "repair":
+		return
+	main.request_lot_action(how, [selected_oid])
+
+
 func demolish_selected_wall() -> void:
 	if selected_wid == 0 or main == null:
 		return
@@ -843,6 +868,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				# B4b: L zamkne vybrané dveře pro mou postavu / odemkne; Shift+L pro všechny.
 				if selected_oid != 0:
 					lock_selected("all" if event.shift_pressed else "toggle")
+			KEY_K:
+				# B4b-3: K vyrazí vybrané zamčené dveře (postava u nich musí stát).
+				if selected_oid != 0:
+					door_force_action("force")
 			KEY_O:
 				var ok := "window_wide" if event.shift_pressed else "window"
 				set_open_tool("" if open_kind == ok else ok)

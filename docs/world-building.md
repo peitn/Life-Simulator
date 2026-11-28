@@ -252,3 +252,78 @@ AI characters do not lock doors on their own yet.
   is no break-in or lock picking yet. Item placement
   treats a wall with a door as solid (a rug cannot run through a doorway). Floors/wallpapers and a cut-away camera.
 - Credit, debt and personal wallets together with the economy; item wear, breakdowns and repairs.
+
+## B4b-2: privacy behind doors and Blender door/window models (25 November 2026)
+
+**Models.** The door leaf and the two window inserts are Blender assets (`tools/blender/openings_b4b.py`, Blender
+library `lifesim-door-leaf`, `lifesim-window-1000`, `lifesim-window-1500`), exported as GLB to
+`res://assets/models/door_leaf.glb`, `window_1000.glb` and `window_1500.glb`.
+
+- Door leaf: oak stile-and-rail frame with two raised panels, lever handles on roses on both sides, a key
+  escutcheon outside and a thumb turn inside, three hinges; 2,840 triangles. Hinge at x = 0, leaf toward +x
+  (0.87 m), front face z = 0, back z = −0.04 m, height 1.978 m – the same envelope as the old procedural box, so
+  `LotDoor` and its lock lamp are unchanged. The node keeps the name `Leaf`.
+- Windows (1.0 × 1.2 m and 1.5 × 1.6 m): frame, mullion, two sashes with glazing beads, handles, an inner stone
+  sill board and an outer tin sill; 2,164 triangles each. The glass is a separate mesh (`*_glass`) that gets the
+  shared glass material and casts no shadow. The window still has one collision box over the whole opening.
+- `main._opening_model` instantiates them through `AssetLibrary`; without the files (dedicated server, missing
+  asset, `opening_models = false`) the old procedural boxes are built.
+- Visual check: Cycles render of all three models in Blender, inspected before merging.
+
+**Privacy locks.** `DoorPrivacy` (`scripts/sim/door_privacy.gd`, data in `HouseholdDynamics.privacy`, saved as
+`dynamics.privacy` v1 with a strict snapshot check) and `PrivacyHooks` (`scripts/sim/privacy_hooks.gd`):
+
+- An AI character locks the door of the room it is in when it starts showering, withdrawing into bed (`hide`) or
+  sleeping in a bed / napping, using its personal lock. Only when `LotGrid.enclosing_door` finds a door that alone
+  closes a small room around the character (at most `ROOM_MAX_CELLS` = 400 cells ≈ 25 m²; the smallest such room
+  wins, so a bathroom door beats the flat's entrance; a room with two entrances has none). The lock goes through
+  `lot_apply_action("lock")`, so `check_lock` still forbids shutting anyone else in, and clients receive the public
+  lot snapshot.
+- No automatic lock for a direct player command, for a character away at work, or for sleep while a romantic
+  partner is at home (shared bedroom).
+- The lock is released when the activity ends (including aborted actions), when the character leaves the lot or
+  disappears, or after a safety limit (shower 90 min, withdrawal 4 h, sleep 12 h). If somebody else changed the
+  lock in the meantime, the record is simply dropped – the automation never overrides a player's decision.
+- `enclosing_door` runs a bounded flood fill per door (at most 401 cells) and caches results per lot revision and
+  cell; about 15 ms with 30 doors on an uncached query.
+
+**Knocking.** A character that runs into somebody's personal lock knocks (`SimAgent._locked_out` →
+`main.privacy_knock`). The answer depends on why the door is locked: shower → "just a moment" (retry after 25 min,
+no relationship cost); asleep → usually unheard, rarely woken up and grumpy; withdrawn into bed → opens with a
+chance that grows with the relationship, loneliness and partnership (never for relationships ≤ −30); a manual
+lock → AI never gives up the player's decision. Only a refusal costs the relationship (the existing B4b
+consequences). One knock per pair per 30 minutes. In multiplayer, a player's character never answers by itself:
+the owner gets a private HUD line and decides in buy mode. The locked character's HUD also shows who knocked.
+
+## B4b-3: sulking behind locked doors and forcing doors (26 November 2026)
+
+**Sulking.** An argument or insult between two characters is remembered by both for two hours
+(`DoorPrivacy.note_conflict`, saved with the household). During that window the utility AI weights the coping
+action *hide* by `1 + 2·urge`, where `urge = freshness × (0.4 + 0.6·anger/100)` (`PrivacyHooks.sulk_urge`). If the
+character withdraws into a small room, the automatic privacy lock gets the reason `sulk` and remembers who the
+argument was with (`from`). That person is let in only rarely (`sulk_open_chance`, at most 35 %, never at a
+relationship of −30 or below); anyone else is answered as for a normal *wants to be alone* lock. The lock lasts while
+the character stays in bed, with a three-hour safety limit.
+
+**Forcing a door.** A locked door can be forced by a character standing within 1.8 m of it (not their own personal
+lock, not while asleep). Players do it from buy mode (*Force (K)*); the server validates the request like any lot
+action (one integer argument, strict rate limit, the actor is the player's own character). AI characters force a door
+only after being refused, with anger of at least 60, a relationship of at most 20, scaled by impulsivity and capped
+at 50 %, at most once per game day (`DoorPrivacy.force_chance`, rolled with the character's own RNG).
+
+Consequences: the door is unlocked and marked broken. The lock owner and anyone inside lose relationship with the
+actor (−18 / −10), feel fear and loss of safety, take stress and a mood penalty, and the pair gets an `insult` entry in
+the household tension model (ColdWar). Witnesses within 10 m hear it (−3). The actor's anger drops slightly, but
+shame is always added (and guilt if they cared about the victim) – forcing a door is never a clean way to vent.
+
+**Broken doors.** A broken door cannot be locked (`door_broken`, unlocking is always allowed) and AI characters do
+not use it for privacy. Repair costs 1,800 kr from the household budget (*Repair* in buy mode, logged as
+`door_repair`). After one game day a locksmith repairs it automatically, but only if the household can pay – a poor
+household lives with the broken door.
+
+**Saving.** `dynamics.privacy` is now version 2 (`locks[].from`, `conflicts`, `broken` as an array of records). Version 1
+saves migrate automatically; the migrated snapshot is validated again. Invalid or future snapshots are discarded whole.
+
+**Known limitations.** The broken state lives only on the authority: clients do not see it (the *Repair* button stays
+enabled and the server decides), and there is no broken-door visual yet. Ownership checks for forcing doors on other
+households' lots will be needed once the city has more lots. Wall cut-away by the camera is still to do.

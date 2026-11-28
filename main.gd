@@ -36,6 +36,13 @@ const CharacterCodec := preload("res://scripts/character/character_codec.gd")
 const HouseholdDynamics := preload("res://scripts/sim/household_dynamics.gd")
 const CareerHooks := preload("res://scripts/sim/career_hooks.gd")
 const CareerScript := preload("res://scripts/sim/career.gd")
+const BillsHooks := preload("res://scripts/sim/bills_hooks.gd")
+const PrivacyHooks := preload("res://scripts/sim/privacy_hooks.gd")
+const BillsScript := preload("res://scripts/sim/household_bills.gd")
+const GamblingHooks := preload("res://scripts/sim/gambling_hooks.gd")
+const GamblingScript := preload("res://scripts/sim/gambling.gd")
+const HustleHooks := preload("res://scripts/sim/hustle_hooks.gd")
+const HustleScript := preload("res://scripts/sim/hustle.gd")
 const GossipNetwork := preload("res://scripts/sim/gossip_network.gd")
 const EconomyBridge := preload("res://scripts/sim/economy_bridge.gd")
 const Rivalry := preload("res://scripts/sim/rivalry.gd")
@@ -183,6 +190,8 @@ func _ready() -> void:
 	# výslovně (cfg["careers"] = true), aby kalibrované soak testy domácnosti zůstaly beze změny.
 	careers_enabled = bool(cfg.get("careers", String(cfg.get("mode", "")) == "server" \
 		or (DisplayServer.get_name() != "headless" and not _test_mode)))
+	# (g) Účty a dluhy: výchozí stejně jako kariéry (příjmy a výdaje patří k sobě); testy si je zapínají cfg["bills"].
+	bills_enabled = bool(cfg.get("bills", careers_enabled))
 	# Dedikovaný server spuštěný z příkazové řádky nic nevykresluje – 3D modely nenačítá.
 	if net_config.is_empty() and String(cfg.get("mode", "")) == "server":
 		AssetLibrary.enabled = false
@@ -771,6 +780,14 @@ func _on_time_advanced(dm: float) -> void:
 		dynamics.advance(dm, sims, clock)
 		if careers_enabled:
 			CareerHooks.tick(self)
+		if bills_enabled and lot != null:
+			BillsHooks.tick(self)
+		if gambling_active():
+			GamblingHooks.tick(self)
+		if hustle_active():
+			HustleHooks.tick(self)
+		if _privacy_on():
+			PrivacyHooks.tick(self)
 		_lot_appeal_tick(dm)
 		if gossip != null:
 			gossip.tick(dm)
@@ -800,6 +817,29 @@ const LOT_APPEAL_BAD := -4.0
 ## B4: pant křídla dveří (vizuál).
 const LotDoor := preload("res://scripts/world/lot_door.gd")
 var _open_mats: Array = []
+## B4b-2: Blender modely otvorů (assets/models/*.glb, zdroj tools/blender/openings_b4b.py). Bez modelu (dedikovaný
+## server, chybí soubor, opening_models = false) se staví procedurální náhrada jako dřív.
+const DOOR_LEAF_W := 0.87
+const DOOR_LEAF_H := 1.978
+const WINDOW_MODELS := {"window": "window_1000", "window_wide": "window_1500"}
+const WINDOW_MODEL_SIZE := {"window": Vector2(1.0, 1.2), "window_wide": Vector2(1.5, 1.6)}
+var opening_models := true
+
+
+## Instance modelu otvoru, nebo null. Sklo dostane sdílený skleněný materiál a nevrhá stín.
+func _opening_model(model_name: String) -> Node3D:
+	if not opening_models or model_name == "" or not AssetLibrary.has_model(model_name):
+		return null
+	var n := AssetLibrary.instantiate(model_name)
+	if n == null:
+		return null
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if String(m.name).ends_with("_glass"):
+			m.material_override = _open_mats[2]
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.set_meta("lot_model", model_name)
+	return n
 
 
 func _lot_init(builder) -> void:
@@ -880,6 +920,10 @@ func lot_apply_action(kind: String, args: Array, actor: String = "") -> Dictiona
 			if typeof(args[1]) == TYPE_STRING and String(args[1]) != "" and String(args[1]) != LotGrid.LOCK_ALL \
 					and LotGrid.valid_lock(args[1]) and find_sim(String(args[1])) == null:
 				return {"ok": false, "reason": "lock_who"}
+			# B4b-3: vyražené dveře zámek neudrží, dokud je někdo neopraví (odemknout jde vždy).
+			if typeof(args[1]) == TYPE_STRING and String(args[1]) != "" and typeof(args[0]) == TYPE_INT \
+					and privacy_is_broken(int(args[0])):
+				return {"ok": false, "reason": "door_broken"}
 			r = lot.set_lock(args[0], args[1], lot_sim_points())
 		_:
 			return {"ok": false, "reason": "unknown_item"}
@@ -1137,9 +1181,11 @@ func _build_wall_with_openings(body: StaticBody3D, wall_len: float, ops: Array, 
 		holder.position = Vector3(mid, 0, 0)
 		holder.set_meta("lot_opening", oid)
 		body.add_child(holder)
-		_ow_box(holder, "JambA", Vector3(fr, head - sill, t + 0.03), Vector3(-width * 0.5 + fr * 0.5, (sill + head) * 0.5, 0), _open_mats[0])
-		_ow_box(holder, "JambB", Vector3(fr, head - sill, t + 0.03), Vector3(width * 0.5 - fr * 0.5, (sill + head) * 0.5, 0), _open_mats[0])
-		_ow_box(holder, "FrameTop", Vector3(width, fr, t + 0.03), Vector3(0, head - fr * 0.5, 0), _open_mats[0])
+		var win_glb: Node3D = null if LotGrid.is_door(k) else _opening_model(String(WINDOW_MODELS.get(k, "")))
+		if win_glb == null:
+			_ow_box(holder, "JambA", Vector3(fr, head - sill, t + 0.03), Vector3(-width * 0.5 + fr * 0.5, (sill + head) * 0.5, 0), _open_mats[0])
+			_ow_box(holder, "JambB", Vector3(fr, head - sill, t + 0.03), Vector3(width * 0.5 - fr * 0.5, (sill + head) * 0.5, 0), _open_mats[0])
+			_ow_box(holder, "FrameTop", Vector3(width, fr, t + 0.03), Vector3(0, head - fr * 0.5, 0), _open_mats[0])
 		if LotGrid.is_door(k):
 			# Křídlo na pantu u sloupku A; otevírá ho LotDoor, když jde kolem postava (jen vizuál, bez kolize).
 			var hinge := Node3D.new()
@@ -1152,9 +1198,31 @@ func _build_wall_with_openings(body: StaticBody3D, wall_len: float, ops: Array, 
 			hinge.set("leaf_w", lw)
 			hinge.set("world", self)
 			holder.add_child(hinge)
-			_ow_box(hinge, "Leaf", Vector3(lw, head - fr - 0.012, 0.04), Vector3(lw * 0.5, (head - fr) * 0.5, -0.02), _open_mats[1])
-			_ow_box(hinge, "Handle", Vector3(0.12, 0.025, 0.05), Vector3(lw - 0.1, 1.02, 0.025), _open_mats[3])
-			_ow_box(hinge, "HandleBack", Vector3(0.12, 0.025, 0.05), Vector3(lw - 0.1, 1.02, -0.065), _open_mats[3])
+			var leaf_glb := _opening_model("door_leaf")
+			if leaf_glb != null:
+				# B4b-2: Blender křídlo (rám, dvě kazety, klika s rozetou, vložka, tři panty); pant v x = 0, křídlo k +x,
+				# líc z = 0, rub z = −0,04 – stejně jako procedurální deska.
+				leaf_glb.name = "Leaf"
+				leaf_glb.scale = Vector3(lw / DOOR_LEAF_W, (head - fr - 0.012) / DOOR_LEAF_H, 1.0)
+				hinge.add_child(leaf_glb)
+			else:
+				_ow_box(hinge, "Leaf", Vector3(lw, head - fr - 0.012, 0.04), Vector3(lw * 0.5, (head - fr) * 0.5, -0.02), _open_mats[1])
+				_ow_box(hinge, "Handle", Vector3(0.12, 0.025, 0.05), Vector3(lw - 0.1, 1.02, 0.025), _open_mats[3])
+				_ow_box(hinge, "HandleBack", Vector3(0.12, 0.025, 0.05), Vector3(lw - 0.1, 1.02, -0.065), _open_mats[3])
+		elif win_glb != null:
+			# B4b-2: Blender okno (rám, středový sloupek, dvě křídla, sklo, kličky, vnitřní parapet, venkovní plech).
+			win_glb.name = "WindowModel"
+			var msz: Vector2 = WINDOW_MODEL_SIZE[k]
+			win_glb.position = Vector3(0, sill, 0)
+			win_glb.scale = Vector3(width / msz.x, (head - sill) / msz.y, 1.0)
+			holder.add_child(win_glb)
+			var wcs := CollisionShape3D.new()
+			wcs.name = "WindowCollision_%d" % oid
+			var wbs := BoxShape3D.new()
+			wbs.size = Vector3(width, head - sill, t)
+			wcs.shape = wbs
+			wcs.position = Vector3(mid, (sill + head) * 0.5, 0)
+			body.add_child(wcs)
 		else:
 			_ow_box(holder, "FrameBottom", Vector3(width, fr, t + 0.03), Vector3(0, sill + fr * 0.5, 0), _open_mats[0])
 			_ow_box(holder, "Mullion", Vector3(0.04, head - sill - fr * 2.0, 0.05), Vector3(0, (sill + head) * 0.5, 0), _open_mats[0])
@@ -1372,6 +1440,225 @@ func career_block_text(code: String) -> String:
 	return CareerScript.block_text(code)
 
 
+# ---------------------------------------------------------------- účty a dluhy ((g), 25. 11. 2026)
+# HouseholdBills (data) žije v HouseholdDynamics, dopady aplikuje BillsHooks. Jen autorita (offline / server).
+
+## (g): zapnuté účty (viz _ready; výchozí = jako kariéry – bez příjmů by domácnost jen splácela).
+var bills_enabled := true
+
+
+func _bills_on() -> bool:
+	return bills_enabled and dynamics != null and dynamics.get("bills") != null and lot != null and _gossip_authority()
+
+
+## Testy / ladění: false = AI o penězích samo nerozhoduje (hráčské příkazy fungují dál).
+var bills_ai := true
+
+
+func bills_ai_choice(s: Node) -> String:
+	if s == null or not bills_ai or not _bills_on():
+		return ""
+	return BillsHooks.ai_choice(self, s)
+
+
+## Kód důvodu, proč peněžní akce teď nejde ("" = jde). Jen autorita.
+func bills_command_block(s: Node, action_id: String) -> String:
+	if s == null or not _bills_on():
+		return "unknown"
+	return BillsHooks.command_block(self, s, action_id)
+
+
+func bills_block_text(code: String) -> String:
+	return BillsScript.block_text(code)
+
+
+func bills_finished(s: Node, act: Dictionary, interrupted: bool) -> void:
+	if s == null or not _bills_on():
+		return
+	BillsHooks.finished(self, s, act, interrupted)
+
+
+## "" = objekt jde použít; "power" (odpojený proud) / "pantry" (není z čeho vařit).
+func bills_object_block(tag: String) -> String:
+	if not _bills_on():
+		return ""
+	return BillsHooks.object_block(self, tag)
+
+
+func bills_power_off() -> bool:
+	return _bills_on() and BillsHooks.power_off(self)
+	
+
+# ---------------------------------------------------------------- hazard ((g), 26. 11. 2026)
+# GamblingLedger (data) žije v HouseholdDynamics, dopady aplikuje GamblingHooks. Peníze = rozpočet parcely,
+# proto je hazard zapnutý spolu s účty (bez nich zůstává sázení jen behaviorální závislostí v Substances).
+
+## Testy / ladění: false = AI o přiznání / sebevyloučení samo nerozhoduje (sázení vybírá planner dál).
+var gambling_ai := true
+
+
+func gambling_active() -> bool:
+	return _bills_on() and dynamics.get("gambling") != null
+
+
+func gambling_ai_choice(s: Node) -> String:
+	if s == null or not gambling_ai or not gambling_active():
+		return ""
+	return GamblingHooks.ai_choice(self, s)
+
+
+## Kód důvodu, proč akce hazardu teď nejde ("" = jde). Jen autorita.
+func gambling_command_block(s: Node, action_id: String) -> String:
+	if s == null or not gambling_active():
+		return "unknown"
+	return GamblingHooks.command_block(self, s, action_id)
+
+
+func gambling_block_text(code: String) -> String:
+	return GamblingScript.block_text(code)
+
+
+func gambling_finished(s: Node, interrupted: bool) -> bool:
+	if s == null or not gambling_active():
+		return false
+	return GamblingHooks.finished(self, s, interrupted)
+
+
+func gambling_exit_finished(s: Node, act: Dictionary, interrupted: bool) -> void:
+	if s == null or not gambling_active():
+		return
+	GamblingHooks.finished_exit(self, s, act, interrupted)
+
+
+# ---------------------------------------------------------------- šedá ekonomika (K2, 27. 11. 2026)
+# Hustle (data) žije v HouseholdDynamics.hustle, dopady aplikuje HustleHooks. Peníze = rozpočet parcely, proto
+# je zapnutá spolu s účty. Jen autorita (offline / server); klient posílá jen příkaz, NetSession ho ověří.
+
+## Testy / ladění: false = AI samo nekšeftuje ani se nepřiznává (hráčské příkazy fungují dál).
+var hustle_ai := true
+
+
+func hustle_active() -> bool:
+	return _bills_on() and dynamics.get("hustle") != null
+
+
+func hustle_ai_choice(s: Node) -> String:
+	if s == null or not hustle_ai or not hustle_active():
+		return ""
+	return HustleHooks.ai_choice(self, s)
+
+
+## Kód důvodu, proč akce šedé ekonomiky teď nejde ("" = jde). Jen autorita.
+func hustle_command_block(s: Node, action_id: String) -> String:
+	if s == null or not hustle_active():
+		return "unknown"
+	return HustleHooks.command_block(self, s, action_id)
+
+
+func hustle_block_text(code: String) -> String:
+	return HustleScript.block_text(code)
+
+
+## Odchod na kšeft (SimAgent._begin_acting u akce s „away“ + „hustle“). Vrací {"ok", "reason", "line"}.
+func hustle_begin(s: Node, action_id: String) -> Dictionary:
+	if s == null or not hustle_active():
+		return {"ok": false, "reason": "unknown"}
+	return HustleHooks.begin(self, s, action_id)
+
+
+func hustle_finished(s: Node, act: Dictionary, frac: float, interrupted: bool) -> void:
+	if s == null or not hustle_active():
+		return
+	HustleHooks.finished(self, s, act, frac, interrupted)
+
+
+# ---------------------------------------------------------------- soukromí za dveřmi (B4b-2, 25. 11. 2026)
+# DoorPrivacy (data) žije v HouseholdDynamics.privacy, dopady dělá PrivacyHooks. Jen autorita (offline / server).
+
+## B4b-2: AI se samo zamyká při sprše / stažení do postele / spánku (testy a ladění mohou vypnout).
+var privacy_enabled := true
+
+
+func _privacy_on() -> bool:
+	return privacy_enabled and dynamics != null and dynamics.get("privacy") != null and lot != null and _gossip_authority()
+
+
+## SimAgent začal činnost (volá _begin_acting). Vrací kód PrivacyHooks.on_action_started ("" = zamčeno).
+func privacy_action_started(s: Node, action: Dictionary) -> String:
+	if not _privacy_on():
+		return "off"
+	return PrivacyHooks.on_action_started(self, s, action)
+
+
+## knocker narazil(a) na osobní zámek postavy locker → {"answer": …} ({} = systém vypnutý → staré chování).
+func privacy_knock(knocker: Node, locker: Node) -> Dictionary:
+	if not _privacy_on():
+		return {}
+	return PrivacyHooks.knock(self, knocker, locker)
+
+
+## Zámek dveří z rozhodnutí AI: stejná cesta a pravidla jako hráčův příkaz (LotGrid.check_lock), v síti
+## se klientům rozešle veřejný snímek parcely (kontrolka u kliky).
+func privacy_set_lock(oid: int, lock: String) -> Dictionary:
+	var r := lot_apply_action("lock", [oid, lock], "")
+	if bool(r.get("ok", false)) and net != null and is_instance_valid(net) and net.has_method("broadcast_lot") \
+			and net.is_networked() and net.is_authority():
+		net.broadcast_lot()
+	return r
+
+
+## B4b-3: jsou dveře oid vyražené (nejdou zamknout)? Jen autorita; na klientovi false (rozhoduje server).
+func privacy_is_broken(oid: int) -> bool:
+	return _privacy_on() and dynamics.privacy.is_broken(oid)
+
+
+## B4b-3: tah zalézt po hádce do pokoje (utility AI, coping „hide“). 0 = nic.
+func privacy_sulk_urge(s: Node) -> float:
+	if not _privacy_on():
+		return 0.0
+	return PrivacyHooks.sulk_urge(self, s)
+
+
+## B4b-3: AI odmítnutá za zamčenými dveřmi – vyrazí je? (vzácně; následky v PrivacyHooks.force_door)
+func privacy_ai_force(s: Node, locker: Node, lock_key: String) -> bool:
+	if not _privacy_on():
+		return false
+	var ok := PrivacyHooks.ai_try_force(self, s, locker, lock_key)
+	if ok:
+		privacy_broadcast()
+	return ok
+
+
+## B4b-3: postava sim_key (hráčova) vyrazí dveře oid. {"ok", "reason", …}; důvody PrivacyHooks.FORCE_TEXT.
+func privacy_force_door(sim_key: String, oid: int) -> Dictionary:
+	if not _privacy_on():
+		return {"ok": false, "reason": "off"}
+	var s := _real_sim(sim_key)
+	if s == null:
+		return {"ok": false, "reason": "no_sim"}
+	var r: Dictionary = PrivacyHooks.force_door(self, s, oid, false)
+	if bool(r.get("ok", false)):
+		privacy_broadcast()
+	return r
+
+
+## B4b-3: oprava vyražených dveří z rozpočtu domácnosti (platí postava sim_key; "" = bez jména).
+func privacy_repair_door(sim_key: String, oid: int) -> Dictionary:
+	if not _privacy_on():
+		return {"ok": false, "reason": "off"}
+	return PrivacyHooks.repair(self, oid, sim_key, false)
+
+
+## B4b-3: po změně dveří / rozpočtu mimo lot_apply_action – překreslit uzly a v síti rozeslat snímek parcely.
+func privacy_broadcast() -> void:
+	if lot == null:
+		return
+	lot_sync_nodes()
+	lot_changed.emit()
+	if net != null and is_instance_valid(net) and net.has_method("broadcast_lot") and net.is_networked() and net.is_authority():
+		net.broadcast_lot()
+
+
 # ---------------------------------------------------------------- drby a pomluvy (vztahy (c))
 # Adaptér mezi SimAgenty a GossipNetwork. Běží jen na autoritě (offline / server): hooky volá
 # simulace postav, která na klientovi neběží. Klientům jde jen to, co postava řekne nahlas.
@@ -1507,6 +1794,14 @@ func _apply_gossip_event(ev: Dictionary, now: float) -> void:
 			# Zrazený slyší drb o nevěře toho, kdo ho zradil (i když už spolu nejsou): rána se znovu otevře.
 			if String(ev["kind"]) == "cheating" and subject != null and listener.has_method("betrayal_reminder"):
 				listener.betrayal_reminder(subject, 0.1 * clampf(float(ev["belief"]), 0.0, 1.0))
+			# Drb o penězích se donesl do domácnosti subjektu: tajemství se může provalit hned (28. 11.).
+			# Obrana do hloubky (Gemini 28. 11.): i mimo share() respektuje nastavení obsahu (hazard = závislost).
+			if subject != null and subject != listener and GossipNetwork.MONEY_SECRET_KINDS.has(String(ev["kind"])) \
+					and GossipNetwork.content_ok(String(ev["kind"]), gossip_content()):
+				if String(ev["kind"]) == "gambling":
+					GamblingHooks.rumor_tip(self, listener, subject, float(ev["belief"]))
+				else:
+					HustleHooks.rumor_tip(self, listener, subject, float(ev["belief"]))
 			var hx: Dictionary = teller.get("hexaco") if typeof(teller.get("hexaco")) == TYPE_DICTIONARY else {}
 			# Pocit „dobrého drbu“ jen u běžných témat – za drb o psychice nebo pití hra nic neodměňuje.
 			# Úmyslná pomluva soka (Rivalry) se neodměňuje vůbec.
@@ -1834,6 +2129,43 @@ func gossip_private_lines(s: Node) -> PackedStringArray:
 	return out
 
 
+# ---------------------------------------------------------------- adaptivní hudba „Tíha“ (f, 27. 11. 2026 večer)
+# Autorita spočítá pro postavu malý soukromý snapshot tlaku domácnosti (ScoreSnapshot); vlastníkovi jde v net_detail.
+# Dopisy domů (upomínka, výzva k vystěhování, dopis z policie) zvednou počítadlo – klient podle změny zahraje cue.
+
+const ScoreSnapshot := preload("res://scripts/sim/score_snapshot.gd")
+## Testy / ladění: false = snapshot vždy prázdný (hudba domácnosti mlčí).
+var score_enabled := true
+var _score_letters := {}  # jméno postavy -> počet dopisů (jen běhový stav, neukládá se)
+
+
+## Přišel dopis domů: adresátům (kdo ho doma uvidí) se zvedne počítadlo. Jen autorita.
+func score_letter(who: Array) -> void:
+	if not _gossip_authority():
+		return
+	for s in who:
+		if s == null or not is_instance_valid(s) or not s.has_method("command"):
+			continue
+		var n := String(s.sim_name)
+		_score_letters[n] = mini(int(_score_letters.get(n, 0)) + 1, ScoreSnapshot.MAX_LETTERS)
+		s.set("_detail_dirty", true)
+	if _score_letters.size() > 64:
+		var alive := {}
+		for s in sims:
+			if is_instance_valid(s):
+				alive[String(s.sim_name)] = true
+		for k in _score_letters.keys():
+			if not alive.has(k):
+				_score_letters.erase(k)
+
+
+## Snapshot tlaku pro postavu s (soukromý – jen autorita; jinde prázdný).
+func score_snapshot(s: Node) -> Dictionary:
+	if not score_enabled or s == null or not is_instance_valid(s) or not _gossip_authority() or not s.has_method("command"):
+		return ScoreSnapshot.empty()
+	return ScoreSnapshot.compute(self, s, int(_score_letters.get(String(s.sim_name), 0)))
+
+
 ## Stupeň napětí dvojice: 0 nic, 1 dusno, 2 studená válka (ColdWar). Jen autorita, jinak 0.
 func cold_war_stage(a: Node, b: Node) -> int:
 	if dynamics == null or a == null or b == null or not _gossip_authority():
@@ -1897,6 +2229,14 @@ func relationship_lines(s: Node) -> PackedStringArray:
 		out.append_array(dynamics.rivalry.private_lines(me, now))
 	if dynamics.get("career") != null:
 		out.append_array(CareerHooks.private_lines(self, s))
+	if bills_enabled and dynamics.get("bills") != null:
+		out.append_array(BillsHooks.private_lines(self, s))
+	if gambling_active():
+		out.append_array(GamblingHooks.private_lines(self, s))
+	if hustle_active():
+		out.append_array(HustleHooks.private_lines(self, s))
+	if _privacy_on():
+		out.append_array(PrivacyHooks.private_lines(self, s))
 	return out
 
 

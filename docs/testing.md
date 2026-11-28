@@ -25,6 +25,8 @@ Generate the audio first (`tools/build_audio.gd`). Some tests check that the sou
 
 | Test | Checks | Last known |
 |---|---|---|
+| `test_money_gossip` | Money-secret gossip: catalogue (true only, addiction gate, no detail aloud), witnesses and content setting, spreading, no fabricated money rumours, snapshot validation, confessions create no rumour, discovery → witnesses, `rumor_tip` gates and distribution (~30 % at belief 0.6), exposure through `main._apply_gossip_event`, injected event with addiction off, HUD without numbers, performance | 53/53 (28 Nov 2026) |
+| `test_household_score` | Adaptive music "Tíha": snapshot quantisation and sanitising (invalid input, fuzz 300), layer targets and cap, hysteresis, listening source offline / host / client (stubs), stem and SFX files (equal 32 s length, format, level, loop seam), real household scene (money, cold war, low mood with content settings, secrets from four systems, letters from reminders, eviction notices and police), private `net_detail` vs. public replication, director with the real AudioManager (entry, layers, letter cue only on change, smooth fades, settings toggle, exit, stop), leaving / returning sounds, performance | 114 |
 | `test_lot_walls` | B2 walls: rules (types, geometry, surroundings, furniture, access, reachability/sealing, money, limit), items vs. walls, refunds and rewind, save v2 + v1 migration and invalid snapshots, restore with drops, public snapshot fuzz (300), performance, wall nodes and disk save on the starter lot, wall tool UI, real ENet (client builds via server, forged RPCs, wall rate limit, late join, demolition) | 128 |
 | `test_lot_buy` | Lot grid rules on the starter lot (walls, doors, path, access zones, access through walls, indoor/outdoor, rugs), budget and item limit, resale and rewind, move, appeal moodlets, item quality during real sleep, performance, determinism, save round trip and old/corrupt saves, refund cap, snapshot fuzz, real ENet server with two clients (authority, replication, late join, forged requests, rate limit, object index parity), buy-mode UI | 111 ✅ |
 | `test_betrayal_wound` | Betrayal aftermath: wound opening and repeat betrayal, time healing and rewind, alcohol numbing/rebound/tolerance, reminders, support/repair, intrusive questions and framed self-blame, bounded behaviour multipliers, content-off neutrality, save fuzzing, scene integration (on_betrayal, inner voice, gossip and seeing them together, confiding, apology, GameSave round trip) | 102/102 (21 Nov 2026) |
@@ -504,3 +506,39 @@ public snapshot fuzz (300 mutations), performance, world nodes and collision, do
 
 ### Careers (K1, 24 November 2026)
 `tests/test_career.tscn` (146 checks): track catalogue and gendered titles, weekday schedule and arrival window (+ walking grace), shift outcomes by mode and capacity, leaving early (panic: understanding vs stigma), slacking caught, workplace events, absences and warnings (once per day, no repeat after rewind), sick-day budget and boss reaction, firing and job search, forgiveness of warnings, quitting, promotion contests against NPC colleagues and real characters, scheming (works / caught / discovered, daily cap on harm), AI schedule decisions (once per day; sick call before unexcused absence), strict snapshot + JSON + 16 invalid variants + fuzz 300, private HUD lines without numbers; scene with a real offline world: server rejects invalid career commands, the character walks to the sidewalk and leaves the lot (hidden, ignored by lock/wall checks), save/load during a shift, return via the sidewalk, wage into the lot budget (`wage` ledger entry), AI absence and firing, AI goes to work in the morning (alarm clock), race/scheme consequences on characters, client puppet hides while away.
+
+### Living costs and debt (25 November 2026)
+`tests/test_bills.tscn` (144 checks): billing and autopay order, partial payments and late fee on the owed amount, corner-shop tab and empty pantry, power cut / eviction notice / bailiff, bank loan instalments and default to debt collection, loan shark escalation, secrecy (neutral ledger entry), interest cap, benefits, rewind and catch-up cap, pruning of expired records, AI money decisions, strict snapshot (22 invalid variants) + 300-mutation fuzz, and a real offline world scene (server refusals, player money actions, appliances blocked without power, loan shark visit exposing the debt to the household, bailiff seizing a purchased item, money friction, confession and repayment, save/load round trip, step cost).
+
+`tests/test_gambling.tscn` (128 checks): action catalogue, house edge over 20 000 bets (about −10 %), stake rules (dependence, chasing, budget share, caps), anonymous ledger entries, daily bet limit, evening discovery of hidden losses, confession, self-exclusion and relapse, AI exit choices, HUD without odds, strict snapshot (17 malformed variants + 300 random mutations), and a real-world scene (server rejections, budget-paid bet, addiction counted once, empty budget closes the gate, discovery at home, register blocks direct commands, content off, owner-only HUD, save/load, performance).
+
+`tests/test_hustle.tscn` (138 checks): gig catalogue and actions, blocks (age, opening hours, daily limit, away, rewind), gig resolution (earnings, police attention, catch, fines, record from the second shoplifting offence within 30 days, always for fencing, benefits check, early return), catch chance with cap and experience, decay and pruning of empty records, secret income / confession / pledge / relapse, record penalty in `Career.job_search`, the `fine` bill and bailiff, `revoke_benefits`, AI (one roll per day, only under financial pressure, honest characters never steal), number-free HUD, 17 broken snapshots + fuzz 300; world scene: server rejections, a player's cash-in-hand job off the lot with earnings in the budget ledger, daily limit, being caught with a fine larger than the budget, police letter home, benefits check, evening discovery, confession, pledge and relapse, AI window, grey economy off without bills, owner-only HUD, save/load, performance.
+
+### Privacy locks and door/window models (B4b-2, 25 November 2026)
+`tests/test_door_privacy.tscn` (89 checks): `DoorPrivacy` rules (activities, key validation, one lock per
+character and door, limits, safety expiry and clock rewind, knock cooldown, notices), answers and their
+distribution, snapshot round-trip / 20 corrupt variants / fuzz 300, `LotGrid.enclosing_door` (single room, nested
+bathroom inside a flat, two entrances, size limit, invalid points, view restored, locks ignored, cache and
+invalidation, performance), the game world through the real `SimAgent._begin_acting` and `_walk` (shower lock,
+"just a moment", cooldown, unlock after the activity, player command, someone inside, partner at home, sleep
+unheard/woken, 12 h safety, opening for a close person, refusal for an enemy, foreign lock change, leaving for
+work, disk save/load, system switched off), a player-owned character in multiplayer (no automatic answer, HUD
+notice) and the Blender models (sizes, triangle budget, door and window nodes in the world, glass material,
+window collision, procedural fallback). `test_lot_doors` now accepts the glass of the Blender window model.
+
+### Sulking and forced doors (B4b-3, 26 November 2026)
+`tests/test_door_force.tscn` (82 checks): DoorPrivacy v2 rules (sulk lock with opponent, conflict memory and TTL,
+rewind, broken doors, repair, daily AI limit), probabilities (sulk opening and forcing chance bounds and distributions),
+version 2 snapshot round trip, v1 → v2 migration, 23 malformed variants and a 300-mutation fuzz, and a live offline
+world: argument through `HouseholdDynamics._on_conversation`, utility weight of *hide*, sulk lock through the real
+`SimAgent._begin_acting`, the opponent knocking, a player forcing the door through `NetSession.handle_lot_action`
+(distance, malformed requests, unknown door), consequences for victim / witness / actor / ColdWar, locks refused on
+broken doors, repair from the budget and the ledger entry, the locksmith only with money, AI forcing through the real
+`SimAgent._walk → _locked_out` path (statistical), one force per day, no forcing for player commands or good
+relationships, disk save/load and the disabled system.
+
+### Personality and story section (C7b, 28 November 2026)
+
+`tests/test_story_editor.tscn` (106 checks): trait budget and conflict rules, compared exhaustively with the button state and the strict validator on 2,000 random trait sets; sync with continuous trait levels in the rule and in the slider panel; capped sets; the `apply_changes` whitelist (identity, predispositions and unknown fields cannot pass); the live text filter plus 300 fuzzed strings; explanations for every trait, aspiration and past job (matching `Career.track_from_story`) and gender-neutral wording of texts and UI labels; keyboard focus, Tab in the backstory, screen-reader descriptions, forcing disabled buttons, content settings full/muted/off including live changes, locked editing; creator → game (undo/redo, persistence, starting career, public snapshot without story/aspirations/traumas, forged trauma dropped when topics are off); owner editor with Ctrl+Z/Y and Apply; timing (section load ~0.1 ms, one backstory keystroke ~10 ms per frame including the preview).
+
+Note: `godot_check` only checks a fixed list of 60 scripts; new scripts are additionally compiled with `GDScript.reload()`. In Godot 4.7 `LineEdit.insert_text_at_caret()` does not emit `text_changed`, so tests emit it to simulate typing.

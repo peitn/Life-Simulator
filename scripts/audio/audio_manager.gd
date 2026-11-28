@@ -25,6 +25,7 @@ const WavLoader := preload("res://scripts/audio/wav_loader.gd")
 const EngineSfx := preload("res://scripts/audio/engine_sfx.gd")
 const VoiceSynth := preload("res://scripts/audio/voice_synth.gd")
 const NeuralVoice := preload("res://scripts/audio/neural_voice.gd")
+const HouseholdScore := preload("res://scripts/audio/household_score.gd")
 const MUSIC_DIR := "res://audio/music/"
 const SFX_DIR := "res://audio/sfx/"
 const CROSSFADE := 3.0
@@ -102,6 +103,8 @@ var _arng := RandomNumberGenerator.new()
 var _music_bus := -1
 var _music_db_set := 1000.0
 var engine: Node = null
+## Adaptivní hudba „Tíha“ podle tlaku domácnosti (HouseholdScore, 27. 11. 2026).
+var score: Node = null
 var _chat_cache := {}       # klíč VoiceSynth.cache_key → AudioStreamWAV
 var _chat_order: Array = [] # LRU pořadí klíčů
 var _chat_last := {}        # Sim -> čas poslední repliky (s)
@@ -154,6 +157,10 @@ func _ready() -> void:
 	engine.name = "EngineSfx"
 	engine.am = self
 	add_child(engine)
+	score = HouseholdScore.new()
+	score.name = "HouseholdScore"
+	score.am = self
+	add_child(score)
 
 
 func _setup_buses() -> void:
@@ -237,6 +244,9 @@ func choose_track() -> String:
 			melancholy = false
 		elif not melancholy and (mv < -20.0 or emo == "smutny"):
 			melancholy = true
+	# Tíha domácnosti (dluhy, studená válka, skleslost) má přednost před obecnou melancholií.
+	if score != null and is_instance_valid(score) and bool(score.active) and score.stems_loaded():
+		return HouseholdScore.TRACK
 	if melancholy:
 		return "melancholie"
 	var h: int = _clock.get_hour()
@@ -250,6 +260,17 @@ func choose_track() -> String:
 
 
 func play_music(id: String) -> void:
+	if id == HouseholdScore.TRACK:
+		# Vrstvy hraje HouseholdScore sám (zesílení podle tlaku); tady jen doznívá dosavadní skladba.
+		var cur := _music[_active]
+		if cur.playing:
+			var tw0 := create_tween()
+			tw0.tween_property(cur, "volume_db", SILENT_DB, CROSSFADE).set_trans(Tween.TRANS_SINE)
+			tw0.tween_callback(cur.stop)
+		current_track = id
+		_track_time = 0.0
+		stats["track_changes"] += 1
+		return
 	var file := EngineSfx.path("music_creator") if id == EngineSfx.CREATOR_TRACK else MUSIC_DIR + id + ".wav"
 	var stream := WavLoader.load_wav(file, true)
 	if stream == null:

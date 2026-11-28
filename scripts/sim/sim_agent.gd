@@ -20,6 +20,8 @@ const NAV_BLOCK_MAX := 32
 const LOCKOUT_REL := 2.0
 const LOCKOUT_COOLDOWN := 360.0
 const LOCKOUT_HEAR_DIST := 10.0
+## B4b-2: po „moment, jsem ve sprše“ to postava zkusí znovu za tuhle dobu (herní minuty).
+const KNOCK_WAIT_MINUTES := 25.0
 const MentalState := preload("res://scripts/sim/mental_state.gd")
 const PsycheModel := preload("res://scripts/psyche/psyche_model.gd")
 const RelLedger := preload("res://scripts/sim/rel_ledger.gd")
@@ -772,6 +774,33 @@ func _decide() -> void:
 				by_player = false
 				start_plan(ca, null)
 				return
+	# (g) Hazard: přiznání prosázených peněz / sebevyloučení – nejvýš jednou denně (GamblingHooks.ai_choice).
+	if world != null and world.has_method("gambling_ai_choice"):
+		var gid: String = world.gambling_ai_choice(self)
+		if gid != "":
+			var ga: Dictionary = ActionLibrary.get_action(gid)
+			if not ga.is_empty():
+				by_player = false
+				start_plan(ga, null)
+				return
+	# K2 Šedá ekonomika: kšeft pod finančním tlakem / přiznání / slib skončit – jedna kostka denně (HustleHooks.ai_choice).
+	if world != null and world.has_method("hustle_ai_choice"):
+		var hid: String = world.hustle_ai_choice(self)
+		if hid != "":
+			var ha: Dictionary = ActionLibrary.get_action(hid)
+			if not ha.is_empty():
+				by_player = false
+				start_plan(ha, null)
+				return
+	# (g) Peníze: půjčka, podpora, splátky, přiznání dluhu – nejvýš jedno rozhodnutí denně (BillsHooks.ai_choice).
+	if world != null and world.has_method("bills_ai_choice"):
+		var mid: String = world.bills_ai_choice(self)
+		if mid != "":
+			var ma: Dictionary = ActionLibrary.get_action(mid)
+			if not ma.is_empty():
+				by_player = false
+				start_plan(ma, null)
+				return
 	var choice: Dictionary = Planner.choose(self, _reachable_objects(world.get_smart_objects()), world.get_sims(), rng, _clock.get_hour())
 	if choice.is_empty():
 		think_cooldown = 5.0
@@ -1056,6 +1085,41 @@ func _locked_out(lock_key: String) -> void:
 			say(["Zamčeno. Bezva.", "Kdo to sakra zamkl?", "Takže sem nesmím. Dobře vědět."][rng.randi() % 3])
 		_abort()
 		return
+	# B4b-2: zaklepat. Odpověď podle toho, proč je zamčeno (sprcha → „moment“, spí → neslyší, chce být sám/sama →
+	# otevře nebo odmítne podle vztahu); vztah bolí jen odmítnutí. {} = systém soukromí vypnutý → staré chování.
+	var ans := ""
+	if world != null and world.has_method("privacy_knock"):
+		ans = String(world.privacy_knock(self, locker).get("answer", ""))
+	var lfn: String = locker.first_name()
+	match ans:
+		"cooldown":
+			_abort()
+			return
+		"open":
+			if target != null and is_instance_valid(target):
+				nav_blocked.erase(target.get_instance_id())
+			say(["Díky, %s." % lfn, "Jsem to já. …Díky.", "No konečně."][rng.randi() % 3])
+			_abort()
+			return
+		"wait":
+			if target != null and is_instance_valid(target) and nav_blocked.has(target.get_instance_id()):
+				nav_blocked[target.get_instance_id()] = now() + KNOCK_WAIT_MINUTES
+			mood.add_moodlet("obsazeno", "Obsazeno – musím počkat", "nesvuj", -1.0, 30.0)
+			if by_player or rng.randf() < 0.5:
+				say(["Dobře, počkám.", "Tak si pohni, jo?", "Fajn. Ale nech mi teplou vodu."][rng.randi() % 3])
+			_abort()
+			return
+		"unheard":
+			mood.add_moodlet("nikdo_neotvira", "Klepu a nikdo neotvírá", "nesvuj", -2.0, 60.0)
+			if by_player or rng.randf() < 0.5:
+				say(["Spí. Nebo dělá, že spí.", "%s? …Nic." % lfn, "Tak nic. Asi spí."][rng.randi() % 3])
+			_abort()
+			return
+		"player":
+			if by_player or rng.randf() < 0.6:
+				say(["%s, otevřeš mi?" % lfn, "Klepu, %s. Jsem tady." % lfn, "%s? Můžu dál?" % lfn][rng.randi() % 3])
+			_abort()
+			return
 	var key := String(locker.name)
 	var t_now := now()
 	var fresh := not _lockout_at.has(key) or t_now - float(_lockout_at[key]) >= LOCKOUT_COOLDOWN or t_now < float(_lockout_at[key])
@@ -1071,11 +1135,23 @@ func _locked_out(lock_key: String) -> void:
 		remember_social(locker, "rejection", 0.25, "self", interpret_intent(0.5))
 		if locker.has_method("hear_knocking") and locker.global_position.distance_to(global_position) <= LOCKOUT_HEAR_DIST:
 			locker.hear_knocking(self)
+	# B4b-3: odmítnutí za zamčenými dveřmi a vztek → AI je může vyrazit (vzácně, max 1×/den; PrivacyHooks.ai_try_force).
+	if ans == "refuse" and not by_player and world != null and world.has_method("privacy_ai_force") \
+			and world.privacy_ai_force(self, locker, lock_key):
+		_abort()
+		return
 	if by_player or rng.randf() < 0.6:
 		var fn: String = locker.first_name()
 		say(["%s, otevři ty zasraný dveře!" % fn, "Fajn, %s. Zamykej se přede mnou. Strašně dospělý." % fn,
 			"Klepu už potřetí, %s. Vím, že tam jsi." % fn][rng.randi() % 3])
 	_abort()
+
+
+## B4b-3: tah zalézt po hádce do pokoje a zamknout se (0..1) pro utility AI (coping „hide“). Jen autorita, jinak 0.
+func sulk_urge() -> float:
+	if world == null or not is_instance_valid(world) or not world.has_method("privacy_sulk_urge"):
+		return 0.0
+	return clampf(float(world.privacy_sulk_urge(self)), 0.0, 1.0)
 
 
 ## B4b: někdo buší na dveře, za kterými se postava zamkla. Napětí, žádný vztahový trest (ten nese ten venku).
@@ -1089,6 +1165,10 @@ func hear_knocking(other: Node3D) -> void:
 
 ## Předměty, ke kterým se postava nedávno nedostala, AI chvíli nevybírá (jinak by v cyklu narážela do zdi).
 func _reachable_objects(objs: Array) -> Array:
+	# (g) Odpojený proud / prázdná spíž: spotřebiče, které teď nejdou, AI ani nezkouší.
+	if world != null and world.has_method("bills_object_block"):
+		objs = objs.filter(func(o): return o == null or not is_instance_valid(o) or o.get("object_tag") == null \
+			or world.bills_object_block(String(o.object_tag)) == "")
 	if nav_blocked.is_empty():
 		return objs
 	var t_now := now()
@@ -1128,12 +1208,40 @@ func _arrive() -> void:
 func _begin_acting() -> void:
 	if bool(current_action.get("away", false)) and not away:
 		# Server/offline zapíše začátek směny; když už nejde (pozdě, nemocenská…), postava zůstane doma.
-		var bg: Dictionary = world.career_begin(self, String(current_action.get("id", ""))) if world != null and world.has_method("career_begin") else {}
+		# K2: kšeft (fuška načerno / překupování / krádež) odchází stejně jako směna, ale zapisuje ho HustleHooks.
+		var hustle_go := bool(current_action.get("hustle", false))
+		var bg: Dictionary = {}
+		if hustle_go:
+			bg = world.hustle_begin(self, String(current_action.get("id", ""))) if world != null and world.has_method("hustle_begin") else {}
+		else:
+			bg = world.career_begin(self, String(current_action.get("id", ""))) if world != null and world.has_method("career_begin") else {}
 		if not bool(bg.get("ok", false)):
 			_abort()
 			return
-		say(ActionLibrary.random_line("work_leave", rng))
+		if hustle_go:
+			if String(bg.get("line", "")) != "":
+				say(String(bg["line"]))
+		else:
+			say(ActionLibrary.random_line("work_leave", rng))
 		_go_away()
+	# (g) Bez proudu nejde televize, sporák ani pás; bez peněz na jídlo není z čeho vařit. Sprcha jde – studená.
+	if target != null and is_instance_valid(target) and target.get("object_tag") != null and world != null \
+			and world.has_method("bills_object_block"):
+		var ob: String = world.bills_object_block(String(target.object_tag))
+		if ob != "":
+			say(world.bills_block_text(ob))
+			_abort()
+			return
+		if String(target.object_tag) == "shower" and world.has_method("bills_power_off") and world.bills_power_off():
+			mood.add_moodlet("studena_sprcha", "Studená sprcha – nemáme proud na teplou vodu", "nesvuj", -5.0, 120.0)
+	# (g) Hazard: vsadit nejde (rejstřík, denní limit, prázdný rozpočet) → postava to vzdá hned.
+	if bool(current_action.get("gambling", false)) and world != null and world.has_method("gambling_active") \
+			and world.gambling_active():
+		var gb: String = world.gambling_command_block(self, String(current_action.get("id", "")))
+		if gb != "":
+			say(gendered(world.gambling_block_text(gb)))
+			_abort()
+			return
 	state = State.ACTING
 	action_elapsed = 0.0
 	var id: String = current_action["id"]
@@ -1158,6 +1266,9 @@ func _begin_acting() -> void:
 				rotation.y = target.rotation.y
 			elif target.object_tag == "tv":
 				rotation.y = target.rotation.y + PI
+	# B4b-2: soukromá činnost (sprcha, stažení do postele, spánek) → případně zamknout dveře místnosti.
+	if world != null and world.has_method("privacy_action_started"):
+		world.privacy_action_started(self, current_action)
 	action_started.emit(self, current_action)
 
 
@@ -1293,6 +1404,12 @@ func _finish(interrupted: bool) -> void:
 	var career_act: Dictionary = current_action if bool(current_action.get("career", false)) else {}
 	var career_frac := clampf(action_elapsed / maxf(float(current_action.get("duration", 30.0)), 1.0), 0.0, 1.0) if interrupted else 1.0
 	var career_reason := _interrupt_reason if interrupted else ""
+	# (g) Peněžní akce (účty, půjčky, podpora): výsledek vyhodnotí BillsHooks po dokončení.
+	var money_act: Dictionary = current_action if bool(current_action.get("money", false)) else {}
+	# (g) Hazard – přiznání / sebevyloučení: výsledek vyhodnotí GamblingHooks po dokončení.
+	var gambling_exit: Dictionary = current_action if bool(current_action.get("gambling_exit", false)) else {}
+	# K2 Šedá ekonomika: kšeft (podíl doby venku) i přiznání / slib vyhodnotí HustleHooks po dokončení.
+	var hustle_act: Dictionary = current_action if bool(current_action.get("hustle", false)) or bool(current_action.get("hustle_exit", false)) else {}
 	_interrupt_reason = ""
 	if away:
 		_come_back()
@@ -1385,7 +1502,13 @@ func _finish(interrupted: bool) -> void:
 						o.mood.add_moodlet("ed_obava_" + String(name), "Bojím se o: " + first_name(), "uzkostny", -3.0, 240.0)
 	if psy.eating.active() and not interrupted and (cop == "confide" and not _confide_dismissed or cop == "seek_help"):
 		psy.eating.on_support(1.0 if cop == "seek_help" else 0.6)
-	if id == "drink" or id == "cut_down" or String(current_action.get("substance", "")) != "":
+	# (g) Hazard se skutečnými penězi: sázku vyhodnotí GamblingHooks (vklad, výsledek, prožitek); obecné
+	# Substances.on_use se pak nevolá – bez vkladu (blokace) se nic nepočítá.
+	var gamble_handled := false
+	if id == "gamble" and world != null and world.has_method("gambling_active") and world.gambling_active():
+		world.gambling_finished(self, interrupted)
+		gamble_handled = true
+	if not gamble_handled and (id == "drink" or id == "cut_down" or String(current_action.get("substance", "")) != ""):
 		_substance_after_finish(id, interrupted)
 	_leave_target()
 	var partner := social_partner
@@ -1400,6 +1523,12 @@ func _finish(interrupted: bool) -> void:
 	think_cooldown = rng.randf_range(1.0, 4.0)
 	if not career_act.is_empty() and world != null and world.has_method("career_finished"):
 		world.career_finished(self, career_act, career_frac, interrupted, career_reason)
+	if not money_act.is_empty() and world != null and world.has_method("bills_finished"):
+		world.bills_finished(self, money_act, interrupted)
+	if not gambling_exit.is_empty() and world != null and world.has_method("gambling_exit_finished"):
+		world.gambling_exit_finished(self, gambling_exit, interrupted)
+	if not hustle_act.is_empty() and world != null and world.has_method("hustle_finished"):
+		world.hustle_finished(self, hustle_act, career_frac, interrupted)
 	action_finished.emit(self, id, interrupted)
 
 
@@ -2320,6 +2449,10 @@ func psyche_gate(kind: String) -> float:
 		"cut_down":
 			return clampf(psy.subs.max_dependence() - 0.35, 0.0, 1.0) * _subs_k()
 	if kind.begins_with("substance:"):
+		# (g) Sázení: když vsadit nejde (rejstřík, limit, prázdný rozpočet), AI ani HUD ho nenabízí.
+		if kind == "substance:gambling" and world != null and world.has_method("gambling_active") and world.gambling_active() \
+				and world.gambling_command_block(self, "gamble") != "":
+			return 0.0
 		return psy.subs.gate(kind.substr(10)) * _subs_k()
 	return 0.0
 
@@ -3003,8 +3136,12 @@ func _build_detail() -> Dictionary:
 	for n in ledger.grudges:
 		if float(ledger.grudges[n]) >= 10.0:
 			grudge[n] = true
-	return {"traits": trait_ids.duplicate(), "moodlets": ml, "rel": rel, "mem": mem,
+	var d := {"traits": trait_ids.duplicate(), "moodlets": ml, "rel": rel, "mem": mem,
 		"queue": player_queue.size(), "mind": mental.detail(mental_cfg()), "grudge": grudge}
+	# Adaptivní hudba: soukromý tlak domácnosti (jen vlastník postavy, viz ScoreSnapshot).
+	if world != null and is_instance_valid(world) and world.has_method("score_snapshot"):
+		d["score"] = world.score_snapshot(self)
+	return d
 
 
 ## Emotional modulation is bounded: desires change, never lose agency.

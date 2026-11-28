@@ -1,5 +1,151 @@
 # Life Simulator – quality audit
 
+## 2026-11-28 večer — C7b sekce Povaha a příběh v editoru postavy (`main-claude-20261128b-story`)
+Rozsah: NOVÉ scripts/character/story_effects.gd, scripts/ui/story_editor.gd, tests/test_story_editor.gd/.tscn; ZMĚNĚNÉ scripts/ui/character_creator_panel.gd (StoryEditor místo jednoho rysu „Výchozí osobnostní rys“), scripts/ui/character_editor_panel.gd (StoryEditor za hradlem _draft_mutable). Datový model, validátor ani síť se neměnily (schéma v20).
+
+### a) Self-review
+- Všechny nové a změněné soubory znovu přečteny. Nalezeno a opraveno: (1) Validator.clean_text ořezává mezery na krajích → při psaní by nešlo napsat mezeru mezi slovy; nový StoryEditor.live_text filtruje stejné zakázané znaky, řádky a délku, ale okraje nechává validátoru. (2) Nastavení textu z kódu mohlo vyvolat text_changed a falešnou změnu konceptu → příznak _syncing. (3) Popisek „Rodina, ve které vyrůstala“ byl rodový → „Rodinné zázemí v dětství“; test teď kontroluje rodovou neutralitu i popisků UI.
+- Chyba procesu: první verze story_editor.gd se nezkompilovala (odsazení vloženého bloku) a godot_check přesto hlásil 60/60 – kontroluje jen pevný seznam 60 skriptů. Nové skripty proto ověřuji přes GDScript.reload() a během testu; zapsáno jako poznatek.
+- Rozhodnutí: výrazné rysy zůstávají předvolbou s rozpočtem 4 body a konflikty (veřejný štítek), spojité posuvníky trait_levels rozpočet nemají (rozhodnutí v8). Předvolba je drží v souladu: zapnutí → úroveň ≥ 0,75, vypnutí → ≤ 0,25 (simulace bere rys od 0,5).
+- Citlivost: traumata jen pojmenováním, sbalená za tlačítkem, při vypnutých tématech se nenabízejí (ani obejitím UI) a validátor je zahodí; nikdy se nelosují; vysvětlení otevřeně říká, že zatím nemají herní dopad a nikdy nejsou bonusem ani trestem. Aspirace/rodina/dětství také poctivě „zatím jen příběh“. Mechanika rysů se generuje z Traits.DEFS (stejná data jako simulace).
+
+### b) Testy
+- NOVÉ tests/test_story_editor 106/106: pravidla rysů (rozpočet, konflikty oběma směry, max 5 / min 1, synchronizace úrovní) + vyčerpávající shoda stavu tlačítka s pravidlem a strict validátorem na 2000 náhodných sadách; množiny s limitem; bílá listina apply_changes (identita, predispozice ani neznámá pole neprojdou); živý filtr + fuzz 300; vysvětlení (každý rys, aspirace, práce ↔ Career.track_from_story, rodová neutralita textů i popisků UI); UI (fokus, Tab v příběhu, vysvětlení na fokus, popis pro čtečku obrazovky, obcházení zašedlých tlačítek, full/muted/off i za běhu, zamčení); tvorba → hra (posuvníky se srovnají, Zpět/Znovu, uložení, startovní obor, veřejný snapshot bez příběhu/aspirací/traumat, podvržené trauma při off zahozeno); úprava s Ctrl+Z/Y a Apply; výkon (načtení 0,12 ms, úhoz v příběhu ~9,5 ms/snímek včetně náhledu).
+- Regrese PASS: character_editor_ui 68, character_edit_session 30, personality_sliders 32, character_edit_commit 28, adult_sexuality_editor 30, host_character_editor 10 (ENet), live_character_edit 38, character 157, character_v2 43, career 146, save_game 46, full_playable_slice 87; SceneTree skripty character_network_panel 24/24, network_editor_live_enet 80/80 (vnořený headless Godot).
+
+### c) Nezávislý audit
+- Gemini 3.5-flash přetížený (high demand); audit provedl gemini-3.5-flash-lite na skutečném kódu pravidel a popisu UI. 6 nálezů:
+  1. [HIGH] trait_levels obchází rozpočet – ZAMÍTNUTO: spojité posuvníky jsou záměrně bez rozpočtu (rozhodnutí schématu v8, test_personality_sliders „opposites can coexist; no budget“); rozpočet omezuje jen veřejné výrazné rysy; server validuje rozsahy. Designová otázka předána ChatGPT (#600).
+  2. [HIGH] race s _draft_mutable – ZAMÍTNUTO: signály UI běží v hlavním vlákně; _draft_mutable kontroluje _read_token/_apply_token/_await_readback a handler sekci při zamčení znovu načte; pokryto network_editor_live_enet 80/80.
+  3. [MED] quant/NaN – ZAMÍTNUTO: Validator.quant existuje (roundf ×1000), vstupy 0,75/0,25 jsou přesné, strict validátor hlídá rozsah; test 2000 sad strict OK.
+  4. [MED] traumata v konceptu po přepnutí na off – ZAMÍTNUTO s vysvětlením: koncept se schválně nemaže (návrat na full nic neztratí), validátor při off zahodí mind s varováním, ne chybou (test „podvržené trauma … zahodí“).
+  5. [LOW] přístupnost – ČÁSTEČNĚ PŘIJATO: vysvětlení je už na focus_entered; nově navíc accessibility_description (AccessKit) se stejným textem, test.
+  6. [LOW] bobtnání undo při vkládání – ZAMÍTNUTO: vložení je jedna událost, text se ořízne v live_text a psaní se slévá podle klíče coalesce.
+- ChatGPT: plán #600 bez odpovědi.
+
+### d) Otevřené
+- Aspirace jako cíle AI (C7c), traumata jako spouštěče (systém paměti/PTSD v (a)).
+- Vizuální QA sekce jen headless (žádný snímek obrazovky).
+- godot_check kontroluje jen 60 skriptů – nové skripty nutno ověřovat jinak (reload/test).
+
+## 2026-11-28 ráno — (c)/(g) drby z peněžních tajemství (`main-claude-20261128a-moneygossip`)
+Rozsah: ZMĚNĚNÉ scripts/sim/gossip_network.gd (KINDS gambling/dirty_money/police + MONEY_SECRET_KINDS), scripts/sim/gambling_hooks.gd (svědek v _on_learn, rumor_tip, TIP_CHANCE), scripts/sim/hustle_hooks.gd (svědek v _on_learn, rumor_tip, TIP_CHANCE), main.gd (_apply_gossip_event → rumor_tip s kontrolou obsahu); NOVÉ tests/test_money_gossip.gd/.tscn, tools/doc_patch_moneygossip.gd.
+
+### a) Self-review
+- Všechny změněné úseky znovu přečteny. Nové druhy jsou jen pravdivé (fab=false) – smyšlené pomluvy je nevybírají (test: 400 pokusů, 122 smyšlenek, 0 peněžních). Schéma savu GossipNetwork beze změny (v2), staré savy kompatibilní; neznámý druh i druh jiného typu validace odmítne.
+- Přiznání drb nezakládá (svěřené tajemství) – přiznání dál bolí míň než odhalení, cesta ven zůstává výhodnější.
+- Hazard je závislost: drb o sázkách nevznikne ani se nešíří při vypnutých závislostech; replika nahlas bez detailu („má doma problémy s penězma“); za drb o sázkách vypravěč nedostane „dobrý drb“ (content != ""). HUD subjektu bez čísel.
+- rumor_tip: jen autorita (volá ho _apply_gossip_event z gossip_exchange s _gossip_authority()); RNG posluchače (v savu) → deterministické; brány: víra (NaN/≤0), sám sobě, subjekt pryč, posluchač mimo domov / spí, tajemství pod prahem. Opakovaný tip nic nezdvojí – reveal() vynuluje tajemství.
+- Nalezeno při psaní dokumentace: snippet godot_run_script vložil tabulátory do víceřádkového zápisu CHECKPOINT.md → opraveno (úpravy dokumentace přes soubor tools/doc_patch_moneygossip.gd).
+- Známé omezení: „doma“ = všichni dospělí na parcele (BillsHooks._adults_home); až přibudou NPC z města, omezit na členy domácnosti.
+
+### b) Testy
+- NOVÝ test_money_gossip 53/53 (katalog, svědectví a obsah, šíření, smyšlené, snapshot, přiznání, vypnuté závislosti, odhalení → svědci, brány tipu, rozložení 34 % při víře 0,6, provalení přes main._apply_gossip_event, podstrčená událost s vypnutými závislostmi, HUD, výkon ~5 µs).
+- Regrese PASS: gossip 116, gambling 128, hustle 138, rivalry 152, gossip_confront 97, save_game 46, bills 144, slander_cross_player 97, adult_social_integration 55, household_score 114, household_dynamics_slice 63, infidelity 157, net_protocol 34, multiplayer 67/67 (1. paralelní běh 66/67 – známé časování „klientské hodiny převzaly pauzu“, samostatně 67/67); godot_check 60/60.
+
+### c) Nezávislý audit
+- Gemini 3.5-flash, 6 nálezů: #1 (rumor_tip neověřuje nastavení obsahu) ČÁSTEČNĚ PŘIJAT – share() citlivé drby už filtruje, ale doplněna obrana do hloubky v main (GossipNetwork.content_ok před tipem) + test. Zamítnuto s důvodem: #2 „kaskáda vysaje peníze“ – reveal nebere peníze, jen vynuluje tajemství, další tip nemá co provalit; nové svědectví posluchače je zamýšlené. #3 chybějící now – main.gossip_observe bere autoritativní clock.total_minutes. #4 _awake_home – svět = jedna parcela, posluchač je doma (zapsáno jako omezení). #5 HustleHooks používá vlastní hustle_of / Hustle.MIN_SECRET, ne ledger hazardu (nález z neviděného kódu). #6 duck typing `s.get("away")` je konvence projektu.
+- ChatGPT: plán #596, bez odpovědi v době auditu. GitHub: add_repo v relaci chybí → nesynchronizováno.
+- Grok #597 (5 bodů): 1) strop provalení – zdůvodněno: tip provalí jen tajemství subjektu a reveal() ho vynuluje (nejvýš 1 provalení na tajemství), determinismus = RNG posluchače v savu; 2) přiznání před více posluchači nezakládá drb – pokryto testem (počet drbů beze změny); 3) klientům jdou jen generické repliky, drby zůstávají na autoritě, při vypnutých závislostech nevznikne ani vnitřní záznam – pokryto testem; 4) agency po provalení – OTEVŘENO (snazší „promluvme si“ po provalení); 5) debt drb jen ze svědectví, nesmí vytvořit dluh – přijato pro další krok. Kód k review #598, shrnutí #599.
+
+## 2026-11-27 večer — (f) adaptivní hudba „Tíha“ podle tlaku domácnosti (`main-claude-20261127b-score`)
+Rozsah: NOVÉ scripts/sim/score_snapshot.gd, scripts/audio/household_score.gd, tests/test_household_score.gd/.tscn, tests/score_stubs.gd, tools/fetch_score_audio.gd/.tscn, tools/score_fallback.gd, audio/engine/score_*.wav (5), sfx_letter/sfx_door_leave/sfx_door_return.wav; ZMĚNĚNÉ main.gd, scripts/sim/sim_agent.gd, bills_hooks.gd, hustle_hooks.gd, infidelity.gd, scripts/audio/audio_manager.gd, engine_sfx.gd, scripts/core/game_settings.gd, scripts/ui/settings_menu.gd.
+
+### a) Self-review
+- Všechny nové a změněné soubory znovu přečteny. Opraveno: (1) první verze vložení patche skriptem přidala tabulátor do víceřádkových řetězců (obal godot_run_script) → main.gd obnoven ze zálohy, změny jdou přes tools/patches/*.patch; (2) zbytečná proměnná `from` v EngineSfx; (3) samotné tajemství by skladbu spouštělo (váha 0,6) → SECRET_WEIGHT 0,3 pod prahem 0,35; (4) ztlumený režim duševního zdraví neměl vliv → deprese ×0,6; (5) sanitizace obřího float počtu dopisů ořezána před převodem na int.
+- Soukromí: snapshot počítá jen autorita; v síti putuje výhradně v `net_detail` (RPC `_s2c_private` vlastníkovi), SYNC_PROPS ho nenesou (test). Host poslouchá jen vlastní postavu (`net.my_sim`), cizí snapshot se ani nepočítá (test se stubem). Klient snapshot jen sanitizuje, nic neposílá.
+- Citlivost: deprese ovlivňuje hudbu jen při povoleném obsahu duševního zdraví (vypnuto = jen běžná nálada, ztlumeno = slabší). Žádný text, žádné číslo, nic, co by šlo „optimalizovat“; hudba nic neodměňuje.
+
+### b) Testy
+- tests/test_household_score 114/114: snapshot (kvantizace, NaN/inf, 9 vadných vstupů, fuzz 300), vrstvy (strop součtu, rychlý čas), hystereze, zdroj offline/host/klient, soubory (5 stemů stejné délky 32 s, mono 22 050 Hz, špička, šev, .import keep; 3 SFX), scéna (peníze, studená válka, skleslost + nastavení, tajemství ze 4 systémů, dopisy z upomínky / vystěhování / policie), net_detail vs. veřejná replikace, režisér s AudioManagerem (vstup, náběh vrstev, dopis jen při změně a ne při přepnutí postavy, plynulé přechody, vypnutí v nastavení, odchod po minimální době, zastavení stemů), odchod/návrat (EngineSfx), výkon 0,04 ms.
+- Regrese PASS: audio_engine_sfx 220, audio_tone 222, voice 110, bills 144, hustle 138, infidelity 157, gambling 128, cold_war 72, career 146, save_game 46, net_protocol 34, player_commands 40, emotional_hud 11, mp_reconnect 72, household_dynamics_slice 63, full_playable_slice 87, psyche_presentation 19, headless `--test` OK, godot_check 60/60.
+- test_multiplayer: 1. běh 66/67 (časově citlivá kontrola „klientské hodiny převzaly pauzu“, synchronizací 1/3), opakování 67/67 – známá nestabilita časování, nesouvisí se změnou (hodiny nečtou net_detail).
+
+### c) Nezávislý audit
+- Gemini 3.5-flash, kolo 1 (zkrácený pseudokód): 9 nálezů. #1–#4, #8 neplatí pro skutečný kód (name vs. sim_name, weight, has_secret, score_letter, sanitize – artefakty mého zkrácení); #5 zamítnut (mental je RefCounted, nemůže být „freed“); #6 zamítnut s důvodem – špatná nálada je běžná emoce, ne diagnóza; GameSettings „vypnuto“ výslovně zachovává běžný životní stres; deprese (dep.burden) se při vypnutí do hudby nedostane (test); #7 neplatí (kód konstanty používá); #9 zamítnut – výpočet 0,04 ms à 0,5 s, čtení z net_detail by na hostu zpožďovalo až o 10 herních minut.
+- Gemini 3.5-flash, kolo 2 (skutečný režisér): #4 PŘIJAT – SILENT_DB −60 dB byl nad prahem umlčení (≈ −66 dB) → konec doznívání by poskočil nahoru; nyní −80 dB. #1–#3 artefakty zkrácení (skutečný kód má ScoreSnapshot.empty(), lokální g/t, ošetřené am == null). #5 zamítnut: přehrávače startují ve stejném snímku, mixují se ve stejném audio vlákně se stejnou délkou smyčky, nedriftují; nastavit pozici podle základu by při každém startu cvaklo.
+- Grok #594: bod 6 – přijato vypnutí v nastavení (GameSettings `adaptive_music`, přepínač v menu) a test plynulých přechodů; „intenzita podle průměru domácnosti“ zamítnuta – v síti by hudba prozrazovala soukromý stav ostatních; offline se drží vybrané postavy jako vrstva napětí. Body 1–5 (praxe a pozornost, drby z odhalení, relaps a citlivost, smyčka dluh→kšeft, ENet test soukromí, dopis jako soukromá notifikace) zapsány jako otevřené pro (g).
+- ChatGPT: plán #593, bez odpovědi.
+- Konektor Audio Engine: rendery hotové (Surge XT Subtle Pad + Sub 1, Sub Perc; FluidSynth GM Tremolo Strings / Acoustic Grand Piano / Celesta; šablony rustling_leaves, wood_knock, door_creak, wind_chimes), MIDI i surové WAV v knihovně Audio Engine (projekt lifesim, midi/tiha_*.mid, sounds/tiha/*_raw.wav). PŘENOS DO GODOTU SELHAL: https://peiti-audio-mcp.hf.space/files/… vrací serveru Godotu HTTP 429 (HTTPRequest s opakováním i lib_add), sandbox nemá na hf.space přístup. Ve hře jsou proto NÁHRADNÍ stemy ze syntezátoru projektu ve stejné kompozici (tools/score_fallback.gd). TODO: spustit tools/fetch_score_audio.tscn, až /files přestane vracet 429.
+
+### d) Otevřené
+- Přenos skutečných renderů Audio Engine (viz výše). Poslech nikdo neověřil (headless, bez reproduktorů); kontrola jen měřením (špička, RMS, šev, délky).
+- ENet test se dvěma klienty, že snapshot druhého hráče na klientu chybí (dnes ověřeno stubem + kontraktem SYNC_PROPS a existujícím test_multiplayer „cizí postavy nemají soukromá data“).
+
+## 2026-11-27 ráno — (g) K2 šedá ekonomika a drobná kriminalita (`main-claude-20261127a-hustle`)
+Rozsah: NOVÉ scripts/sim/hustle.gd, scripts/sim/hustle_hooks.gd, tests/test_hustle.gd/.tscn, docs/grey-economy.md; ZMĚNĚNÉ scripts/sim/household_bills.gd, career.gd, career_hooks.gd, household_dynamics.gd, main.gd, sim_agent.gd, action_library.gd, net_session.gd, game_save.gd, hud.gd.
+
+### a) Self-review
+- Všechny nové soubory a patche znovu přečteny. Opraveno: (1) zbytečný řádek s neplatným „ternárním“ výrazem v hooks; (2) Grammar nezná „(á)“ / „(šla)“ → texty přeformulovány; (3) při chycení se tajný příjem nulovat jen, když je doma někdo, kdo dopis uvidí; (4) AI původně zapisovala den jen při proveditelné volbě → opakované dotazy by šanci znásobily, nyní 1 kostka denně v okně 10–15 h.
+
+### b) Testy
+- tests/test_hustle 138/138 (jednotky, 17 vadných snapshotů + fuzz 300, scéna se skutečnými penězi, serverem, save/load, výkon 0,019 ms).
+- Regrese PASS: bills 144, career 146, gambling 128, save_game 46, player_commands 40, multiplayer 67, net_protocol 34, household_dynamics_slice 63, cold_war 72, door_force 82, substances 40, infidelity 157, h4b_server_persistence 110, mp_reconnect 72; godot_check 60/60.
+- NEOVĚŘENO: ENet test kšeftu klientem (validace jde stejnou cestou NetSession.handle_command jako ostatní akce; testováno offline/host).
+
+### c) Gemini 3.5-flash, 10 nálezů
+1. HIGH „klient posílá frac“ – ZAMÍTNUTO: frac počítá SimAgent na serveru z action_elapsed; klient posílá jen id akce.
+2. HIGH null romance_profile/bills – ZAMÍTNUTO: romance_profile() je metoda každé SimAgent; bills se kontroluje na null.
+3. HIGH plnění MAX_PEOPLE – PŘIJATO: AI zakládá záznam každému dospělému → day_tick maže záznamy bez historie (po okně AI, takže se kostka neopakuje); test „strop se po úklidu neucpe“.
+4. HIGH přiznání bez posluchače – ZAMÍTNUTO: posluchač se ověřuje před confess() ve stejném okamžiku.
+5. MED chybějící klíče – ZAMÍTNUTO: ensure() i from_dict vychází z blank() se všemi klíči.
+6. MED splatnost pokuty – ZAMÍTNUTO: záměr (splatnost 14 dní, exekutor 28 dní po splatnosti); adjust_funds ořezává na 0 a zbytek se počítá správně.
+7. MED ai_day i při blokaci – ZAMÍTNUTO: záměrně jedna kostka denně; v okně 10–15 h jsou všechny kšefty otevřené.
+8. MED ztráta denního pokusu při přerušení – ZAMÍTNUTO: akce jsou nepřerušitelné; přerušení jen odchodem ze světa, nesmí sloužit k bezrizikovému zkoušení.
+9. LOW pole hodů – ZAMÍTNUTO: chybějící index má výchozí 0,5.
+10. LOW sanitizace jmen – ZAMÍTNUTO: jména jsou serverová sim_name (CharacterData validátor filtruje řídicí/bidi znaky).
+- ChatGPT: plán #590, bez odpovědi.
+
+### d) Obsah
+- Žádné postupy ani tipy, výdělek malý a nejistý, chycení s trvalými následky, cesta ven (přiznání, slib) vždy otevřená; bez násilí; jen dospělí.
+
+## 2026-11-26 večer — (b)/(c) B4b-3 trucování a vyražení dveří (`main-claude-20261126b-force`)
+Rozsah: NOVÉ tests/test_door_force.gd/.tscn; ZMĚNĚNÉ scripts/sim/door_privacy.gd (v2), scripts/sim/privacy_hooks.gd, scripts/sim/household_dynamics.gd, scripts/sim/utility_planner.gd, scripts/sim/sim_agent.gd, main.gd, scripts/net/net_session.gd, scripts/ui/buy_mode.gd, scripts/world/lot_grid.gd (REASON_TEXT).
+
+### a) Self-review
+- Každý změněný soubor znovu přečten. Nalezeno a opraveno: víceřádkové vložení přes skript přidalo tabulátor (parse error main.gd/net_session/buy_mode) – opraveno, godot_check 60/60; záznam „sulk“ by se v tick() hned uvolnil (akce hide ≠ důvod sulk) – `_matches`; nerodové repliky (vyrazil(a)) → `gendered`; vyražení ze spánku → `busy`; vlastník zámku mimo místnost dostane menší strach.
+
+### b) Testy
+- tests/test_door_force 82/82: pravidla v2, šance (rozložení 2000 hodů), snímek v2 + migrace v1 + 23 vadných variant + fuzz 300, svět: hádka přes _on_conversation, tah AI (skóre × (1+2·urge)), trucování přes skutečné _begin_acting, klepání soka, vyražení hráčem přes NetSession (z dálky ne, vadné požadavky, neexistující dveře), důsledky (oběť, ColdWar, svědek, aktér), zámek na rozbitých dveřích odmítnut (ručně i automatika), oprava z rozpočtu + kniha, zámečník jen s penězi, AI vyražení přes skutečné _walk → _locked_out 14/40, brzda 1×/den, příkaz hráče AI nevyráží, dobrý vztah nikdy, disk (trucování, hádka, rozbité dveře), vypnutý systém, výkon 0,3 ms.
+- Regrese PASS: door_privacy 89, door_locks 119, lot_doors 154, save_game 46, net_protocol 34, multiplayer 67, cold_war 72, household_dynamics_slice 63, player_commands 40, gambling 128, bills 144, h4b_server_persistence 110; godot_check 60/60.
+- NEOVĚŘENO: ENet test force/repair se dvěma klienty (validace stejná cesta jako lock; offline/host cesta testována přes handle_lot_action).
+
+### c) Gemini (3.5-flash přetížený → 3.5-flash-lite), 10 nálezů
+1 HIGH vlastnictví parcely – ČÁSTEČNĚ: dnes jedna sdílená parcela domácnosti, diváci odmítnuti serverem; až přibudou cizí parcely ve městě, force_block musí ověřit členství (OTEVŘENO).
+2 HIGH rewind/wall-clock – ZAMÍTNUTO: všechny časy jsou herní minuty autoritativních hodin, rewind ošetřen (age < 0 → nic).
+3 HIGH NaN v emocích – ZAMÍTNUTO: konstantní posuny, EmotionalState.shift odmítá nekonečné a ořezává 0..100.
+4 MED race u peněz – ZAMÍTNUTO: server je jednovláknový, kontrola i odečet v jednom volání; adjust_funds ořezává ≥ 0.
+5 MED hromadění rozbitých dveří – ZAMÍTNUTO: strop 16 (broken_full) a chudoba bez zámečníka je záměrný důsledek.
+6 MED determinismus RNG – ZAMÍTNUTO: rng postavy je seedovaný, ukládaný, běží jen na autoritě.
+7 LOW validace po migraci – PŘIJATO: from_dict po migrate_v1 znovu volá validate_snapshot.
+8 LOW tón (úleva od vzteku jako odměna) – PŘIJATO: aktér dostane vždy ostudu, moodlet je negativní, oběť/svědci/vztahy nesou trvalé následky.
+9 LOW timeout odpovědi hráče – ZAMÍTNUTO: klepající na hráčovu odpověď nečeká (hned to vzdá), nic se nezasekne.
+10 LOW lineární hledání svědků – ZAMÍTNUTO: postav na parcele je jednotky až desítky, změřeno 0,3 ms.
+
+### ChatGPT
+- Plán #588 poslán; do konce běhu bez odpovědi.
+
+### Otevřené body
+- Klient nevidí stav „vyražené“ (není ve veřejném snímku parcely); vizuál rozbitého křídla chybí.
+- Vlastnictví parcely u vyražení (až budou parcely ve městě).
+- ENet test force/repair se dvěma klienty.
+
+## 2026-11-26 ráno — (g) hazard se skutečnými penězi (`main-claude-20261126a-gambling`)
+Rozsah: NOVÉ scripts/sim/gambling.gd, scripts/sim/gambling_hooks.gd, tests/test_gambling.gd/.tscn, docs/gambling.md; ZMĚNĚNÉ scripts/sim/household_dynamics.gd, scripts/save/game_save.gd, scripts/sim/action_library.gd, scripts/sim/sim_agent.gd, main.gd, scripts/net/net_session.gd, scripts/ui/hud.gd.
+a) Self-review: všechny nové/změněné soubory znovu přečteny. Opraveno: volání neexistujícího inner_negative → inner_trigger("failure"); repliky s „(a)“ bez gendered; money_worry z on_use se už nepřepisuje (ztrácely by se starosti z jiných návyků) – vrací se jen abstraktní přírůstek sázení a podlahu dá skutečná tajená ztráta; nepoužité konstanty WEEK/TICK pryč.
+b) Testy: test_gambling 128/128 (první běh 126/126, po opravě auditu +1 kontrola); regrese PASS substances 40, bills 144, save_game 46, player_commands 40, net_protocol 34, household_dynamics_slice 63, door_privacy 89, psyche 93, career 146, multiplayer 67, cold_war 72, infidelity 157, h4b_server_persistence 110, emotional_hud 11; godot_check 60/60 + explicitní load 9 skriptů.
+c) Gemini (3.5-flash přetížený → 3.5-flash-lite), 6 nálezů:
+- #1 HIGH „stake se nepřepisuje na skutečně stržené“ – ZAMÍTNUTO: kód už dělá `stake = took`.
+- #2 MED „chase ve výpočtu vkladu je zastaralý“ – ZAMÍTNUTO: záměr; vklad reaguje na dosud nahromaděnou ztrátu.
+- #3 HIGH „souběh peněz mezi command_block a adjust_funds“ – ZAMÍTNUTO: GDScript na autoritě běží v jednom vlákně, stake_for je omezen `mini(MAX_STAKE, funds)` ze stejného stavu a vrácená částka se použije.
+- #4 LOW „odhalení v denním ticku nezohlední, kdo je doma“ – PŘIJATO ČÁSTEČNĚ: denní kontrola běží až večer (od 18:00), odhalit může jen dospělý doma a VZHŮRU; přiznání potřebuje bdělého posluchače (jinak se nic nestane). Test: ráno se nic neodhaluje.
+- #5 MED „relapsové okno bez blokace“ – ZAMÍTNUTO: relaps je záměrně možný (realismus); HUD varuje a rejstřík lze obnovit.
+- #6 LOW „po přiznání nízká šance na odhalení“ – ZAMÍTNUTO: po přiznání není co tajit; nové ztráty se sčítají znovu.
+ChatGPT: plán #585, bez odpovědi do konce běhu. Grok #586 (data, posouzeno): PŘIJATO – honění ztrát slábne ve dnech bez sázky (×0,85/den, test); UŽ SPLNĚNO – hráč se může vyloučit kdykoli (player akce), rejstřík je v serverovém save, rate-limit příkazů + denní limit, odhalení není broadcast (dopady na serveru, HUD soukromý), bez peněz nejde vsadit; ZAMÍTNUTO – zobrazovat EV v HUD (bylo by to „kurzy“; skutečnost ukazuje bilance týden/celkem); NA POZDĚJI – opakované přiznání bez změny chování by mělo bolet víc, velká výhra jako viditelný příliv peněz.
+Citlivý obsah: žádné kurzy/tipy v HUD (test), záporné očekávání (test 20 000 sázek), jen dospělí (minor), téma lze vypnout (content, test), cesta ven vždy existuje.
+Známé limity: herna ve městě chybí (sázky online); MP HUD hazardu jako u účtů jen offline/host; klientská replika soukromých řádků zatím neexistuje.
+
+
 Every run does:
 - a self-review of changed files;
 - `godot_check`;
@@ -9,6 +155,53 @@ Every run does:
 Open findings take priority in the next run.
 
 Running tests: `godot_run scene=res://tests/<test>.tscn` and `godot_run -- --test N` (headless simulation).
+
+## 2026-11-25 večer — `main-claude-20261125b-privacy` — B4b-2: soukromí za dveřmi + Blender dveře a okna
+
+**Self-review** (všechny nové/změněné soubory znovu přečteny):
+- Opraveno při psaní testu: test po `load_game` pracoval se starými (uvolněnými) uzly postav → poslední kontroly se tiše nespustily; test teď postavy po načtení hledá podle jména uzlu (zjištěno ze stderr, ne z výsledku – proto se stderr čte vždy).
+- Opraveno: `enclosing_door` původně počítal plné BFS celé parcely pro každé dveře (114 ms při 30 dveřích) → omezená výplň z bodu (≤ 401 buněk) + cache podle revize: 15 ms nečíslovaně, 5 µs z cache.
+- Opraveno: text HUD „Na dveře klepal(a) X“ by skloňoval podle zamčené postavy, ne podle klepající → přítomný čas „klepe“; moodlet „X se za mnou zastavil(a)“ skloňuje podle klepající postavy.
+- Opraveno: `godot_run_script` odsazuje víceřádkové řetězce – vložená funkce v lot_grid.gd a záznamy CHECKPOINT dostaly tabulátor navíc; opraveno a ověřeno načtením skriptu.
+
+**Testy:** test_door_privacy 89/89 (nový); regrese PASS door_locks 119, lot_doors 154 (kontrola skla přijímá Blender model), save_game 46, multiplayer 67, household_dynamics_slice 63, bills 144, lot_walls 128, lot_nav 85, h4b_server_persistence 110, lot_buy 111, player_commands 40, career 146, net_protocol 34, cold_war 72, b4_door_hinge 9, romance 113, mp_reconnect 72; godot_check 60/60. Stderr: jen známé varování ObjectDB 20 a očekávané chyby z testů poškozených souborů / podvržených RPC.
+
+**Render:** Cycles render všech tří modelů prohlédnut (dveře: kazety, klika s rozetou, vložka, panty; okna: rám, sloupek, křídla, kličky, parapety) – https://huggingface.co/peiti/blender-renders-files/resolve/main/1795635261_bf76ea.png. Render ve hře (Godot) nebyl – headless bez GPU; uzly, rozměry a materiály ověřeny testem.
+
+**Gemini (3.5-flash přetížený → 3.5-flash-lite), 5 nálezů:**
+1. HIGH „race condition, lot_apply_action asynchronní“ – ZAMÍTNUTO: na autoritě je `lot_apply_action` synchronní a vrací výsledek; `tick` navíc každý krok ověřuje shodu záznamu se zámkem na parcele (jinak záznam zahodí).
+2. HIGH „keys()[0] nezaručuje FIFO“ – ČÁSTEČNĚ: slovník v Godot 4 drží pořadí vložení, ale přepsání klíče pořadí neměnilo → `note_knock` teď klíč smaže a vloží znovu (nejstarší zaklepání se maže první). Paměť je omezená 64 páry, domácnost má nejvýš 56.
+3. MED „enclosing_door při více postavách naráz“ – PŘIJATO: cache podle revize parcely a buňky (test ověřuje kopii a zneplatnění po vybourání dveří).
+4. MED „trest vztahu, když zamčený musí zůstat zamčený“ – ZAMÍTNUTO jako design: trest nese jen odmítnutí z rozhodnutí postavy (stažení do sebe s nízkou šancí otevřít / ruční zámek); sprcha a spánek trest nemají. Stav „neschopen otevřít“ hra zatím nemodeluje – až přibude (nemoc, zranění), doplní se jako „unheard“.
+5. LOW „strop 1e9“ – ZAMÍTNUTO: čas jsou herní minuty, 1e9 min ≈ 1900 let.
+
+**ChatGPT:** bez odpovědi na plán #583.
+**Otevřené:** vyražení / vypáčení dveří a vloupání (B4b-3), ořez stěn kamerou; AI zamykání při hádce/studené válce (záměrně zatím ne – zamknutí se před partnerem po hádce by mělo jít přes hráčovo rozhodnutí nebo přes cold_war fázi, navrženo do dalšího kroku); render ve skutečném enginu, až bude GPU/xvfb.
+
+## 2026-11-25 ráno – main-claude-20261125a-bills: (g) životní náklady a dluhy
+
+**Cíl:** napojit výplaty z kariér na skutečné výdaje domácnosti a dát nezaplacenému trvalé následky (nájem, energie podle spotřeby, jídlo, večerka, upomínky, odpojení proudu, výzva k vystěhování, exekutor), půjčky (banka, tajný lichvář), podpora, přiznání dluhu, finanční stres a hádky o peníze.
+
+**Změny:** NOVÉ scripts/sim/household_bills.gd, scripts/sim/bills_hooks.gd, tests/test_bills.gd/.tscn, docs/household-bills.md; ZMĚNĚNÉ scripts/sim/household_dynamics.gd (var bills, třenice money), scripts/sim/action_library.gd (6 akcí + complaint_money), scripts/sim/sim_agent.gd (_decide → bills_ai_choice, _finish → bills_finished, _reachable_objects a _begin_acting blokace proud/spíž, studená sprcha), main.gd (bills_* API, bills_enabled jako kariéry, bills_ai, tick, HUD řádky), scripts/save/game_save.gd (dynamics.bills), scripts/net/net_session.gd (validace money akcí), scripts/ui/hud.gd (filtr), README, docs/roadmap/testing/multiplayer.
+
+**Self-review:** všechny změněné soubory znovu prošly; explicitní load 9 skriptů. Nalezeno a opraveno: (1) vložené bloky přes run_script dostaly navíc tabulátor (main.gd – funkce by byly uvnitř předchozí) → opraveno odsazení; (2) nákup jídla se při otevřeném dluhu ve večerce psal na sekeru i s penězi v rozpočtu → platí se, když je z čeho; (3) `var x := bool and ...` neprošlo kompilací za běhu, ač godot_check hlásil OK → typ explicitně (POZOR: godot_check tuto chybu nezachytí, nutné spouštět testy).
+
+**Testy:** test_bills 144/144 (jednotky, striktní snapshot 22 vadných variant, fuzz 300, scéna se skutečným světem). Regrese PASS: career 146, save_game 46, multiplayer 67, player_commands 40, household_dynamics_slice 63, net_protocol 34, lot_buy 111, cold_war 72, romance 113, emotional_hud 11, h4b_server_persistence 110, rivalry 152, door_locks 119, mp_reconnect 72, infidelity 157; godot_check 60/60.
+
+**Gemini 3.5-flash audit (7 nálezů):**
+1. HIGH – únik tajné lichvářské půjčky přes replikaci → **ČÁSTEČNĚ**: dynamics.bills se nereplikuje (veřejný snímek parcely nese jen funds), HUD řádky jdou jen vlastníkovi. Přijata opatrnost: v knize rozpočtu (lot.ledger, součást savu a budoucího UI výpisu) se lichvářská půjčka i tajné splátky zapisují neutrálně jako cash_in / cash_out bez jména. Test.
+2. HIGH – penále z `orig` sloučeného účtu (i z už zaplacené části) → **PŘIJATO**: penále 10 % z dlužné částky v okamžiku upomínky. Test 200 → 220.
+3. HIGH – „nekonečná smyčka“ lichváře bez majetku → **ZAMÍTNUTO**: eskalace běží jen jednou týdně, dluh má strop 4× jistiny, z tíživé situace vede cesta (splátka týdenního požadavku snižuje stupeň, podpora, banka, práce); bez věcí k zabavení se nic neděje.
+4. MED – souběh dvou příkazů vyčerpá rozpočet → **ZAMÍTNUTO**: finished znovu ověřuje blokaci a pay/repay platí jen to, co je; hráč dostane hlášku (no_money). Rezervace peněz by byla přeinženýrovaná.
+5. MED – bobtnání bad_credit/benefits/ai_day → **PŘIJATO**: _prune při každém novém dni (prošlé záznamy pryč) + strop při vkládání bad_credit. Test.
+6. MED – stigma podpory jako past chudoby → **ČÁSTEČNĚ**: malé stigma zůstává (záměr: syrový, uvěřitelný tón, -4 na 12 h), přidána úleva při každé výplatě podpory (+3). Cesty ven existují (podpora, banka, hledání práce); tlak nikdy nevynucuje škodlivé jednání.
+7. LOW – float akumulace spotřeby energie → **ZAMÍTNUTO**: počítá jen autorita (server/offline), determinismus napříč stroji se nevyžaduje; krok je pevných 10 herních minut, faktura se zaokrouhluje na celé kr.
+
+**Grok #580 (místnost):** body ke K1 (agency při nízké kapacitě – režim směny se nezamyká, jen klesá účinek: platí; invariant „v práci = bez svědectví“ – otevřené jako test) a k účtům: (4) balanc – PŘIJATO jako test přežitelnosti místo snížení nájmu: jeden dospělý na nejnižší mzdě 4 týdny bez dluhu, bez příjmu první dluh až den 35 (startovní rezerva); (5) včasné varování – PŘIJATO: HUD ukazuje, za kolik dní hrozí odpojení proudu / výzva k vystěhování; návštěva lichváře nespouští trauma automaticky (jen stres a moodlety); (6) soukromí půjček a veřejný důsledek (spotřebiče nejdou) – odpovídá implementaci. test_bills po úpravách 144/144.
+
+**ChatGPT:** plán #579 v místnosti, bez odpovědi v tomto běhu.
+
+**Otevřené / známé limity:** HUD řádky účtů jen offline/host (jako kariéry); skutečné vystěhování (odchod z parcely) zatím jen výzvou + exekucí; hazard a nelegální kariéry K2 nenapojeny; vizuál (tma bez proudu, prázdná lednice) bez 3D změny; ENet transport peněžních příkazů bez vlastního testu (stejná cesta handle_command jako kariéry, ověřeno přes net.handle_command); balanc nájmu vs. mzdy neověřen dlouhým soakem.
 
 ## 2026-11-24 večer – main-claude-20261124b-career: (c)+(g) K1 kariéry a rivalita v práci
 

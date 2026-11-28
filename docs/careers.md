@@ -122,4 +122,4 @@ keep their calibrated baseline unless they opt in with `cfg["careers"] = true`.
 * No living costs yet: wages only increase the household budget (planned with the economy step).
 * Workplaces are abstract (no 3D workplace scene); NPC colleagues exist only inside the career module.
 * Private career lines are visible offline and to the host, not yet to remote clients (same as rivalry).
-* Illegal careers are planned as a separate step (K2).
+* Illegal side income (K2) is a separate system, see [grey-economy.md](grey-economy.md). A criminal record lowers the job-search chance (`record_penalty`, 7 percentage points per record, at most 20), and a gig on a workday instead of a shift counts as an absence.

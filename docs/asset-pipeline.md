@@ -219,3 +219,11 @@ At tier 2 the visible character meshes with blend shapes (except hands) are repl
 Procedural meshes from `HandDetailBuilder._bake` (fingers + nails, bare feet + toenails, bare torso) now use `BLEND_SHAPE_MODE_NORMALIZED` with absolute targets, like every other character mesh. The previous RELATIVE delta encoding could not express an unchanged normal: Godot stores blend-shape normals octahedrally (unit length), so a zero delta decoded as (0, 0, -1) and body morphs tilted the normals by ~50-78 degrees on the GPU (measured with `tools/diag_procedural_blend.gd`). Positions are unchanged. Use `HandDetailBuilder.morph_delta()` in tests instead of reading target arrays as deltas.
 
 `LodBake` reproduces the skinning shader for both modes (RELATIVE: delta = target, the decoded unit target normal is always added). Hands are now baked at tier 2 too: finger-pose setters un-bake only the hands (`_lod_touch_hands`), reads go through `lod_blend_value()`, visibility changes call `_lod_refresh()`. Procedural meshes get automatic index LODs (`CharacterLod.with_lods`): finger skin 3 040 -> 1 520/760/380/190 triangles, foot skin 2 928 -> 1 464/732, borders preserved; nails stay below the 600-triangle threshold. Limitation: if per-frame finger animation is added later, hands at tier 2 must be excluded or the animation frozen at tier 2. Review: `docs/reviews/procedural-lod-20261118.md`.
+
+## Door and window models (B4b-2, 25 Nov 2026)
+
+`tools/blender/openings_b4b.py` builds the door leaf and two window inserts directly in Blender (bevelled boxes and
+cylinders authored in Godot coordinates, glass as a separate `*_glass` mesh) and exports GLB without LSX. Transfer:
+the Blender script writes the GLB as base64 text to the renders repository, a Godot script downloads it with
+`HTTPRequest`, checks the MD5 and writes `res://assets/models/*.glb`. Budgets: door 2,840 and windows 2,164
+triangles. Visual check: Cycles render of all three models.

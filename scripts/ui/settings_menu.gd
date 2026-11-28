@@ -22,6 +22,7 @@ var _audio_enabled: CheckBox
 var _sh_ed: CheckBox
 var _adult_intimacy: CheckBox
 var _crowd: OptionButton
+var _adaptive_music: CheckBox
 var _syncing := false
 
 
@@ -213,6 +214,10 @@ func _build_menu() -> void:
 	_crowd.name = "CrowdDetail"
 	_crowd.tooltip_text = "Vzdálené postavy mají jednodušší vlasy a tvář. Vyšší detail = hezčí dav, nižší = plynulejší hra."
 	_crowd.item_selected.connect(func(i: int): _apply("crowd_detail", i))
+	_adaptive_music = _check(v, "Hudba podle tlaku doma (dluhy, hádky, skleslost)")
+	_adaptive_music.name = "AdaptiveMusic"
+	_adaptive_music.tooltip_text = "Když je doma zle, hraje skladba Tíha s vrstvami podle toho, co tlačí. Vypnuto = jen hudba podle denní doby."
+	_adaptive_music.toggled.connect(func(on: bool): _apply("adaptive_music", on))
 	_profanity = _check(v, "Sprostá mluva v dialozích (vypnuto = cenzura k***a)")
 	_profanity.toggled.connect(func(on: bool): _apply("profanity", on))
 	_sh_ed = _check(v, "Sebepoškozování a poruchy příjmu potravy (jen přes emoce a vztahy; zatím ve hře nejsou)")
@@ -283,6 +288,8 @@ func _sync_from_settings() -> void:
 	_addiction.button_pressed = bool(_settings.get_value("addiction"))
 	_audio_enabled.button_pressed = bool(_settings.get_value("audio_enabled"))
 	_profanity.button_pressed = bool(_settings.get_value("profanity"))
+	if _adaptive_music != null:
+		_adaptive_music.button_pressed = bool(_settings.get_value("adaptive_music"))
 	if _crowd != null:
 		_crowd.select(clampi(int(_settings.get_value("crowd_detail")), 0, 2))
 	if _voices != null:

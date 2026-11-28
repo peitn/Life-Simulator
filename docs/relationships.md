@@ -386,3 +386,27 @@ Slander between players is allowed – scheming is part of the tone – but two 
 
 ## Workplace rivalry (24 November 2026)
 Promotion contests (see [careers.md](careers.md)) are a new source of status rivalry: losing a contest to a real character feeds `Rivalry` (status, 0.3); a scheme that is caught or later discovered gives the victim a status rivalry (0.4), a lower opinion of the schemer and a grudge. Colleagues who worked the same day get a small relationship boost unless they are rivals. NPC colleagues who steal credit or win a contest become a private source of resentment (`npc_heat`), shown to the owner in words.
+
+## Sulking and forced doors (26 November 2026)
+After an argument or insult both characters remember it for two hours. A character who withdraws into a small room
+in that time locks the door to *sulk*: the person they argued with is rarely let in, others are treated as for any
+private retreat. Someone who keeps being refused and is angry enough (and does not care much about the person
+inside) may force the door. That damages the relationship with everyone inside, frightens them, feeds the household
+tension model and costs the household money to repair. Details: `docs/world-building.md`.
+
+## Money-secret gossip (28 November 2026)
+
+Three true rumour kinds connect gossip to the household's money secrets (`GossipNetwork.MONEY_SECRET_KINDS`):
+
+| Kind | Created when | Content gate | Said aloud |
+|---|---|---|---|
+| `gambling` | someone at home discovers hidden gambling losses (`GamblingHooks._on_learn`) | addiction topic | "X apparently has big money problems at home" (no detail) |
+| `dirty_money` | hidden gig income is found out (`HustleHooks._on_learn`, revealed) | none | "X apparently earns on the side, not honestly" |
+| `police` | a police letter arrives (`HustleHooks._on_learn`, caught) | none | "X apparently has trouble with the police" |
+
+- The witnesses are the adults who learned about it; they believe it fully and may pass it on like any other rumour.
+- A confession creates no rumour: it was entrusted, so confessing stays the less damaging way out.
+- These kinds can never be fabricated (`fab = false`); slander and invented rumours do not use them.
+- When such a rumour reaches an adult who is at home and awake while the secret is still hidden, the secret can come out at once (`rumor_tip`, chance 0.5 × belief, the listener's own RNG, authority only, content setting respected). The result is the same as a normal discovery at home.
+- Telling a gambling rumour gives the teller no "good gossip" mood bonus (sensitive content is never rewarded).
+- Known limit: "at home" means all adults on the lot; once city NPCs exist this must be restricted to household members.

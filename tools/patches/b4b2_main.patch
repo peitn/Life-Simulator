@@ -1,0 +1,137 @@
+@@@FILE res://main.gd
+@@@OLD
+const BillsHooks := preload("res://scripts/sim/bills_hooks.gd")
+@@@NEW
+const BillsHooks := preload("res://scripts/sim/bills_hooks.gd")
+const PrivacyHooks := preload("res://scripts/sim/privacy_hooks.gd")
+@@@END
+@@@OLD
+		if bills_enabled and lot != null:
+			BillsHooks.tick(self)
+@@@NEW
+		if bills_enabled and lot != null:
+			BillsHooks.tick(self)
+		if _privacy_on():
+			PrivacyHooks.tick(self)
+@@@END
+@@@OLD
+		out.append_array(BillsHooks.private_lines(self, s))
+@@@NEW
+		out.append_array(BillsHooks.private_lines(self, s))
+	if _privacy_on():
+		out.append_array(PrivacyHooks.private_lines(self, s))
+@@@END
+@@@OLD
+# ---------------------------------------------------------------- drby a pomluvy (vztahy (c))
+@@@NEW
+# ---------------------------------------------------------------- soukromí za dveřmi (B4b-2, 25. 11. 2026)
+# DoorPrivacy (data) žije v HouseholdDynamics.privacy, dopady dělá PrivacyHooks. Jen autorita (offline / server).
+
+## B4b-2: AI se samo zamyká při sprše / stažení do postele / spánku (testy a ladění mohou vypnout).
+var privacy_enabled := true
+
+
+func _privacy_on() -> bool:
+	return privacy_enabled and dynamics != null and dynamics.get("privacy") != null and lot != null and _gossip_authority()
+
+
+## SimAgent začal činnost (volá _begin_acting). Vrací kód PrivacyHooks.on_action_started ("" = zamčeno).
+func privacy_action_started(s: Node, action: Dictionary) -> String:
+	if not _privacy_on():
+		return "off"
+	return PrivacyHooks.on_action_started(self, s, action)
+
+
+## knocker narazil(a) na osobní zámek postavy locker → {"answer": …} ({} = systém vypnutý → staré chování).
+func privacy_knock(knocker: Node, locker: Node) -> Dictionary:
+	if not _privacy_on():
+		return {}
+	return PrivacyHooks.knock(self, knocker, locker)
+
+
+## Zámek dveří z rozhodnutí AI: stejná cesta a pravidla jako hráčův příkaz (LotGrid.check_lock), v síti
+## se klientům rozešle veřejný snímek parcely (kontrolka u kliky).
+func privacy_set_lock(oid: int, lock: String) -> Dictionary:
+	var r := lot_apply_action("lock", [oid, lock], "")
+	if bool(r.get("ok", false)) and net != null and is_instance_valid(net) and net.has_method("broadcast_lot") \
+			and net.is_networked() and net.is_authority():
+		net.broadcast_lot()
+	return r
+
+
+# ---------------------------------------------------------------- drby a pomluvy (vztahy (c))
+@@@END
+@@@OLD
+var _open_mats: Array = []
+@@@NEW
+var _open_mats: Array = []
+## B4b-2: Blender modely otvorů (assets/models/*.glb, zdroj tools/blender/openings_b4b.py). Bez modelu (dedikovaný
+## server, chybí soubor, opening_models = false) se staví procedurální náhrada jako dřív.
+const DOOR_LEAF_W := 0.87
+const DOOR_LEAF_H := 1.978
+const WINDOW_MODELS := {"window": "window_1000", "window_wide": "window_1500"}
+const WINDOW_MODEL_SIZE := {"window": Vector2(1.0, 1.2), "window_wide": Vector2(1.5, 1.6)}
+var opening_models := true
+
+
+## Instance modelu otvoru, nebo null. Sklo dostane sdílený skleněný materiál a nevrhá stín.
+func _opening_model(model_name: String) -> Node3D:
+	if not opening_models or model_name == "" or not AssetLibrary.has_model(model_name):
+		return null
+	var n := AssetLibrary.instantiate(model_name)
+	if n == null:
+		return null
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if String(m.name).ends_with("_glass"):
+			m.material_override = _open_mats[2]
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.set_meta("lot_model", model_name)
+	return n
+@@@END
+@@@OLD
+		_ow_box(holder, "JambA", Vector3(fr, head - sill, t + 0.03), Vector3(-width * 0.5 + fr * 0.5, (sill + head) * 0.5, 0), _open_mats[0])
+		_ow_box(holder, "JambB", Vector3(fr, head - sill, t + 0.03), Vector3(width * 0.5 - fr * 0.5, (sill + head) * 0.5, 0), _open_mats[0])
+		_ow_box(holder, "FrameTop", Vector3(width, fr, t + 0.03), Vector3(0, head - fr * 0.5, 0), _open_mats[0])
+		if LotGrid.is_door(k):
+@@@NEW
+		var win_glb: Node3D = null if LotGrid.is_door(k) else _opening_model(String(WINDOW_MODELS.get(k, "")))
+		if win_glb == null:
+			_ow_box(holder, "JambA", Vector3(fr, head - sill, t + 0.03), Vector3(-width * 0.5 + fr * 0.5, (sill + head) * 0.5, 0), _open_mats[0])
+			_ow_box(holder, "JambB", Vector3(fr, head - sill, t + 0.03), Vector3(width * 0.5 - fr * 0.5, (sill + head) * 0.5, 0), _open_mats[0])
+			_ow_box(holder, "FrameTop", Vector3(width, fr, t + 0.03), Vector3(0, head - fr * 0.5, 0), _open_mats[0])
+		if LotGrid.is_door(k):
+@@@END
+@@@OLD
+			_ow_box(hinge, "Leaf", Vector3(lw, head - fr - 0.012, 0.04), Vector3(lw * 0.5, (head - fr) * 0.5, -0.02), _open_mats[1])
+			_ow_box(hinge, "Handle", Vector3(0.12, 0.025, 0.05), Vector3(lw - 0.1, 1.02, 0.025), _open_mats[3])
+			_ow_box(hinge, "HandleBack", Vector3(0.12, 0.025, 0.05), Vector3(lw - 0.1, 1.02, -0.065), _open_mats[3])
+		else:
+@@@NEW
+			var leaf_glb := _opening_model("door_leaf")
+			if leaf_glb != null:
+				# B4b-2: Blender křídlo (rám, dvě kazety, klika s rozetou, vložka, tři panty); pant v x = 0, křídlo k +x,
+				# líc z = 0, rub z = −0,04 – stejně jako procedurální deska.
+				leaf_glb.name = "Leaf"
+				leaf_glb.scale = Vector3(lw / DOOR_LEAF_W, (head - fr - 0.012) / DOOR_LEAF_H, 1.0)
+				hinge.add_child(leaf_glb)
+			else:
+				_ow_box(hinge, "Leaf", Vector3(lw, head - fr - 0.012, 0.04), Vector3(lw * 0.5, (head - fr) * 0.5, -0.02), _open_mats[1])
+				_ow_box(hinge, "Handle", Vector3(0.12, 0.025, 0.05), Vector3(lw - 0.1, 1.02, 0.025), _open_mats[3])
+				_ow_box(hinge, "HandleBack", Vector3(0.12, 0.025, 0.05), Vector3(lw - 0.1, 1.02, -0.065), _open_mats[3])
+		elif win_glb != null:
+			# B4b-2: Blender okno (rám, středový sloupek, dvě křídla, sklo, kličky, vnitřní parapet, venkovní plech).
+			win_glb.name = "WindowModel"
+			var msz: Vector2 = WINDOW_MODEL_SIZE[k]
+			win_glb.position = Vector3(0, sill, 0)
+			win_glb.scale = Vector3(width / msz.x, (head - sill) / msz.y, 1.0)
+			holder.add_child(win_glb)
+			var wcs := CollisionShape3D.new()
+			wcs.name = "WindowCollision_%d" % oid
+			var wbs := BoxShape3D.new()
+			wbs.size = Vector3(width, head - sill, t)
+			wcs.shape = wbs
+			wcs.position = Vector3(mid, (sill + head) * 0.5, 0)
+			body.add_child(wcs)
+		else:
+@@@END

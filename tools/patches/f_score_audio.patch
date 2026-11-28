@@ -1,0 +1,167 @@
+@@@FILE res://scripts/audio/audio_manager.gd
+@@@OLD
+const NeuralVoice := preload("res://scripts/audio/neural_voice.gd")
+@@@NEW
+const NeuralVoice := preload("res://scripts/audio/neural_voice.gd")
+const HouseholdScore := preload("res://scripts/audio/household_score.gd")
+@@@OLD
+var engine: Node = null
+@@@NEW
+var engine: Node = null
+## Adaptivní hudba „Tíha“ podle tlaku domácnosti (HouseholdScore, 27. 11. 2026).
+var score: Node = null
+@@@OLD
+	engine = EngineSfx.new()
+	engine.name = "EngineSfx"
+	engine.am = self
+	add_child(engine)
+@@@NEW
+	engine = EngineSfx.new()
+	engine.name = "EngineSfx"
+	engine.am = self
+	add_child(engine)
+	score = HouseholdScore.new()
+	score.name = "HouseholdScore"
+	score.am = self
+	add_child(score)
+@@@OLD
+		elif not melancholy and (mv < -20.0 or emo == "smutny"):
+			melancholy = true
+	if melancholy:
+		return "melancholie"
+@@@NEW
+		elif not melancholy and (mv < -20.0 or emo == "smutny"):
+			melancholy = true
+	# Tíha domácnosti (dluhy, studená válka, skleslost) má přednost před obecnou melancholií.
+	if score != null and is_instance_valid(score) and bool(score.active) and score.stems_loaded():
+		return HouseholdScore.TRACK
+	if melancholy:
+		return "melancholie"
+@@@OLD
+func play_music(id: String) -> void:
+	var file := EngineSfx.path("music_creator") if id == EngineSfx.CREATOR_TRACK else MUSIC_DIR + id + ".wav"
+@@@NEW
+func play_music(id: String) -> void:
+	if id == HouseholdScore.TRACK:
+		# Vrstvy hraje HouseholdScore sám (zesílení podle tlaku); tady jen doznívá dosavadní skladba.
+		var cur := _music[_active]
+		if cur.playing:
+			var tw0 := create_tween()
+			tw0.tween_property(cur, "volume_db", SILENT_DB, CROSSFADE).set_trans(Tween.TRANS_SINE)
+			tw0.tween_callback(cur.stop)
+		current_track = id
+		_track_time = 0.0
+		stats["track_changes"] += 1
+		return
+	var file := EngineSfx.path("music_creator") if id == EngineSfx.CREATOR_TRACK else MUSIC_DIR + id + ".wav"
+@@@FILE res://scripts/audio/engine_sfx.gd
+@@@OLD
+		"loop_duvet", "music_creator"]
+@@@NEW
+		"loop_duvet", "music_creator",
+		"score_bed", "score_money", "score_conflict", "score_low", "score_secret",
+		"sfx_letter", "sfx_door_leave", "sfx_door_return"]
+## Odchod z domu / návrat (práce, kšeft, herna – veřejný stav „away“): dveře a klíče u postavy (27. 11. 2026).
+const DOOR_LEAVE := "sfx_door_leave"
+const DOOR_RETURN := "sfx_door_return"
+const DOOR_HEAR_DIST := 30.0
+const DOOR_DB := -8.0
+@@@OLD
+var stats := {"steps": 0, "steps_wood": 0, "steps_grass": 0, "loops": 0, "oneshots": 0}
+@@@NEW
+var stats := {"steps": 0, "steps_wood": 0, "steps_grass": 0, "loops": 0, "oneshots": 0, "door_leave": 0, "door_return": 0}
+var _away := {}      # sim -> poslední známý stav „away“ (veřejný: SimAgent.away / SimPuppet.net_posture)
+var _home_pos := {}  # sim -> poslední poloha na parcele (odchod zní tam, odkud postava odešla)
+@@@OLD
+	var listener = _listener_pos()
+	var seen := {}
+	for sim in main.get_sims():
+		if not (sim is Node3D) or not is_instance_valid(sim) or not sim.is_inside_tree():
+			continue
+		seen[sim] = true
+		var pos: Vector3 = sim.global_position
+@@@NEW
+	var listener = _listener_pos()
+	var seen := {}
+	for sim in main.get_sims():
+		if not (sim is Node3D) or not is_instance_valid(sim) or not sim.is_inside_tree():
+			continue
+		seen[sim] = true
+		var pos: Vector3 = sim.global_position
+		_track_away(sim, pos, listener, speed_index)
+@@@OLD
+	for k in _walk.keys():
+		if not seen.has(k):
+			var p = _walk[k].get("player")
+			if p != null and is_instance_valid(p):
+				p.queue_free()
+			_walk.erase(k)
+@@@NEW
+	for k in _walk.keys():
+		if not seen.has(k):
+			var p = _walk[k].get("player")
+			if p != null and is_instance_valid(p):
+				p.queue_free()
+			_walk.erase(k)
+	for k in _away.keys():
+		if not seen.has(k):
+			_away.erase(k)
+			_home_pos.erase(k)
+
+
+## Veřejný stav „postava je pryč z parcely“: SimAgent.away (autorita) nebo net_posture "away" (loutka v síti).
+static func is_away(sim: Object) -> bool:
+	if sim == null:
+		return false
+	var a = sim.get("away")
+	if a is bool:
+		return a
+	return String(sim.get("net_posture")) == "away" if sim.get("net_posture") != null else false
+
+
+## Hlídá přechody odchod/návrat; první pozorování postavy zvuk nespouští (načtení hry, připojení).
+func _track_away(sim: Node3D, pos: Vector3, listener, speed_index: int) -> void:
+	var now_away := is_away(sim)
+	if not _away.has(sim):
+		_away[sim] = now_away
+		if not now_away:
+			_home_pos[sim] = pos
+		return
+	var was: bool = _away[sim]
+	_away[sim] = now_away
+	if not now_away:
+		var from: Vector3 = _home_pos.get(sim, pos)
+		_home_pos[sim] = pos
+		if was:
+			_door_sound(sim, DOOR_RETURN, pos, listener, speed_index)
+		return
+	if not was:
+		_door_sound(sim, DOOR_LEAVE, _home_pos.get(sim, pos), listener, speed_index)
+
+
+func _door_sound(sim: Node3D, id: String, where: Vector3, listener, speed_index: int) -> void:
+	stats["door_leave" if id == DOOR_LEAVE else "door_return"] += 1
+	if speed_index >= 3:
+		return
+	if listener != null and (listener as Vector3).distance_to(where) > DOOR_HEAR_DIST:
+		return
+	var parent := sim.get_parent()
+	if parent == null or not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	var s := WavLoader.load_wav(path(id), false)
+	if s == null:
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.name = "DoorCue"
+	p.stream = s
+	p.bus = "SFX"
+	p.unit_size = 3.0
+	p.max_distance = DOOR_HEAR_DIST
+	p.attenuation_filter_cutoff_hz = 3000.0
+	p.attenuation_filter_db = -10.0
+	p.volume_db = DOOR_DB
+	parent.add_child(p)
+	p.global_position = where + Vector3(0, 1.0, 0)
+	p.play()
+	p.finished.connect(p.queue_free)
+@@@END

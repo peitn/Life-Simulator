@@ -145,7 +145,11 @@ static func capture(world: Node, allow_authority: bool = false, max_sims: int = 
 		"romance": d.romance.to_dict() if d.get("romance") != null else {},
 		"infidelity": d.infidelity.to_dict() if d.get("infidelity") != null else {},
 		"rivalry": d.rivalry.to_dict() if d.get("rivalry") != null else {},
-		"career": d.career.to_dict() if d.get("career") != null else {}
+		"career": d.career.to_dict() if d.get("career") != null else {},
+		"bills": d.bills.to_dict() if d.get("bills") != null else {},
+		"gambling": d.gambling.to_dict() if d.get("gambling") != null else {},
+		"hustle": d.hustle.to_dict() if d.get("hustle") != null else {},
+		"privacy": d.privacy.to_dict() if d.get("privacy") != null else {}
 	}
 	var data := {
 		"version": VERSION,
@@ -458,6 +462,19 @@ static func apply(world: Node, data: Variant, allow_authority: bool = false, max
 	# Práce (K1; starší save bez sekce → postavy se zaregistrují znovu podle příběhu; budoucí verze se zahodí).
 	if world.dynamics.get("career") != null:
 		world.dynamics.career.from_dict(dy.get("career", {}))
+	# Účty a dluhy ((g); starší save bez sekce → čistý start a ukotvení dnem načtení; neplatný/budoucí snímek se zahodí).
+	if world.dynamics.get("bills") != null:
+		world.dynamics.bills.from_dict(dy.get("bills", {}))
+	# Hazard ((g) 26. 11.; starší save bez sekce → nikdo nesázel; neplatný/budoucí snímek se zahodí).
+	if world.dynamics.get("gambling") != null:
+		world.dynamics.gambling.from_dict(dy.get("gambling", {}))
+	# Šedá ekonomika (K2 27. 11.; starší save bez sekce → nikdo nekšeftoval; budoucí verze se zahodí; from_dict sanitizuje).
+	if world.dynamics.get("hustle") != null:
+		world.dynamics.hustle.from_dict(dy.get("hustle", {}))
+	# Soukromí za dveřmi (B4b-2; starší save bez sekce → nikdo zamčený kvůli soukromí; neplatný/budoucí snímek se zahodí;
+	# záznam, kterému neodpovídá zámek na parcele, PrivacyHooks.tick zapomene).
+	if world.dynamics.get("privacy") != null:
+		world.dynamics.privacy.from_dict(dy.get("privacy", {}))
 	world.clock.total_minutes = float(data["clock"]["total_minutes"])
 	world.clock._last_hour = world.clock.get_hour()
 	world.clock._last_day = world.clock.get_day()

@@ -1,0 +1,92 @@
+@@@FILE res://scripts/sim/household_dynamics.gd
+@@@OLD
+const Bills := preload("res://scripts/sim/household_bills.gd")
+@@@NEW
+const Bills := preload("res://scripts/sim/household_bills.gd")
+const Privacy := preload("res://scripts/sim/door_privacy.gd")
+@@@END
+@@@OLD
+var bills = Bills.new()
+@@@NEW
+var bills = Bills.new()
+## Zámky kvůli soukromí a klepání na dveře (B4b-2, scripts/sim/door_privacy.gd); dopady dělá PrivacyHooks; ukládá se.
+var privacy = Privacy.new()
+@@@END
+@@@FILE res://scripts/save/game_save.gd
+@@@OLD
+		"bills": d.bills.to_dict() if d.get("bills") != null else {}
+	}
+@@@NEW
+		"bills": d.bills.to_dict() if d.get("bills") != null else {},
+		"privacy": d.privacy.to_dict() if d.get("privacy") != null else {}
+	}
+@@@END
+@@@OLD
+		world.dynamics.bills.from_dict(dy.get("bills", {}))
+@@@NEW
+		world.dynamics.bills.from_dict(dy.get("bills", {}))
+	# Soukromí za dveřmi (B4b-2; starší save bez sekce → nikdo zamčený kvůli soukromí; neplatný/budoucí snímek se zahodí;
+	# záznam, kterému neodpovídá zámek na parcele, PrivacyHooks.tick zapomene).
+	if world.dynamics.get("privacy") != null:
+		world.dynamics.privacy.from_dict(dy.get("privacy", {}))
+@@@END
+@@@FILE res://scripts/sim/sim_agent.gd
+@@@OLD
+				rotation.y = target.rotation.y + PI
+	action_started.emit(self, current_action)
+@@@NEW
+				rotation.y = target.rotation.y + PI
+	# B4b-2: soukromá činnost (sprcha, stažení do postele, spánek) → případně zamknout dveře místnosti.
+	if world != null and world.has_method("privacy_action_started"):
+		world.privacy_action_started(self, current_action)
+	action_started.emit(self, current_action)
+@@@END
+@@@OLD
+	var key := String(locker.name)
+	var t_now := now()
+@@@NEW
+	# B4b-2: zaklepat. Odpověď podle toho, proč je zamčeno (sprcha → „moment“, spí → neslyší, chce být sám/sama →
+	# otevře nebo odmítne podle vztahu); vztah bolí jen odmítnutí. {} = systém soukromí vypnutý → staré chování.
+	var ans := ""
+	if world != null and world.has_method("privacy_knock"):
+		ans = String(world.privacy_knock(self, locker).get("answer", ""))
+	var lfn: String = locker.first_name()
+	match ans:
+		"cooldown":
+			_abort()
+			return
+		"open":
+			if target != null and is_instance_valid(target):
+				nav_blocked.erase(target.get_instance_id())
+			say(["Díky, %s." % lfn, "Jsem to já. …Díky.", "No konečně."][rng.randi() % 3])
+			_abort()
+			return
+		"wait":
+			if target != null and is_instance_valid(target) and nav_blocked.has(target.get_instance_id()):
+				nav_blocked[target.get_instance_id()] = now() + KNOCK_WAIT_MINUTES
+			mood.add_moodlet("obsazeno", "Obsazeno – musím počkat", "nesvuj", -1.0, 30.0)
+			if by_player or rng.randf() < 0.5:
+				say(["Dobře, počkám.", "Tak si pohni, jo?", "Fajn. Ale nech mi teplou vodu."][rng.randi() % 3])
+			_abort()
+			return
+		"unheard":
+			mood.add_moodlet("nikdo_neotvira", "Klepu a nikdo neotvírá", "nesvuj", -2.0, 60.0)
+			if by_player or rng.randf() < 0.5:
+				say(["Spí. Nebo dělá, že spí.", "%s? …Nic." % lfn, "Tak nic. Asi spí."][rng.randi() % 3])
+			_abort()
+			return
+		"player":
+			if by_player or rng.randf() < 0.6:
+				say(["%s, otevřeš mi?" % lfn, "Klepu, %s. Jsem tady." % lfn, "%s? Můžu dál?" % lfn][rng.randi() % 3])
+			_abort()
+			return
+	var key := String(locker.name)
+	var t_now := now()
+@@@END
+@@@OLD
+const LOCKOUT_HEAR_DIST := 10.0
+@@@NEW
+const LOCKOUT_HEAR_DIST := 10.0
+## B4b-2: po „moment, jsem ve sprše“ to postava zkusí znovu za tuhle dobu (herní minuty).
+const KNOCK_WAIT_MINUTES := 25.0
+@@@END

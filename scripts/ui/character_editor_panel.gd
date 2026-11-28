@@ -12,6 +12,7 @@ const VoiceEditor := preload("res://scripts/ui/voice_editor.gd")
 const Preview := preload("res://scripts/ui/character_preview.gd")
 const Wardrobe := preload("res://scripts/assets/subculture_wardrobe.gd")
 const Schema := preload("res://scripts/character/character_schema.gd")
+const StoryEditor := preload("res://scripts/ui/story_editor.gd")
 
 var _clothing_studio: Control
 var main: Node
@@ -24,6 +25,7 @@ var _visual_preview: VBoxContainer
 var _sliders: VBoxContainer
 var _appearance: VBoxContainer
 var _voice: VBoxContainer
+var _story: VBoxContainer
 var _sexuality_section: VBoxContainer
 var _sexuality_controls: Dictionary = {}
 var _style: OptionButton
@@ -149,6 +151,11 @@ func _ready() -> void:
     _sliders.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _sliders.character_changed.connect(_on_slider_changed)
     body.add_child(_sliders)
+    # C7b: Povaha a příběh (soukromé; v síti jen vlastník přes ověřené Apply, server validuje strict).
+    body.add_child(HSeparator.new())
+    _story = StoryEditor.new()
+    _story.story_changed.connect(_on_story_changed)
+    body.add_child(_story)
     _sexuality_section = VBoxContainer.new()
     _sexuality_section.name = "PrivateSexuality"
     body.add_child(HSeparator.new())
@@ -445,6 +452,8 @@ func _refresh() -> void:
     _sliders.load_character(cd)
     _appearance.load_data(data)
     _voice.load_data(data)
+    _story.set_editable(_draft_mutable())
+    _story.load_data(data)
     # Same central H2B gate as every other draft control (in-flight Apply/readback,
     # conflict, owner change or a switched network mode all lock the voice sliders).
     _voice.set_editable(_draft_mutable())
@@ -531,6 +540,27 @@ func _on_voice_changed(key: String, value: float) -> void:
     var draft: Dictionary = _session.draft()
     draft["voice"][key] = value
     _session.replace_draft(draft, "Voice " + key, "voice:" + key)
+    _undo_button.disabled = not _session.can_undo()
+    _redo_button.disabled = not _session.can_redo()
+
+
+## C7b: Povaha a příběh. Stejné hradlo jako posuvníky povahy; slučuje se jen bílá listina polí
+## (StoryEditor.ALLOWED). Server/autorita celý koncept při Apply znovu validuje (strict + nastavení obsahu).
+func _on_story_changed(changes: Dictionary, description: String, coalesce: String) -> void:
+    if not _draft_mutable():
+        _story.load_data(_session.draft() if _session.is_open() else {})
+        _story.set_editable(false)
+        return
+    var draft: Dictionary = _session.draft()
+    if not StoryEditor.apply_changes(draft, changes):
+        return
+    _session.replace_draft(draft, description, coalesce)
+    if changes.has("personality"):
+        # Předvolba rysů posouvá i spojité úrovně → posuvníky ukážou novou hodnotu; rysy jsou ve veřejném snapshotu.
+        var cd := CharacterData.new()
+        cd.set_from_dict(draft)
+        _sliders.load_character(cd)
+        _visual_preview.show_draft(draft)
     _undo_button.disabled = not _session.can_undo()
     _redo_button.disabled = not _session.can_redo()
 

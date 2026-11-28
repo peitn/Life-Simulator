@@ -1,0 +1,49 @@
+@@@FILE res://scripts/world/lot_grid.gd
+@@@OLD
+## Prostor dveří: kolik buněk na každou stranu musí zůstat bez pevného nábytku a statických překážek.
+const DOOR_DEPTH := 2
+@@@NEW
+## Prostor dveří: kolik buněk na každou stranu musí zůstat bez pevného nábytku a statických překážek.
+const DOOR_DEPTH := 2
+## B4b-2: největší „místnost“ (buňky 0,25 × 0,25 m), kterou AI považuje za soukromou (≈ 25 m²). Větší oblast
+## za jedněmi dveřmi je celý byt – kvůli sprše se nezamyká vchod.
+const ROOM_MAX_CELLS := 400
+@@@END
+@@@OLD
+## Zavřelo by zazdění dveří oid postavu, ke které se dosud dalo dojít od ulice? pts = polohy postav (x, z).
+@@@NEW
+## B4b-2: dveře, které uzavírají místnost kolem bodu p (x, z): {"oid", "cells"} nebo {} (žádné / příliš velká oblast).
+## Počítá se bez zámků (pohled ""). Kandidát = dveře, jejichž zavření odřízne buňku p od ulice; vybere se ten,
+## který odřízne nejmenší oblast (dveře koupelny před vchodem do bytu). Místnost se dvěma vchody nemá žádné.
+func enclosing_door(p: Vector2, max_cells: int = ROOM_MAX_CELLS) -> Dictionary:
+	if not is_finite(p.x) or not is_finite(p.y) or openings.is_empty():
+		return {}
+	var c := cell_of_world(p)
+	if not _in_grid(c.x, c.y):
+		return {}
+	var t := _idx(c.x, c.y)
+	var saved_v := nav_viewer
+	var saved_u := _nav_unlock
+	nav_viewer = ""
+	_nav_unlock = 0
+	var best := {}
+	var before := _reachable({})
+	if _target_reached(before, t):
+		var total := before.count(1)
+		for oid in sorted_oids():
+			if not is_door(String(openings[oid]["kind"])):
+				continue
+			var after := _reachable({}, int(oid))
+			if _target_reached(after, t):
+				continue
+			var cut := total - after.count(1)
+			if cut > 0 and cut <= max_cells and (best.is_empty() or cut < int(best["cells"])):
+				best = {"oid": int(oid), "cells": cut}
+	_build_edges({})
+	nav_viewer = saved_v
+	_nav_unlock = saved_u
+	return best
+
+
+## Zavřelo by zazdění dveří oid postavu, ke které se dosud dalo dojít od ulice? pts = polohy postav (x, z).
+@@@END

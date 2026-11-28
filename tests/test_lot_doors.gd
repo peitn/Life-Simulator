@@ -603,7 +603,13 @@ func _test_world() -> void:
 	if not tw.is_empty():
 		var rw: Dictionary = world.lot_apply_action("open", [tw["wid"], "window", tw["at"]], "Test")
 		var wn: Node3D = world.wall_node(int(tw["wid"]))
-		check(bool(rw["ok"]) and wn.get_node_or_null("Window_%d/Glass" % int(rw["oid"])) != null
+		# B4b-2: sklo procedurální (Glass) nebo z Blender modelu (WindowModel/*_glass).
+		var glass_node: Node = wn.get_node_or_null("Window_%d/Glass" % int(rw["oid"])) if bool(rw["ok"]) else null
+		var wmodel: Node = wn.get_node_or_null("Window_%d/WindowModel" % int(rw["oid"])) if bool(rw["ok"]) else null
+		if glass_node == null and wmodel != null:
+			for gm in wmodel.find_children("*_glass", "MeshInstance3D", true, false):
+				glass_node = gm
+		check(bool(rw["ok"]) and glass_node != null
 			and wn.get_node_or_null("WindowCollision_%d" % int(rw["oid"])) != null and wn.get_node_or_null("Sill_%d" % int(rw["oid"])) != null,
 			"okno: sklo, parapet, kolize přes otvor")
 	else:
