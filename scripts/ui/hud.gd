@@ -741,6 +741,10 @@ func _rebuild_commands(sim) -> void:
 		if _cmd_allowed(ActionLibrary.get_action("comfort_panic"), gs) and other.display_action() == "Panická ataka":
 			_add_cmd("Jít uklidnit: " + other.sim_name, ["comfort_panic", String(other.name)])
 		_add_cmd("Omluvit se: " + other.sim_name, ["apologize", String(other.name)])
+		# Coming out: offline/host jen když je co říct (a ten druhý to neví); klientovi v MP rozhodne server.
+		if main.has_method("disclosure_command_block") and (not main._gossip_authority() \
+				or main.disclosure_command_block(sim, other, "come_out") in ["", "busy"]):
+			_add_cmd("Říct, kdo jsem: " + other.sim_name, ["come_out", String(other.name)])
 		# Vyříkat si to: offline/host jen při dusnu či studené válce; klientovi v MP rozhodne server.
 		if not main.has_method("cold_war_stage") or not main._gossip_authority() or main.cold_war_stage(sim, other) > 0:
 			_add_cmd("Vyříkat si to: " + other.sim_name, ["clear_air", String(other.name)])

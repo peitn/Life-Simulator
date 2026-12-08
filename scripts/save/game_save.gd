@@ -155,7 +155,8 @@ static func capture(world: Node, allow_authority: bool = false, max_sims: int = 
 		"hustle": d.hustle.to_dict() if d.get("hustle") != null else {},
 		"therapy": d.therapy.to_dict() if d.get("therapy") != null else {},
 		"medication": d.medication.to_dict() if d.get("medication") != null else {},
-		"privacy": d.privacy.to_dict() if d.get("privacy") != null else {}
+		"privacy": d.privacy.to_dict() if d.get("privacy") != null else {},
+		"disclosure": d.disclosure.to_dict() if d.get("disclosure") != null else {}
 	}
 	var data := {
 		"version": VERSION,
@@ -492,6 +493,9 @@ static func apply(world: Node, data: Variant, allow_authority: bool = false, max
 	# záznam, kterému neodpovídá zámek na parcele, PrivacyHooks.tick zapomene).
 	if world.dynamics.get("privacy") != null:
 		world.dynamics.privacy.from_dict(dy.get("privacy", {}))
+	# „Kdo co ví“ ((c) 8. 12.; starší save bez sekce → fasety se nasadí znovu deterministicky; neplatný/budoucí snímek se zahodí).
+	if world.dynamics.get("disclosure") != null:
+		world.dynamics.disclosure.from_dict(dy.get("disclosure", {}))
 	world.clock.total_minutes = float(data["clock"]["total_minutes"])
 	world.clock._last_hour = world.clock.get_hour()
 	world.clock._last_day = world.clock.get_day()

@@ -81,8 +81,10 @@ Eight steps, each one complete and tested. Principles and details are in
 - ✅ Betrayal aftermath (21 Nov 2026, `betrayal_wound.gd`): rumination, withdrawal, self-worth, trust scar and recovery; private to the owner, verified over real ENet.
 - 🟨 Rivalry (love/status), slander as a weapon, manipulation with defense ✅ (21 Nov); slander across players (listener's owner decides, victim cap) ✅ (23 Nov); still open: workplace rivalry (needs careers). Gossip, infidelity, break-ups; romance (fade-to-black); support versus
   toxicity.
-- ⬜ Worldview and identity in context after C8: several opinion axes and "who knows what about whom", with
-  optional coming out.
+- 🟡 Worldview and identity in context: ✅ "who knows what" v1 – coming out as an optional process with
+  acceptance / needs time / rejection, outing as betrayal and the strain of hiding (8 Dec 2026,
+  `test_disclosure` 105/105); ⬜ more opinion axes, "live openly" action, binary trans history in the schema,
+  NPCs outside the household.
 - ⬜ Neighbour NPCs; the FCCS brain for long-term goals and dialogue.
 
 ## (d) Multiplayer

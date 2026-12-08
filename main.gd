@@ -48,6 +48,7 @@ const GamblingScript := preload("res://scripts/sim/gambling.gd")
 const HustleHooks := preload("res://scripts/sim/hustle_hooks.gd")
 const HustleScript := preload("res://scripts/sim/hustle.gd")
 const TherapyHooks := preload("res://scripts/sim/therapy_hooks.gd")
+const DisclosureHooks := preload("res://scripts/sim/disclosure_hooks.gd")
 const GossipNetwork := preload("res://scripts/sim/gossip_network.gd")
 const EconomyBridge := preload("res://scripts/sim/economy_bridge.gd")
 const Rivalry := preload("res://scripts/sim/rivalry.gd")
@@ -231,6 +232,10 @@ func _ready() -> void:
 	# (a) Terapie jako proces (6. 12. 2026): výchozí ve skutečné hře a na serveru; izolované headless testy
 	# (kalibrované soaky domácnosti) si ji zapínají výslovně cfg["therapy"] = true.
 	therapy_enabled = bool(cfg.get("therapy", String(cfg.get("mode", "")) == "server" \
+		or (DisplayServer.get_name() != "headless" and not _test_mode)))
+	# (c) „Kdo co ví“ – coming out (8. 12. 2026): výchozí ve skutečné hře a na serveru; izolované headless testy
+	# (kalibrované soaky domácnosti) si ho zapínají výslovně cfg["disclosure"] = true.
+	disclosure_enabled = bool(cfg.get("disclosure", String(cfg.get("mode", "")) == "server" \
 		or (DisplayServer.get_name() != "headless" and not _test_mode)))
 	# Dedikovaný server spuštěný z příkazové řádky nic nevykresluje – 3D modely nenačítá.
 	if net_config.is_empty() and String(cfg.get("mode", "")) == "server":
@@ -911,6 +916,8 @@ func _on_time_advanced(dm: float) -> void:
 			HustleHooks.tick(self)
 		if therapy_active():
 			TherapyHooks.tick(self)
+		if disclosure_active():
+			DisclosureHooks.tick(self)
 		if _privacy_on():
 			PrivacyHooks.tick(self)
 		_lot_appeal_tick(dm)
@@ -1974,6 +1981,42 @@ func therapy_finished(s: Node, act: Dictionary, frac: float, interrupted: bool) 
 var privacy_enabled := true
 
 
+# ---------------------------------------------------------------- (c) „kdo co ví“: coming out (8. 12. 2026)
+# Disclosure (data) žije v HouseholdDynamics.disclosure, dopady aplikuje DisclosureHooks. Jen autorita.
+## Zapnutí (viz _ready). Testy / ladění: disclosure_ai = false → AI samo nic neříká (hráč ano; vyzrazení běží).
+var disclosure_enabled := true
+var disclosure_ai := true
+
+
+func disclosure_active() -> bool:
+	return disclosure_enabled and dynamics != null and dynamics.get("disclosure") != null and _gossip_authority()
+
+
+## Komu to AI postava `s` teď řekne (null = nikomu). Volá SimAgent._decide.
+func disclosure_ai_choice(s: Node) -> Node:
+	if s == null or not disclosure_ai or not disclosure_active():
+		return null
+	return DisclosureHooks.ai_choice(self, s)
+
+
+## Proč `s` nemůže říct `x`, kdo je ("" = může). Server ověřuje každý příkaz; HUD tím filtruje nabídku.
+func disclosure_command_block(s: Node, x: Node, action_id: String) -> String:
+	if s == null or x == null or not disclosure_active():
+		return "unknown"
+	return DisclosureHooks.command_block(self, s, x, action_id)
+
+
+func disclosure_block_text(code: String) -> String:
+	return DisclosureHooks.block_text(code)
+
+
+## Coming out (SimAgent._start_come_out). Vrací {"outcome", "facets", "p", "reply"} nebo {"outcome": "blocked", "block"}.
+func disclosure_come_out(s: Node, x: Node) -> Dictionary:
+	if s == null or x == null or not disclosure_active():
+		return {"outcome": "blocked", "block": "unknown"}
+	return DisclosureHooks.come_out(self, s, x)
+
+
 func _privacy_on() -> bool:
 	return privacy_enabled and dynamics != null and dynamics.get("privacy") != null and lot != null and _gossip_authority()
 
@@ -2658,6 +2701,8 @@ func relationship_lines(s: Node) -> PackedStringArray:
 		out.append_array(HustleHooks.private_lines(self, s))
 	if therapy_active():
 		out.append_array(TherapyHooks.private_lines(self, s))
+	if disclosure_active():
+		out.append_array(DisclosureHooks.private_lines(self, s))
 	if _privacy_on():
 		out.append_array(PrivacyHooks.private_lines(self, s))
 	return out

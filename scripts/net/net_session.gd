@@ -1767,6 +1767,12 @@ func handle_command(id: int, sim_node: Variant, action_id: Variant, target: Vari
 					"not_now": "Na další pomluvu je moc brzo.",
 					"repeat": "Tohle už %s dnes %s." % [tgt.first_name(), tgt.gendered("slyšel(a)")],
 					"victim_cap": "Tvého soka dnes pomlouvá kdekdo – další řeči by nikdo nebral vážně."}.get(sbk, "Tohle nejde.")
+		# (c) Coming out: jen dospělí, jen když je co říct a posluchač tu je a nespí – rozhoduje server.
+		if bool(action.get("disclosure", false)):
+			var dbk: String = world.disclosure_command_block(sim, tgt, String(action_id)) if world.has_method("disclosure_command_block") else "unknown"
+			if dbk != "":
+				stats["rejected"] += 1
+				return sim.gendered(world.disclosure_block_text(dbk)) if world.has_method("disclosure_block_text") else "Tohle teď nejde."
 		# Usmíření se sokem: jen při rivalitě; postava JINÉHO hráče: odpoví její hráč (ProposalPolicy).
 		if String(action_id) == "bury_hatchet":
 			var hb: String = world.rivalry_hatchet_block(sim, tgt) if world.has_method("rivalry_hatchet_block") else "self"

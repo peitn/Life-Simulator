@@ -218,6 +218,14 @@ const ACTIONS: Array = [
 		"effects": {"social": 6.0}, "tags": ["social", "repair"], "posture": "stand",
 		"base_appeal": 0.0, "effort": 0.6,
 	},
+	# --- „kdo co ví“: coming out (Disclosure + DisclosureHooks + SimAgent._start_come_out). Cíl = posluchač.
+	# Hráč kdykoli (server ověří, že je co říct); AI přes DisclosureHooks.ai_choice, ne planner (player_only).
+	# Veřejně jen „Svěřuje se“ a obecné repliky – faseta zůstává v soukromých řádcích.
+	{
+		"id": "come_out", "label": "Svěřuje se", "object": "sim", "duration": 30.0,
+		"effects": {"social": 10.0}, "tags": ["social"], "posture": "stand", "player_only": true,
+		"disclosure": true, "base_appeal": 0.0, "effort": 0.85,
+	},
 	# --- dusno / studená válka: vyříkat si to (může to i vybuchnout; ColdWar + SimAgent._start_clear_air)
 	{
 		"id": "clear_air", "label": "Chce si to vyříkat", "object": "sim", "duration": 25.0,

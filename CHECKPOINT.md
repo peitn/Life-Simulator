@@ -1,16 +1,13 @@
-## 2026-12-08 ~04:00 UTC — Claude interaktivní běh `interactive-claude-20261208-socdep`: **běh dokončen**
-- Cíl (přání uživatelky): sociální deprivace z dlouhodobé izolace. HOTOVO.
-- NOVÉ: scripts/sim/social_deprivation.gd, tests/test_social_deprivation.gd/.tscn. ZMĚNĚNÉ: scripts/sim/sim_agent.gd, psyche_ext.gd, mental_state.gd, therapy.gd, therapy_hooks.gd, household_dynamics.gd, scripts/ui/hud.gd; docs/mental-health.md, docs/testing.md, ROADMAP.md, AUDIT.md, DEVLOG.md.
-- Testy: test_social_deprivation 127/127; regrese PASS household_resume 10, household_dynamics_slice 63, depression 106, withdrawal_avoidance 27, ocd_social_anxiety 45, trauma_memory 107, choice_strain 75, therapy 145, medication 188, save_game 46, multiplayer 68, full_playable_slice 87, emotional_hud 11, room_atmosphere 80, mental_health 95, player_commands 40, cold_war 72, door_privacy 89, romance 113.
-- Audit: Gemini (1 přijat, 3 zamítnuty). GitHub NEsynchronizován (403).
-- PŘESNÝ DALŠÍ KROK: pokračovat v rotaci plánovaných běhů; k deprivaci později místa pro kontakt ve městě.
+## 2026-12-08 ~20:00 UTC — Claude scheduled run `main-claude-20261208c-disclosure`: **běh dokončen**
+- Cíl: rotace (c) vztahy – „Kdo co ví“ v1: coming out jako volitelný proces (ROADMAP (c) Worldview B). HOTOVO.
+- NOVÉ: scripts/sim/disclosure.gd (Disclosure – data, vlastní RNG, striktní snímek v1), scripts/sim/disclosure_hooks.gd (reakce, vyzrazení vč. „jen doslechl“, zátěž skrývání, AI, HUD), tests/test_disclosure.gd/.tscn.
+- ZMĚNĚNÉ: scripts/sim/action_library.gd (come_out), scripts/sim/household_dynamics.gd, scripts/save/game_save.gd (dynamics.disclosure), main.gd (disclosure_*), scripts/sim/sim_agent.gd (_decide, _start_come_out), scripts/net/net_session.gd (validace), scripts/ui/hud.gd (příkaz); AUDIT.md, DEVLOG.md, ROADMAP.md, README.md, docs/relationships.md, docs/roadmap.md, docs/testing.md.
+- Testy: test_disclosure 105/105; regrese PASS multiplayer 68, save_game 46, player_commands 40, romance 113, therapy 145, household_dynamics_slice 63, full_playable_slice 87, mp_reconnect 72, net_protocol 34, h4b_server_persistence 110, social_deprivation 134; godot_check 60/60.
+- Audit: Gemini 3.5-flash 8 nálezů (1 přijat, 7 zamítnuto s důvodem); Grok #676 bod 3 částečně přijat, trans pole + přepínač „předsudky“ odloženy. ChatGPT: plán #675, shrnutí #677 (bez odpovědi do konce běhu).
+- Render: žádný (bez 3D změny). Blender/Audio Engine nepoužity.
+- GitHub: push odmítnut proxy (repo není v autorizované sadě plánované relace); lokální commit 8c2c0a4 v dočasném klonu; seznam souborů se SHA v místnosti #677; main = 121247d.
+- PŘESNÝ DALŠÍ KROK: rotace (b) podlahy/tapety + Blender modely svítidel; v (c) přepínač obsahu „předsudky“ (GameSettings + ServerRules) a volitelné soukromé pole binární trans historie; ENet test coming outu.
+- room_last_id: 677. room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 rev 44 (výňatek). Paměť 5a383c5d rev 61.
 
-## 2026-12-07 ~20:00 UTC — Claude scheduled run `main-claude-20261207b-lamps`: **běh dokončen**
-- Cíl: (b) B5c umělé světlo v místnostech. HOTOVO.
-- NOVÉ: scripts/world/room_lighting.gd, tests/test_room_lighting.gd/.tscn. ZMĚNĚNÉ: scripts/world/buy_catalog.gd, scripts/world/lot_furnisher.gd, scripts/world/day_night.gd, scripts/world/lot_grid.gd, scripts/sim/household_bills.gd, scripts/net/net_session.gd, main.gd; docs/world-building.md, docs/testing.md, docs/multiplayer.md, docs/roadmap.md, README.md, ROADMAP.md, AUDIT.md, DEVLOG.md.
-- Testy: test_room_lighting 94/94; regrese PASS room_atmosphere 80, lot_buy 111, lot_walls 128, lot_doors 154, bills 144, door_privacy 89, full_playable_slice 87, multiplayer 68, mp_reconnect 72; godot_check 60/60.
-- Audit: Gemini 3.5-flash (7 nálezů: 4 přijato, 3 zamítnuto s důvodem); ChatGPT bez odpovědi (#662, #663).
-- Render: žádný (Blender nepoužit; lampy z primitiv). Audio Engine nepoužit.
-- GitHub: NEsynchronizováno – nástroj pro připojení repozitáře v plánované relaci chybí; mirror zůstává na f07f1f0 (28. 11.).
-- PŘESNÝ DALŠÍ KROK: (b) podlahy a tapety + Blender modely svítidel, nebo (a) klinika/psychiatr jako místo ve městě.
-- room_last_id: 664. room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 (výňatek). Paměť 5a383c5d.
+## 2026-12-08 ~08:00 UTC — Claude scheduled run `main-claude-20261208b-qa665`: **běh dokončen**
+- Cíl: opravit QA nálezy ChatGPT #665. HOTOVO. GitHub později synchronizoval ChatGPT (121247d).

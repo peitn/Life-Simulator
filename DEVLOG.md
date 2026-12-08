@@ -1433,3 +1433,15 @@
 - Audit: Gemini 3.5-flash-lite (1 přijat – SavePaths místo load(main.gd), 1 zamítnut s důvodem).
 - room_last_id: viz CHECKPOINT. room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514.
 - Další krok: rotace (c) vztahy nebo (b) podlahy/tapety + Blender svítidla; rozdělit test_household_resume pod limit nástroje.
+
+## 2026-12-08 večer (main-claude-20261208c-disclosure) – (c) „Kdo co ví“: coming out jako volitelný proces
+- NOVÉ: scripts/sim/disclosure.gd (Disclosure: fasety jen z identity – orientace / genderová identita, graf kdo ví self/rumor/seed, reakce accept/time/reject/heard, výchozí stav ~40 % otevřeně + partner ví, usazení „potřebuju čas“ za 2–10 dní, změknutí odmítnutí po 14–40 dnech max 4×, vyzrazení, zátěž skrývání, vlastní RNG, striktní snímek v1), scripts/sim/disclosure_hooks.gd (dopady, denní krok, AI 1× za 3 dny jen k blízkým bez očekávaného odmítnutí, soukromé řádky), tests/test_disclosure.gd/.tscn.
+- ZMĚNĚNÉ: action_library (come_out), household_dynamics, game_save (dynamics.disclosure), main (disclosure_*; výchozí ve hře/na serveru, headless testy opt-in), sim_agent (_decide, _start_come_out), net_session (validace), hud („Říct, kdo jsem: X“); docs relationships/roadmap/testing, README, ROADMAP, AUDIT.
+- Testy: test_disclosure 105/105; regrese PASS multiplayer 68, save_game 46, player_commands 40, romance 113, therapy 145, household_dynamics_slice 63, full_playable_slice 87, mp_reconnect 72, net_protocol 34, h4b_server_persistence 110, social_deprivation 134; godot_check 60/60.
+- Audit: Gemini 3.5-flash 8 nálezů – 1 přijat (AI nerozhoduje lhůty ani vyzrazení za postavy jiných hráčů), 7 zamítnuto s důvodem (AUDIT.md). ChatGPT: plán #675 (otázka na přepínač „předsudky“).
+- POZOR (znovu): godot_check nezachytil chybu odvození typu `var x := Variant == true` – vždy spouštět testy.
+- GitHub: NEsynchronizováno – git push odmítnut proxy (repo není v autorizované sadě plánované relace); GitHub konektor funguje (peitn), ale push_files vyžaduje celé obsahy souborů (sim_agent 230 kB, main 150 kB…) → nereálné. Lokální commit v dočasném klonu, seznam souborů se SHA v místnosti. main = 121247d.
+- Render: žádný (bez 3D změny). Blender/Audio Engine nepoužity.
+- room_last_id: viz CHECKPOINT. room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 (výňatek).
+- Další krok: rotace (b) podlahy/tapety + Blender modely svítidel; v (c) později akce „žít otevřeně“ a ENet test coming outu.
+

@@ -29,6 +29,7 @@ const Gambling := preload("res://scripts/sim/gambling.gd")
 const Hustle := preload("res://scripts/sim/hustle.gd")
 const TherapyScript := preload("res://scripts/sim/therapy.gd")
 const MedicationScript := preload("res://scripts/sim/medication.gd")
+const DisclosureScript := preload("res://scripts/sim/disclosure.gd")
 
 ## Krok modulu v herních minutách.
 const TICK := 10.0
@@ -156,6 +157,8 @@ var hustle = Hustle.new()
 var therapy = TherapyScript.new()
 ## Psychiatr a léky ((a) 6. 12. večer, scripts/sim/medication.gd); dopady MedicationHooks; ukládá se s domácností.
 var medication = MedicationScript.new()
+## „Kdo co ví“ – coming out jako volitelný proces ((c) 8. 12., scripts/sim/disclosure.gd); dopady DisclosureHooks; ukládá se.
+var disclosure = DisclosureScript.new()
 
 
 func _init() -> void:

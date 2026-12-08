@@ -759,3 +759,16 @@ Related fixes in the same run: the canonical `sit` clip puts the pelvis at 0.50 
 target of SimVisual's foot-contact solver), so `test_assets` passes 155/155 again; `test_anatomy_hq_posture` simulates a
 floating start by offsetting the body pivot; `test_character_lod` verifies the "distant character detail" option on a
 built settings menu instead of reading the `.gd` source, which is not readable in an exported build.
+
+## Who knows what: coming out (8 Dec 2026)
+
+`tests/test_disclosure.tscn` (105 checks): facets derived only from identity (including nonsense types), public lines
+never naming a facet; reaction probabilities (close / neutral / prejudice combined with a bad relationship / traditional
+but close and caring, NaN/INF inputs), outing probability bounds; coming out and the record (minors, self, no facet,
+already known, another player's character only hears), the distribution of reactions for close people; the initial
+state (≈40 % open, partner always knows, distant people never, determinism, limits); settling "needs time", at most
+four reconsiderations of a rejection, outing rules, hiding strain; strict snapshot with 17 corrupted variants and binary
+round trip; and a real world: server rejections, a player's coming out through `NetSession` with only "Confiding: X"
+public, effects of acceptance and rejection, content off (relationships yes, stress no), outing as betrayal, the daily
+settling step, hiding strain over three days and its fading, AI (cooldown, never towards a listener who voices firm
+traditional views), private lines per owner, save/load through `GameSave`, performance (~0.06 ms per step).

@@ -813,6 +813,15 @@ func _decide() -> void:
 				by_player = false
 				start_plan(ta, null)
 				return
+	# (c) Coming out: nejvýš jednou za 3 dny zvážit, jestli to říct blízkému doma (DisclosureHooks.ai_choice).
+	if world != null and world.has_method("disclosure_ai_choice"):
+		var dtg = world.disclosure_ai_choice(self)
+		if dtg != null and is_instance_valid(dtg):
+			var da: Dictionary = ActionLibrary.get_action("come_out")
+			if not da.is_empty():
+				by_player = false
+				start_plan(da, dtg)
+				return
 	# (g) Hazard: přiznání prosázených peněz / sebevyloučení – nejvýš jednou denně (GamblingHooks.ai_choice).
 	if world != null and world.has_method("gambling_ai_choice"):
 		var gid: String = world.gambling_ai_choice(self)
@@ -1905,6 +1914,9 @@ func _start_social(partner: Node3D) -> void:
 		return
 	if String(act.get("id", "")) == "clear_air":
 		_start_clear_air(partner, act)
+		return
+	if String(act.get("id", "")) == "come_out":
+		_start_come_out(partner, act)
 		return
 	if String(act.get("id", "")) == "ask_out":
 		_start_ask_out(partner, act)
@@ -3821,6 +3833,44 @@ func _romance():
 	if d == null:
 		return null
 	return d.get("romance")
+
+
+## (c) Coming out (DisclosureHooks): reakce posluchače rozhoduje autorita (přijetí / čas / odmítnutí; postava jiného
+## hráče jen „vyslechne“). Veřejně jen „Svěřuje se“ a obecné repliky – co přesně postava řekla, je v soukromých řádcích.
+func _start_come_out(partner: Node3D, act: Dictionary) -> void:
+	var ev: Dictionary = world.disclosure_come_out(self, partner) if world != null and world.has_method("disclosure_come_out") \
+		else {"outcome": "blocked", "block": "unknown"}
+	var outcome := String(ev.get("outcome", "blocked"))
+	if outcome == "blocked":
+		if by_player and world != null and world.has_method("disclosure_block_text"):
+			say(gendered(world.disclosure_block_text(String(ev.get("block", "")))))
+		act["label"] = "Chtěl(a) něco říct: ".replace("(a)", Grammar.past(grammar)) + partner.first_name()
+		act["duration"] = 5.0
+		act["effects"] = {}
+		current_action = act
+		target = null
+		_begin_acting()
+		return
+	say(String(ev.get("opener", "")), partner)
+	act["label"] = "Svěřuje se: " + partner.first_name()
+	var partner_act: Dictionary = act.duplicate(true)
+	partner_act["label"] = "Naslouchá: " + first_name()
+	partner_act["effects"] = {"social": 4.0}
+	partner.join_social(self, partner_act)
+	partner.say(String(ev.get("reply", "")), self)
+	var warm := outcome in ["accept", "heard"]
+	_social_positive = warm
+	partner._social_positive = outcome != "reject"
+	if outcome == "reject":
+		act["effects"] = {"social": 2.0, "fun": -6.0}
+	_detail_dirty = true
+	partner._detail_dirty = true
+	conversation.emit(self, partner, {"success": warm, "argued": false,
+		"outcome": "chat" if warm else "awkward", "avg_mood": (mood.value + partner.mood.value) * 0.5,
+		"complaint": "", "deescalated": false, "p": float(ev.get("p", {}).get("accept", 0.0)), "disclosure": true})
+	current_action = act
+	social_partner = partner
+	_begin_acting()
 
 
 ## Profil pro Romance.fits: věk, aromantičnost, romantická přitažlivost a skupina podle genderové

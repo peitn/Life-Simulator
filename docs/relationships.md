@@ -448,3 +448,45 @@ waits for that player (`scripts/net/proposal_policy.gd`, `NetSession._open_propo
 - **Mutual proposals.** Two players proposing to each other at the same moment get two independent proposals (ordered by id); if both say yes, the second date simply finds them already together.
 - **Known limits.** Proposals are runtime state and vanish when the server restarts; the asker has no list of
   outgoing proposals beyond the notice; NPCs cannot yet propose to players through this dialog.
+
+## Who knows what: coming out (8 December 2026)
+
+`scripts/sim/disclosure.gd` (pure data in `HouseholdDynamics.disclosure`, own saved RNG) and
+`scripts/sim/disclosure_hooks.gd` (effects on characters, authority only). Test: `tests/test_disclosure.tscn`.
+
+- **Facets.** What a character may, but does not have to, tell is derived only from identity – never from body, name
+  or voice: *orientation* (asexual, aromantic, or attraction to one's own group or to non-binary people for the groups
+  men/women) and *gender* (non-binary, genderfluid, agender or another self-described identity). The character schema
+  has no field for a binary trans history yet, so nothing is inferred there (open design question).
+- **Knowledge graph.** subject → facet → listener → {time, via `self` / `rumor` / `seed`, reaction}. On first
+  contact about 40 % of characters already live openly (nothing to hide, no strain), a partner always knows and close
+  people (relationship ≥ 50) know with probability 0.6.
+- **Coming out.** Player command *Tell who I am: X*; the AI considers it at most once every three days, only towards
+  a close adult at home (relationship ≥ 40) from whom it does not expect rejection (it uses opinions the listener has
+  voiced; otherwise it assumes slight uncertainty). Reactions:
+  - *acceptance* – joy and relief, support for the mental state, trust and relationship up for both, a small
+    "she/he trusts me" moodlet for the listener and a slight shift of the listener's traditional stance;
+  - *needs time* – uncertainty; after 2–10 days it settles, mostly into acceptance (then a joyful moodlet), sometimes
+    into rejection;
+  - *rejection* – a real rejection (RejectionResponse, inner voice, stress, trust and relationship down). It is
+    reconsidered after 14–40 days up to four times and may soften into acceptance; some people do not change;
+  - another player's character only *hears* it – the AI never accepts or rejects on a player's behalf, and pending
+    "needs time" entries of such listeners wait instead of being settled by the AI.
+  Probabilities (listener's relationship to the subject, traditional stance × certainty, stigma trait, care value):
+  a close person without prejudice accepts ~96 % of the time, a neutral relationship ~81 %; rejection becomes likely
+  only when firm traditional views, stigma and a bad relationship come together (~55 %, never certain).
+- **Outing.** Someone who knows (and the subject does not live openly) may pass it on at home without consent –
+  more often with low loyalty, a bad relationship or after rejecting it themselves (at most 15 % a day per pair,
+  ~0.5 % for a loyal close person). For the subject it is a betrayal: grudge, trust and relationship down, a
+  `trust_breach` social memory. The listener forms their own reaction. Characters of other players never out anyone
+  on their own. Nothing rewards outing.
+- **Hiding.** A subject with close people at home (relationship ≥ 30) who do not know carries a slowly building strain
+  (time constant one day); above 0.4 it shows as a moodlet and mild stress; it fades once they know.
+- **Content settings.** All psychological effects scale with the mental-health mode (muted weaker, off none);
+  relationships and memories still change. A dedicated "prejudice" content switch is an open question.
+- **Privacy and multiplayer.** The server validates every command (adults only, something to tell, listener present
+  and awake). Publicly the action is only "Confiding: X" with generic lines that never name the facet; the graph and
+  reactions appear only in the owner's private detail lines ("Coming out (orientation): knows: …", "Confided in me: …").
+  Save section `dynamics.disclosure` v1 with strict validation; an invalid or future snapshot starts clean.
+- **Known limits.** No dedicated ENet test yet (the command path is the shared `handle_command`); no NPCs outside the
+  household; no "live openly" action that tells everyone at once; reactions are not shown as animations.

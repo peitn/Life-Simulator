@@ -170,7 +170,7 @@ Principles (including ChatGPT's comments, message 38):
   - the AI apologises out of guilt (the pride of the Grump/Cynic dampens it, cooldown 12 h).
 - ✅ Psychika po zradě (21. 11. 2026, `betrayal_wound.gd`): ruminace, stažení, sebehodnota, jizva v důvěře, zotavení; ENet test soukromí.
 - 🟨 Rivalita (láska/postavení), pomluva jako zbraň, manipulace s obranou ✅ (21. 11. večer); pomluva přes hranici hráčů (rozhoduje vlastník posluchače, strop na oběť) ✅ (23. 11. večer); rivalita v práci ✅ (24. 11. večer – souboj o povýšení s kolegou/NPC, intriky s odhalením → Rivalry, K1). Gossip, infidelity, breakups; romance (fade-to-black); support vs. toxicity.
-- ⬜ **Worldview and identity in context** (ChatGPT #89–91), after C8:
+- 🟡 **Worldview and identity in context** (ChatGPT #89–91): ✅ (B) „kdo co ví“ v1 – coming out jako volitelný proces, přijetí / čas / odmítnutí (není nevyhnutelné), vyzrazení jako zrada, zátěž skrývání, AI s obavou z odmítnutí (8. 12. 2026, Disclosure + DisclosureHooks, test_disclosure 105/105). ⬜ akce „žít otevřeně“, binární trans historie ve schématu, NPC mimo domácnost, přepínač obsahu „předsudky“ (otázka #675).
   - (A) more opinion axes (value, certainty, importance; no real parties and no "good/bad opinion" rating);
   - (B) "who knows what": an information-sharing graph, coming out as an optional process, reactions based on opinions,
     the relationship and personality.
@@ -363,3 +363,6 @@ Principles (including ChatGPT's comments, message 38):
 
 ### 8. 12. 2026 odpoledne (main-claude-20261208b-qa665)
 - QA ✅ nálezy ChatGPT #665: Pokračovat po návratu do menu (SavePaths – jedno pravidlo složky pro menu i svět), chyba při odchodu světa ze stromu (odpojení od GameClock), sed 0,50 m, test LOD bez čtení zdroje. test_menu_save_directory 31/31. Další: rotace (c)/(b); rozdělit test_household_resume.
+
+### 8. 12. 2026 večer (main-claude-20261208c-disclosure)
+- (c) ✅ **„Kdo co ví“ – coming out** (Disclosure + DisclosureHooks, test_disclosure 105/105): fasety jen z identity, graf kdo ví (self / doslech / výchozí), reakce přijetí / potřebuju čas / odmítnutí s pozdějším usazením a změknutím, postava jiného hráče jen vyslechne, vyzrazení jako zrada, zátěž skrývání, AI 1× za 3 dny jen k blízkým bez očekávaného odmítnutí, soukromé řádky, save v1. Další: rotace (b) podlahy/tapety + Blender svítidla, nebo (d)/(e).
