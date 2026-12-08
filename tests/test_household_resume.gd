@@ -5,6 +5,8 @@ const Main := preload("res://main.gd")
 const SaveGame := preload("res://scripts/save/game_save.gd")
 const CHUNK_DAYS := 5
 const TOTAL_DAYS := 30
+const ARTIFACT_ROOT := "user://qa-household-resume"
+var track := "full"
 
 var clock: Node
 var world: Node3D
@@ -27,7 +29,69 @@ func _ready() -> void:
 	gs.persist = false
 	gs.reset()
 	base_dir = "user://test-lifesim-soak-" + str(OS.get_process_id())
-	_run.call_deferred()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--household-resume-track="):
+			track = arg.get_slice("=", 1)
+	_dispatch.call_deferred()
+
+
+func _dispatch() -> void:
+	match track:
+		"full", "resumed": _run()
+		"control": _run_control_track()
+		"compare": _compare_tracks()
+		_:
+			check(false, "unknown household resume track", track)
+			finish("test_household_resume")
+
+
+func _artifact_path(which: String) -> String:
+	return ARTIFACT_ROOT + "/" + which + ".variant"
+
+
+func _write_artifact(which: String, data: Dictionary) -> bool:
+	if not data.has("sims") or data["sims"].size() != 7:
+		return false
+	if DirAccess.make_dir_recursive_absolute(ARTIFACT_ROOT) != OK:
+		return false
+	var file := FileAccess.open(_artifact_path(which), FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_var({"version": 1, "track": which, "days": TOTAL_DAYS, "snapshot": data})
+	file.flush()
+	return file.get_error() == OK
+
+
+func _read_artifact(which: String) -> Dictionary:
+	var file := FileAccess.open(_artifact_path(which), FileAccess.READ)
+	if file == null:
+		return {}
+	var raw: Variant = file.get_var(false)
+	if not raw is Dictionary or raw.get("version") != 1 or raw.get("track") != which or raw.get("days") != TOTAL_DAYS:
+		return {}
+	var data: Variant = raw.get("snapshot")
+	if not data is Dictionary or not data.get("sims") is Array or data["sims"].size() != 7:
+		return {}
+	return data
+
+
+func _compare_tracks() -> void:
+	var resumed_end := _read_artifact("resumed")
+	var uninterrupted := _read_artifact("control")
+	if check(not resumed_end.is_empty() and not uninterrupted.is_empty(), "both independent 30-day snapshots are valid"):
+		_check_control(resumed_end, uninterrupted)
+	finish("test_household_resume_compare")
+
+
+func _run_control_track() -> void:
+	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://tests/data/household_stress7.json"))
+	if not check(raw is Array and raw.size() == 7, "seven-character control fixture parses"):
+		finish("test_household_resume_control")
+		return
+	Main.household_override = raw
+	var uninterrupted := _run_control(480.0)
+	check(_write_artifact("control", uninterrupted), "independent uninterrupted control snapshot saved")
+	_cleanup("test_household_resume_control")
 
 
 func _new_world() -> Node3D:
@@ -161,10 +225,21 @@ func _run() -> void:
 		FileAccess.file_exists(base_dir + "/manual.lss.bak"),
 		"final save remains recoverable through the previous-good backup")
 
+	var capture: Dictionary = SaveGame.capture(world)
+	var resumed_end: Dictionary = capture.get("data", {})
+	if track == "resumed":
+		check(_write_artifact("resumed", resumed_end), "resumed snapshot saved for independent comparison")
+		_cleanup("test_household_resume_resumed")
+		return
+
 	section("Control: uninterrupted 30-day baseline versus six genuine disk reloads")
-	var resumed_end: Dictionary = SaveGame.capture(world)["data"]
 	world.free()
 	world = null
+	_check_control(resumed_end, _run_control(initial_minutes))
+	_cleanup("test_household_resume")
+
+
+func _run_control(initial_minutes: float) -> Dictionary:
 	clock.total_minutes = initial_minutes
 	clock._last_hour = clock.get_hour()
 	clock._last_day = clock.get_day()
@@ -172,7 +247,13 @@ func _run() -> void:
 	world = _new_world()
 	for step in TOTAL_DAYS * 720:
 		clock.advance(2.0)
-	var uninterrupted: Dictionary = SaveGame.capture(world)["data"]
+	return SaveGame.capture(world).get("data", {})
+
+
+func _check_control(resumed_end: Dictionary, uninterrupted: Dictionary) -> void:
+	if not check(resumed_end.get("sims", []).size() == 7 and uninterrupted.get("sims", []).size() == 7,
+			"both trajectories preserve seven agents"):
+		return
 	var diffs := PackedStringArray()
 	for k in resumed_end:
 		if not uninterrupted.has(k) or uninterrupted[k] != resumed_end[k]:
@@ -192,8 +273,12 @@ func _run() -> void:
 	check(uninterrupted == resumed_end,
 		"30-day save/reload trajectory is identical to a separate never-saved 30-day control",
 		"top_level=[" + ",".join(diffs) + "] agents=[" + ";".join(bad_agents) + "]")
-	world.free()
+
+
+func _cleanup(name_of_test: String) -> void:
+	if is_instance_valid(world):
+		world.free()
 	world = null
 	Main.household_override = []
 	clock.running = false
-	finish("test_household_resume")
+	finish(name_of_test)

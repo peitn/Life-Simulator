@@ -46,6 +46,7 @@ func _run() -> void:
 	_units_onset()
 	_units_personality()
 	_units_recovery()
+	_units_superficial_vs_quality_recovery()
 	_units_effects()
 	_units_modes()
 	_units_snapshot()
@@ -870,3 +871,45 @@ func _perf() -> void:
 	var us_w := float(Time.get_ticks_usec() - t0) / 100000.0
 	check(us_tick < 20.0, "krok modulu %.2f µs" % us_tick)
 	check(us_w < 20.0, "váha akce %.2f µs" % us_w)
+
+
+func _units_superficial_vs_quality_recovery() -> void:
+	section("Již vzniklá deprivace: povrchní zprávy vs. kvalitní kontakt")
+	var baseline = SD.new()
+	baseline.deep = 0.0
+	baseline.sup = 0.0
+	var t := _run_sd(baseline, 12000.0, 10.0, {"k": 1.0})
+	check(baseline.stage == 3, "srovnání začíná plně rozvinutou deprivací")
+	var shallow = SD.new()
+	var quality = SD.new()
+	var shallow_loaded: bool = shallow.from_dict(baseline.to_dict())
+	var quality_loaded: bool = quality.from_dict(baseline.to_dict())
+	check(shallow_loaded and quality_loaded, "oba průběhy začínají stejným stavem")
+	if not (shallow_loaded and quality_loaded):
+		return
+	var first: Dictionary = quality.on_contact("talk", 1.0, t)
+	check(bool(first["deep"]) and bool(first["relief"]), "první rozhovor dává úlevu")
+	check(quality.stage == baseline.stage and is_equal_approx(quality.load, baseline.load),
+		"první rozhovor deprivaci ihned nevymaže")
+	var previous_load: float = shallow.load
+	var shallow_held := true
+	for i in range(1, 577):
+		var now := t + 10.0 * i
+		if i % 6 == 0:
+			shallow.on_contact("text", 1.0, now)
+		if i % 72 == 0:
+			quality.on_contact("talk", 1.0, now)
+		shallow.tick(10.0, {"k": 1.0})
+		quality.tick(10.0, {"k": 1.0})
+		if shallow.stage != 3 or shallow.deep != 0.0 or shallow.load < previous_load:
+			shallow_held = false
+		previous_load = shallow.load
+	check(shallow_held and shallow.satiation() <= SD.SUP_SHARE + 1e-6,
+		"ani hodinové zprávy čtyři dny po sobě deprivaci nevymažou")
+	check(quality.load < baseline.load and quality.load < shallow.load,
+		"opakované kvalitní rozhovory skutečně snižují zátěž")
+	for i in range(577, 2017):
+		if i % 72 == 0:
+			quality.on_contact("talk", 1.0, t + 10.0 * i)
+		quality.tick(10.0, {"k": 1.0})
+	check(quality.stage == 0, "udržovaný kvalitní kontakt umožní návrat k normálu")
