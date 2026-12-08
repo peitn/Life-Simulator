@@ -1,0 +1,362 @@
+@@@FILE res://scripts/net/net_session.gd
+@@@OLD
+const SlanderPolicy := preload("res://scripts/net/slander_policy.gd")
+@@@NEW
+const SlanderPolicy := preload("res://scripts/net/slander_policy.gd")
+## (d) Pravidla serveru viditelná klientům + souhlas s konflikty mezi hráči.
+const ServerRulesScript := preload("res://scripts/net/server_rules.gd")
+@@@OLD
+signal slander_inbox_changed(items: Array)
+@@@NEW
+signal slander_inbox_changed(items: Array)
+## (d) Klient dostal (nová) pravidla serveru; hostitel při změně vlastního nastavení.
+signal server_rules_changed(rules: Dictionary)
+@@@OLD
+	"held": 0, "resumed": 0, "resume_failed": 0, "hold_expired": 0, "restored_held": 0}
+@@@NEW
+	"held": 0, "resumed": 0, "resume_failed": 0, "hold_expired": 0, "restored_held": 0}
+
+## (d) Pravidla serveru: na serveru aktuální snímek, na klientu poslední PLATNÝ snímek od serveru ({} = ještě nepřišel).
+var server_rules := {}
+## (d) Klient: poslední hláška o pravidlech (testy, HUD).
+var last_rules_notice := String()
+## (d) Strop konfliktů mezi hráči na serveru; "" = podle GameSettings server_pvp_max (testy ho přepisují).
+var server_pvp_max := ""
+## (d) Moje volba konfliktů s jinými hráči (klient ji pošle serveru po welcome a při každé změně).
+var my_pvp_pref: String = ServerRulesScript.PVP_DEFAULT
+## (d) Server: odložené zvýšení ochrany po vlastním útoku {pid: {"mode", "at"}}.
+var _pvp_pending := {}
+var _pvp_rl := {}
+const PVP_BUCKET := [3.0, 0.2]
+var _got_welcome := false
+@@@OLD
+	spawner.despawned.connect(_on_despawned)
+@@@NEW
+	spawner.despawned.connect(_on_despawned)
+	var gs := _settings_node()
+	if gs != null:
+		var pv: Variant = gs.get_value("pvp_pref")
+		if ServerRulesScript.valid_mode(pv):
+			my_pvp_pref = String(pv)
+		if gs.has_signal("changed") and not gs.changed.is_connected(_on_game_setting_changed):
+			gs.changed.connect(_on_game_setting_changed)
+@@@OLD
+	my_character = character
+	if not dedicated and register_local:
+@@@NEW
+	my_character = character
+	server_rules = current_rules()
+	if not dedicated and register_local:
+@@@OLD
+	my_character_code = character_code
+@@@NEW
+	my_character_code = character_code
+	_got_welcome = false
+	server_rules = {}
+	last_rules_notice = String()
+@@@OLD
+	_held.clear()
+	_peer_token_hash.clear()
+	_leaving.clear()
+@@@NEW
+	_held.clear()
+	_peer_token_hash.clear()
+	_leaving.clear()
+	_pvp_pending.clear()
+	_pvp_rl.clear()
+	_got_welcome = false
+@@@OLD
+		"last_emergency": -1.0e9,
+	}
+@@@NEW
+		"last_emergency": -1.0e9,
+		"pvp": _initial_pvp(id, resume), "pvp_hostile_at": -1.0e9,
+	}
+@@@OLD
+		my_sim = sim
+		welcomed.emit(sim)
+@@@NEW
+		my_sim = sim
+		_send_server_rules(1)
+		welcomed.emit(sim)
+@@@OLD
+		_s2c_welcome.rpc_id(id, id, nm, sim)
+@@@NEW
+		_s2c_welcome.rpc_id(id, id, nm, sim)
+		_send_server_rules(id)
+@@@OLD
+	_slander_sent.erase(id)
+	_lot_limiters.erase(id)
+@@@NEW
+	_slander_sent.erase(id)
+	_pvp_pending.erase(id)
+	_pvp_rl.erase(id)
+	_lot_limiters.erase(id)
+@@@OLD
+			"own": bool(p.get("own", false)), "expires": _now() + reconnect_grace_seconds}
+@@@NEW
+			"own": bool(p.get("own", false)), "expires": _now() + reconnect_grace_seconds,
+			"pvp": String(p.get("pvp", ServerRulesScript.PVP_DEFAULT))}
+@@@OLD
+		r[pid] = {"name": players[pid]["name"], "sim": players[pid]["sim"], "vote": players[pid]["vote"]}
+@@@NEW
+		r[pid] = {"name": players[pid]["name"], "sim": players[pid]["sim"], "vote": players[pid]["vote"],
+			"pvp": String(players[pid].get("pvp", ServerRulesScript.PVP_DEFAULT))}
+@@@OLD
+	# (g) Peníze: účty, půjčky, podpora, přiznání dluhu – podmínky ověřuje server (klient nic nepodstrčí).
+@@@NEW
+	# (d) Souhlas s konflikty mezi hráči: záměrný konflikt s postavou JINÉHO hráče jen do úrovně, kterou
+	# přijímají oba hráči a dovolí server (pomluvu posuzuje world.pvp_check podle oběti, ne posluchače).
+	if obj_tag == "sim" and tgt != null and world.has_method("pvp_check"):
+		var pvc: Dictionary = world.pvp_check(sim, tgt, String(action_id))
+		if String(pvc.get("block", "")) != "":
+			stats["rejected"] += 1
+			stats["pvp_blocked"] = int(stats.get("pvp_blocked", 0)) + 1
+			return String(pvc.get("text", "Tohle nejde."))
+		if bool(pvc.get("pvp", false)):
+			note_pvp_hostile(id)
+	# (g) Peníze: účty, půjčky, podpora, přiznání dluhu – podmínky ověřuje server (klient nic nepodstrčí).
+@@@OLD
+		var fr: Dictionary = world.privacy_force_door(who, int(a[0])) if k == "force" else world.privacy_repair_door(who, int(a[0]))
+@@@NEW
+		# (d) Vyražení dveří, za kterými se zamkla postava JINÉHO hráče = tvrdý konflikt (souhlas obou + strop serveru).
+		if k == "force" and mode != Mode.OFFLINE:
+			var lk := String(world.lot.lock_of(int(a[0]))) if world.lot != null and world.lot.has_method("lock_of") else ""
+			if lk != "" and lk != LotGridScript.LOCK_ALL and world.find_sim(lk) != null:
+				var fpc := pvp_check_nodes(who, lk, "force_door", _sim_first_name(lk))
+				if String(fpc["block"]) != "":
+					stats["rejected"] += 1
+					stats["pvp_blocked"] = int(stats.get("pvp_blocked", 0)) + 1
+					return String(fpc["text"])
+				if bool(fpc["pvp"]):
+					note_pvp_hostile(id)
+		var fr: Dictionary = world.privacy_force_door(who, int(a[0])) if k == "force" else world.privacy_repair_door(who, int(a[0]))
+@@@OLD
+		_slander_expire()
+		_slander_sync_all()
+@@@NEW
+		_slander_expire()
+		_slander_sync_all()
+	if not _pvp_pending.is_empty():
+		_pvp_tick(now)
+@@@OLD
+	my_sim = sim_node
+	welcomed.emit(my_sim)
+@@@NEW
+	my_sim = sim_node
+	_got_welcome = true
+	welcomed.emit(my_sim)
+	# (d) Moje volba konfliktů s hráči – server do té doby počítá s výchozí „soft“.
+	if mode == Mode.CLIENT and _connected:
+		_c2s_pvp_pref.rpc_id(1, my_pvp_pref)
+@@@OLD
+func _notify(id: int, text: String) -> void:
+@@@NEW
+# ---------------------------------------------------------------- (d) pravidla serveru a konflikty mezi hráči
+
+func _settings_node() -> Node:
+	return get_node_or_null("/root/GameSettings") if is_inside_tree() else null
+
+
+## Strop konfliktů mezi hráči na tomto serveru.
+func server_pvp_cap() -> String:
+	if ServerRulesScript.valid_mode(server_pvp_max):
+		return server_pvp_max
+	var gs := _settings_node()
+	if gs != null and ServerRulesScript.valid_mode(gs.get_value("server_pvp_max")):
+		return String(gs.get_value("server_pvp_max"))
+	return ServerRulesScript.PVP_OPEN
+
+
+## Veřejný snímek pravidel tohoto serveru (počítá autorita z vlastního nastavení).
+func current_rules() -> Dictionary:
+	return ServerRulesScript.snapshot(_settings_node(), server_pvp_cap())
+
+
+func _initial_pvp(id: int, resume: Dictionary) -> String:
+	if id == 1:
+		return my_pvp_pref if ServerRulesScript.valid_mode(my_pvp_pref) else ServerRulesScript.PVP_DEFAULT
+	if not resume.is_empty() and ServerRulesScript.valid_mode(resume.get("pvp")):
+		return String(resume["pvp"])
+	return ServerRulesScript.PVP_DEFAULT
+
+
+func _send_server_rules(id: int) -> void:
+	server_rules = current_rules()
+	if id == 1:
+		server_rules_changed.emit(server_rules.duplicate())
+		return
+	if _connected:
+		_s2c_server_rules.rpc_id(id, server_rules)
+
+
+## Hostitel změnil nastavení obsahu / strop → nová pravidla všem (o simulaci rozhoduje server tak jako tak).
+func broadcast_server_rules() -> void:
+	if not is_networked() or not is_authority():
+		return
+	var nr := current_rules()
+	if nr == server_rules:
+		return
+	server_rules = nr
+	stats["rules_broadcasts"] = int(stats.get("rules_broadcasts", 0)) + 1
+	if players.has(1):
+		server_rules_changed.emit(server_rules.duplicate())
+	for pid in _remote_players():
+		_s2c_server_rules.rpc_id(pid, server_rules)
+
+
+func _on_game_setting_changed(key: String) -> void:
+	var gs := _settings_node()
+	if gs == null:
+		return
+	if key == "pvp_pref":
+		var v: Variant = gs.get_value("pvp_pref")
+		if ServerRulesScript.valid_mode(v):
+			request_pvp_pref(String(v))
+	elif key in ["mental_health", "addiction", "sh_ed_topics", "adult_intimacy", "server_pvp_max"]:
+		broadcast_server_rules()
+
+
+## Hráč (klient i hostitel) mění, jaké konflikty od jiných hráčů přijímá.
+func request_pvp_pref(m: String) -> void:
+	if not ServerRulesScript.valid_mode(m):
+		return
+	my_pvp_pref = m
+	if mode == Mode.CLIENT:
+		if _connected and _got_welcome:
+			_c2s_pvp_pref.rpc_id(1, m)
+	elif mode == Mode.HOST and players.has(1):
+		set_pvp_pref(1, m)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _c2s_pvp_pref(m: Variant) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not players.has(id):
+		stats["rejected"] += 1
+		return
+	var now := _now()
+	if not _pvp_rl.has(id):
+		_pvp_rl[id] = Protocol.RateLimiter.new(PVP_BUCKET[0], PVP_BUCKET[1], now)
+	if not _pvp_rl[id].allow(now):
+		stats["rejected"] += 1
+		return
+	set_pvp_pref(id, m)
+
+
+## Server: nastaví volbu hráče. Vrací "" (hned), "pending" (zvýšení ochrany odloženo po vlastním útoku)
+## nebo důvod odmítnutí. Snížení ochrany (víc konfliktů) platí vždy hned.
+func set_pvp_pref(id: int, m: Variant) -> String:
+	if not players.has(id) or not ServerRulesScript.valid_mode(m):
+		stats["rejected"] += 1
+		return "Neplatná volba."
+	var nm := String(m)
+	var cur := String(players[id].get("pvp", ServerRulesScript.PVP_DEFAULT))
+	_pvp_pending.erase(id)
+	if nm == cur:
+		return ""
+	if ServerRulesScript.rank(nm) < ServerRulesScript.rank(cur):
+		var at := float(players[id].get("pvp_hostile_at", -1.0e9)) + ServerRulesScript.RETREAT_LOCK_SECONDS
+		if _now() < at:
+			_pvp_pending[id] = {"mode": nm, "at": at}
+			_notify(id, "Ochrana proti konfliktům se zapne za %d s – po vlastním útoku na jiného hráče se nejde hned schovat." % int(ceil(at - _now())))
+			return "pending"
+	players[id]["pvp"] = nm
+	_broadcast_roster()
+	_notify(id, "Konflikty s jinými hráči: %s." % _pvp_effective_text(nm))
+	return ""
+
+
+func _pvp_effective_text(m: String) -> String:
+	var cap := server_pvp_cap()
+	var eff := ServerRulesScript.lower(m, cap)
+	var t := String(ServerRulesScript.PVP_SHORT[eff])
+	if eff != m:
+		t += " (strop serveru)"
+	return t
+
+
+func _pvp_tick(now: float) -> void:
+	var changed := false
+	for id in _pvp_pending.keys():
+		if not players.has(id):
+			_pvp_pending.erase(id)
+			continue
+		var at := maxf(float(_pvp_pending[id]["at"]),
+			float(players[id].get("pvp_hostile_at", -1.0e9)) + ServerRulesScript.RETREAT_LOCK_SECONDS)
+		if now >= at:
+			var nm := String(_pvp_pending[id]["mode"])
+			_pvp_pending.erase(id)
+			players[id]["pvp"] = nm
+			changed = true
+			_notify(id, "Konflikty s jinými hráči: %s." % _pvp_effective_text(nm))
+	if changed:
+		_broadcast_roster()
+
+
+## Server: hráč právě záměrně zahájil konflikt s jiným hráčem (zámek odchodu do ochrany).
+func note_pvp_hostile(id: int) -> void:
+	if players.has(id):
+		players[id]["pvp_hostile_at"] = _now()
+
+
+## Volba konfliktů hráče, který postavu ovládá ("" = postava žádnému hráči nepatří – NPC / volná postava).
+## Držená postava odpojeného hráče si nechává jeho poslední volbu.
+func pvp_mode_of_sim(sim_node: String) -> String:
+	if mode == Mode.OFFLINE or sim_node == "":
+		return ""
+	for pid in players:
+		if String(players[pid].get("sim", "")) == sim_node:
+			return String(players[pid].get("pvp", ServerRulesScript.PVP_DEFAULT))
+	for hk in _held:
+		if String(_held[hk].get("sim", "")) == sim_node:
+			return String(_held[hk].get("pvp", ServerRulesScript.PVP_DEFAULT))
+	return ""
+
+
+## Rozhodnutí o záměrném konfliktu postav (uzly podle jména): {"block", "text", "pvp"}.
+## pvp = jde o konflikt mezi dvěma hráči (i když je povolený).
+func pvp_check_nodes(actor_node: String, target_node: String, action_id: String, target_name := "") -> Dictionary:
+	var res := {"block": "", "text": "", "pvp": false}
+	var tier := ServerRulesScript.action_tier(action_id)
+	if mode == Mode.OFFLINE or tier == ServerRulesScript.TIER_NONE or actor_node == target_node:
+		return res
+	var am := pvp_mode_of_sim(actor_node)
+	var tm := pvp_mode_of_sim(target_node)
+	if am == "" or tm == "":
+		return res
+	res["pvp"] = true
+	var cap := server_pvp_cap()
+	var b := ServerRulesScript.block(am, tm, cap, tier)
+	if b != "":
+		res["block"] = b
+		res["text"] = ServerRulesScript.block_text(b, tier, am, tm, cap, target_name)
+	return res
+
+
+func _sim_first_name(sim_node: String) -> String:
+	var s = world.find_sim(sim_node) if world != null else null
+	if s != null and s.has_method("first_name"):
+		return String(s.first_name())
+	return ""
+
+
+@rpc("authority", "call_remote", "reliable")
+func _s2c_server_rules(r: Variant) -> void:
+	var v := ServerRulesScript.validate(r)
+	if v.is_empty():
+		stats["rules_rejected"] = int(stats.get("rules_rejected", 0)) + 1
+		return
+	if v == server_rules:
+		return
+	server_rules = v
+	server_rules_changed.emit(server_rules.duplicate())
+	last_rules_notice = ServerRulesScript.join_notice(server_rules, _settings_node(), my_pvp_pref)
+	if last_rules_notice != "":
+		notice.emit(last_rules_notice)
+
+
+func _notify(id: int, text: String) -> void:
+@@@END

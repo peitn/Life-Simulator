@@ -1,0 +1,34 @@
+@@@FILE res://scripts/sim/action_library.gd
+@@@OLD
+			{
+				"id": "go_straight", "label": "Rozhodne se skončit s kšefty", "object": "", "duration": 15.0,
+				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "hustle_exit": true, "effort": 0.5,
+			},
+@@@NEW
+			{
+				"id": "go_straight", "label": "Rozhodne se skončit s kšefty", "object": "", "duration": 15.0,
+				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "hustle_exit": true, "effort": 0.5,
+			},
+			# --- C5-fin převlékání (OutfitSituation). Jen hráč; AI se převléká samo podle situace. Ruční volba drží,
+			# dokud nepřijde jiná silná situace (spánek, cvičení, směna). Oblečení je jen pohled – data postavy se nemění.
+			{"id": "dress_bezne", "label": "Převléká se do běžného", "object": "", "duration": 4.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.3},
+			{"id": "dress_pracovni", "label": "Převléká se do pracovního", "object": "", "duration": 4.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.3},
+			{"id": "dress_spolecenske", "label": "Hodí se do gala", "object": "", "duration": 6.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.35},
+			{"id": "dress_spani", "label": "Převléká se na spaní", "object": "", "duration": 3.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.1},
+			{"id": "dress_sport", "label": "Převléká se na sport", "object": "", "duration": 4.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.3},
+			{"id": "dress_auto", "label": "Bude se oblékat podle situace", "object": "", "duration": 1.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.0},
+@@@FILE res://scripts/ui/hud.gd
+@@@OLD
+			if a.has("psyche_gate") and String(a["id"]) != "seek_help" \
+@@@NEW
+			# C5-fin: převlečení do toho, co už má postava na sobě, se nenabízí (veřejná kategorie net_outfit).
+			if String(a["id"]).begins_with("dress_") and String(a["id"]) == "dress_" + String(sim.get("net_outfit")):
+				continue
+			if a.has("psyche_gate") and String(a["id"]) != "seek_help" \
+@@@END

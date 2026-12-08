@@ -1,0 +1,33 @@
+@@@FILE res://scripts/ui/settings_menu.gd
+@@@OLD
+var _walls: OptionButton
+@@@NEW
+var _walls: OptionButton
+## (d) Konflikty s jinými hráči (moje volba) a strop serveru (jen když hostuji).
+var _pvp: OptionButton
+var _server_pvp: OptionButton
+const PVP_IDS := ["off", "soft", "open"]
+@@@OLD
+	_walls.item_selected.connect(func(i: int): _apply("wall_mode", ["cut", "down", "full"][clampi(i, 0, 2)]))
+@@@NEW
+	_walls.item_selected.connect(func(i: int): _apply("wall_mode", ["cut", "down", "full"][clampi(i, 0, 2)]))
+	# (d) Multiplayer: jaké záměrné konflikty přijímám od postav jiných hráčů (NPC a hádky z rozhovoru se netýká).
+	_pvp = _option(v, "Konflikty s jinými hráči (multiplayer)", ["Žádné", "Jen mírné (výčitky, mlčení, konfrontace)", "Plné (i urážky, manipulace, pomluvy, vyražení dveří)"])
+	_pvp.name = "PvpPref"
+	_pvp.tooltip_text = "Platí oběma směry: kdo se chrání, sám na jiné hráče neútočí. Rozchod, omluva, vyříkání si a odvolání souhlasu jdou vždy. Po vlastním útoku se ochrana zapne až za 90 s."
+	_pvp.item_selected.connect(func(i: int): _apply("pvp_pref", PVP_IDS[clampi(i, 0, 2)]))
+	_server_pvp = _option(v, "Když hostuji: nejvýš povolené konflikty mezi hráči", ["Žádné", "Jen mírné", "Plné"])
+	_server_pvp.name = "ServerPvpMax"
+	_server_pvp.tooltip_text = "Strop pro celý server. Hráči se připojením dozví pravidla serveru včetně tohoto stropu."
+	_server_pvp.item_selected.connect(func(i: int): _apply("server_pvp_max", PVP_IDS[clampi(i, 0, 2)]))
+@@@OLD
+	if _voices != null:
+		_voices.select(maxi(VOICE_IDS.find(String(_settings.get_value("character_voices"))), 0))
+@@@NEW
+	if _voices != null:
+		_voices.select(maxi(VOICE_IDS.find(String(_settings.get_value("character_voices"))), 0))
+	if _pvp != null:
+		_pvp.select(maxi(PVP_IDS.find(String(_settings.get_value("pvp_pref"))), 0))
+	if _server_pvp != null:
+		_server_pvp.select(maxi(PVP_IDS.find(String(_settings.get_value("server_pvp_max"))), 0))
+@@@END

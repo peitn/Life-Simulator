@@ -1,0 +1,117 @@
+@@@FILE res://scripts/sim/sim_visual.gd
+@@@OLD
+var look_params := {}
+@@@NEW
+var look_params := {}
+## C5-fin: kategorie oblečení, kterou postava ve hře právě nosí ("" = clothing.active ze snapshotu).
+## Jen pohled – snapshot ani data postavy se nemění; apply_look() ji použije i při živé úpravě vzhledu.
+var outfit_override := ""
+var _last_snap: Dictionary = {}
+@@@OLD
+	look_params = AppearanceResolver.resolve(snap)
+@@@NEW
+	_last_snap = snap
+	look_params = AppearanceResolver.resolve(with_outfit(snap, outfit_override))
+@@@FILE res://scripts/sim/sim_agent.gd
+@@@OLD
+var look := {}
+@@@NEW
+var look := {}
+## C5-fin: které oblečení postava ve hře právě nosí (OutfitSituation; data postavy se nemění).
+const OutfitSituation := preload("res://scripts/sim/outfit_situation.gd")
+var outfit = OutfitSituation.new()
+## Veřejná kategorie aktivního oblečení (replikuje se všem; klient ji ověří proti schématu).
+var net_outfit := ""
+@@@OLD
+	if not look.is_empty():
+		visual.apply_look(look)
+	add_child(visual)
+@@@NEW
+	_outfit_init()
+	if not look.is_empty():
+		visual.apply_look(look)
+	add_child(visual)
+@@@OLD
+	# B4b-2: soukromá činnost (sprcha, stažení do postele, spánek) → případně zamknout dveře místnosti.
+@@@NEW
+	# C5-fin: oblečení podle situace (spát → na spaní, cvičit → sport, směna → pracovní, přes den zpět).
+	_outfit_on_action_start()
+	# B4b-2: soukromá činnost (sprcha, stažení do postele, spánek) → případně zamknout dveře místnosti.
+@@@OLD
+	_interrupt_reason = ""
+	if away:
+		_come_back()
+@@@NEW
+	_interrupt_reason = ""
+	if away:
+		_come_back()
+	# C5-fin: ruční převlečení (dress_*) / návrat k oblékání podle situace (dress_auto).
+	if not interrupted and (OutfitSituation.MANUAL_ACTIONS.has(id) or id == OutfitSituation.AUTO_ACTION):
+		_outfit_manual_finished(id)
+@@@OLD
+	if world != null and is_instance_valid(world) and world.has_method("score_snapshot"):
+		d["score"] = world.score_snapshot(self)
+	return d
+@@@NEW
+	if world != null and is_instance_valid(world) and world.has_method("score_snapshot"):
+		d["score"] = world.score_snapshot(self)
+	# C5-fin: soukromý řádek o oblečení (ráno v pyžamu, ruční převlečení) – jen slova, bez čísel.
+	var ol: String = outfit.private_line(_clock.get_day()) if _clock != null else ""
+	if ol != "":
+		d["outfit"] = ol
+	return d
+@@@FILE res://scripts/sim/sim_puppet.gd
+@@@OLD
+var net_speech := "":
+@@@NEW
+## C5-fin: kategorie aktivního oblečení ze serveru (veřejná). Neplatná hodnota se ignoruje.
+var net_outfit := "":
+	set(v):
+		if typeof(v) != TYPE_STRING or not OutfitSituation.valid(v):
+			return
+		net_outfit = v
+		if is_instance_valid(visual):
+			visual.set_outfit(v)
+var net_speech := "":
+@@@OLD
+const Validator := preload("res://scripts/character/character_validator.gd")
+@@@NEW
+const Validator := preload("res://scripts/character/character_validator.gd")
+const OutfitSituation := preload("res://scripts/sim/outfit_situation.gd")
+@@@OLD
+	visual.configure(body_color, female)
+	if not look.is_empty():
+		visual.apply_look(look)
+	add_child(visual)
+@@@NEW
+	visual.configure(body_color, female)
+	visual.outfit_override = net_outfit
+	if not look.is_empty():
+		visual.apply_look(look)
+	add_child(visual)
+@@@FILE res://scripts/net/net_session.gd
+@@@OLD
+	"net_action", "net_speech"]
+@@@NEW
+	"net_action", "net_speech", "net_outfit"]
+@@@FILE res://main.gd
+@@@OLD
+		if is_instance_valid(sim.visual):
+			sim.visual.apply_look(snapshot)
+@@@NEW
+		if is_instance_valid(sim.visual):
+			sim.visual.apply_look(snapshot)
+		# C5-fin: editor mohl změnit výchozí sadu oblečení – kdo ji měl na sobě, přejde na novou.
+		if sim.has_method("outfit_look_changed"):
+			sim.outfit_look_changed()
+@@@FILE res://scripts/ui/hud.gd
+@@@OLD
+	for line in info.get("psyche_lines", PackedStringArray()):
+		_mind_label.text += "\n" + String(line)
+@@@NEW
+	for line in info.get("psyche_lines", PackedStringArray()):
+		_mind_label.text += "\n" + String(line)
+	# C5-fin: soukromý řádek o oblečení (ráno v pyžamu / ruční převlečení).
+	if String(info.get("outfit", "")) != "":
+		_mind_label.text += "\n" + String(info["outfit"])
+@@@END

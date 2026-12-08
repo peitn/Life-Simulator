@@ -1,0 +1,37 @@
+
+
+# ---------------------------------------------------------------- C5-fin: oblečení podle situace
+
+## Kopie snapshotu, ve které je clothing.active přepsané na `cat` (jen když je to platná kategorie a postava
+## tu sadu má). Snapshot se nemutuje; neplatná / prázdná kategorie = snapshot beze změny.
+static func with_outfit(snap: Dictionary, cat: String) -> Dictionary:
+	if cat == "" or not Schema.OUTFIT_CATEGORIES.has(cat):
+		return snap
+	var cl: Variant = snap.get("clothing", null)
+	if typeof(cl) != TYPE_DICTIONARY or typeof((cl as Dictionary).get(cat)) != TYPE_DICTIONARY:
+		return snap
+	if String((cl as Dictionary).get("active", "")) == cat:
+		return snap
+	var out := snap.duplicate(false)
+	var c2: Dictionary = (cl as Dictionary).duplicate(false)
+	c2["active"] = cat
+	out["clothing"] = c2
+	return out
+
+
+## Převlečení ve hře: přepne zobrazenou sadu (stejná cesta jako apply_look, takže async šatník, sprcha
+## i anatomický pohled fungují beze změny). Vrací true, když se zobrazená sada změnila.
+func set_outfit(cat: String) -> bool:
+	if cat != "" and not Schema.OUTFIT_CATEGORIES.has(cat):
+		return false
+	if cat == outfit_override:
+		return false
+	outfit_override = cat
+	if not _last_snap.is_empty():
+		apply_look(_last_snap)
+	return true
+
+
+## Kategorie, kterou postava právě vizuálně nosí (testy, HUD).
+func current_outfit() -> String:
+	return String(look_params.get("outfit_category", ""))

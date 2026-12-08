@@ -1,0 +1,15 @@
+@@@FILE res://scripts/save/game_save.gd
+@@@OLD
+			"away_return": sim.away_return if typeof(sim.get("away_return")) == TYPE_VECTOR3 else Vector3.ZERO
+@@@NEW
+			"away_return": sim.away_return if typeof(sim.get("away_return")) == TYPE_VECTOR3 else Vector3.ZERO,
+			# C5-fin: co má postava na sobě (OutfitSituation v1; strict validate při načtení).
+			"outfit": sim.outfit.to_dict() if sim.get("outfit") != null else {}
+@@@OLD
+		sim.restore_away(typeof(aw) == TYPE_BOOL and bool(aw), data.get("away_return"), fb)
+@@@NEW
+		sim.restore_away(typeof(aw) == TYPE_BOOL and bool(aw), data.get("away_return"), fb)
+	# C5-fin: oblečení; starší save bez klíče nebo vadná data → výchozí sada z editoru.
+	if sim.has_method("restore_outfit") and data.has("outfit"):
+		sim.restore_outfit(data["outfit"])
+@@@END

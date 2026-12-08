@@ -1,0 +1,40 @@
+@@@FILE res://scripts/net/server_rules.gd
+@@@OLD
+extends RefCounted
+class_name ServerRules
+@@@NEW
+extends RefCounted
+## (Bez class_name – používá se přes preload, jako SlanderPolicy.)
+@@@FILE res://scripts/core/game_settings.gd
+@@@OLD
+	"wall_mode": "cut",
+}
+@@@NEW
+	"wall_mode": "cut",
+	## (d) Jaké záměrné konflikty přijímám od postav JINÝCH HRÁČŮ: "off" / "soft" / "open" (ServerRules).
+	## Platí i opačně – kdo se chrání, sám neútočí. NPC a emergentní hádky se netýká.
+	"pvp_pref": "soft",
+	## (d) Jen když hostuji: nejvyšší úroveň konfliktů mezi hráči, kterou server dovolí.
+	"server_pvp_max": "open",
+}
+@@@OLD
+		"wall_mode":
+			if typeof(v) != TYPE_STRING or not WALL_MODES.has(String(v)):
+				return false
+			nv = String(v)
+@@@NEW
+		"wall_mode":
+			if typeof(v) != TYPE_STRING or not WALL_MODES.has(String(v)):
+				return false
+			nv = String(v)
+		"pvp_pref", "server_pvp_max":
+			if typeof(v) != TYPE_STRING or not PVP_MODES.has(String(v)):
+				return false
+			nv = String(v)
+@@@OLD
+const WALL_MODE_LABELS := ["Ořez u postavy", "Snížené", "Plné"]
+@@@NEW
+const WALL_MODE_LABELS := ["Ořez u postavy", "Snížené", "Plné"]
+## (d) Úrovně konfliktů mezi hráči – musí odpovídat ServerRules.PVP_MODES.
+const PVP_MODES := ["off", "soft", "open"]
+@@@END

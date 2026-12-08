@@ -1,0 +1,66 @@
+@@@FILE res://main.gd
+@@@OLD
+const Protocol := preload("res://scripts/net/net_protocol.gd")
+@@@NEW
+const Protocol := preload("res://scripts/net/net_protocol.gd")
+const ServerRulesScript := preload("res://scripts/net/server_rules.gd")
+@@@OLD
+## Proč `a` teď nemůže nabídnout `b` usmíření ("" = může): self/no_rivalry/not_now. Jen autorita.
+@@@NEW
+## Sok, kterého by `a` pomlouval(a) před posluchačem `l` (null = žádný / nejde). Jen autorita.
+func rivalry_slander_rival(a: Node, l: Node) -> Node:
+	if dynamics == null or gossip == null or a == null or l == null or a == l or not _gossip_authority():
+		return null
+	var sb: Dictionary = dynamics.rivalry.slander_block(String(a.sim_name), String(l.sim_name), float(clock.total_minutes))
+	return _sim_named(String(sb.get("rival", "")))
+
+
+## (d) Souhlas s konflikty mezi hráči: smí `actor` udělat `action_id` vůči `other`?
+## {"block": "" | "server" | "self" | "target", "text": hláška, "pvp": jde o konflikt dvou hráčů}.
+## Pomluva se posuzuje podle OBĚTI (soka), ne podle posluchače. Offline / NPC: vždy povoleno.
+func pvp_check(actor: Node, other: Node, action_id: String) -> Dictionary:
+	var ok := {"block": "", "text": "", "pvp": false}
+	if net == null or not net.is_networked() or actor == null or other == null:
+		return ok
+	if ServerRulesScript.action_tier(action_id) == ServerRulesScript.TIER_NONE:
+		return ok
+	var victim: Node = other
+	if action_id == "slander_rival":
+		victim = rivalry_slander_rival(actor, other)
+		if victim == null:
+			return ok
+	var vname := String(victim.first_name()) if victim.has_method("first_name") else ""
+	return net.pvp_check_nodes(String(actor.name), String(victim.name), action_id, vname)
+
+
+## Proč `a` teď nemůže nabídnout `b` usmíření ("" = může): self/no_rivalry/not_now. Jen autorita.
+@@@FILE res://scripts/sim/utility_planner.gd
+@@@OLD
+static func choose(sim, objects: Array, sims: Array, rng: RandomNumberGenerator, hour: int) -> Dictionary:
+@@@NEW
+const ServerRulesScript := preload("res://scripts/net/server_rules.gd")
+
+
+## (d) Autonomní AI postavy HRÁČE nezahájí záměrný konflikt s postavou JINÉHO hráče nad úroveň, kterou
+## přijímají oba a dovolí server (world.pvp_check). NPC a nekonfliktní akce: vždy true (bez volání světa).
+static func _pvp_ok(sim, other, a: Dictionary) -> bool:
+	if ServerRulesScript.action_tier(String(a.get("id", ""))) == ServerRulesScript.TIER_NONE:
+		return true
+	var w = sim.get("world")
+	if w == null or not is_instance_valid(w) or not w.has_method("pvp_check"):
+		return true
+	return String(w.pvp_check(sim, other, String(a["id"])).get("block", "")) == ""
+
+
+static func choose(sim, objects: Array, sims: Array, rng: RandomNumberGenerator, hour: int) -> Dictionary:
+@@@OLD
+			for other in sims:
+				if other == sim or not other.can_join_social(sim):
+					continue
+@@@NEW
+			for other in sims:
+				if other == sim or not other.can_join_social(sim):
+					continue
+				if not _pvp_ok(sim, other, a):
+					continue
+@@@END

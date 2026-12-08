@@ -1,0 +1,1571 @@
+{
+  "added_emotion_events": {
+    "active_listening": {
+      "calm": 5.0,
+      "hope": 5.0,
+      "safety": 8.0,
+      "uncertainty": -5.0
+    },
+    "clarified": {
+      "frustration": -5.0,
+      "uncertainty": -8.0
+    },
+    "excited_positive": {
+      "excitement": 14.0,
+      "joy": 9.0
+    },
+    "perspective_taken": {
+      "anger": -3.0,
+      "compassion": 8.0,
+      "frustration": -3.0
+    }
+  },
+  "added_relation_events": {
+    "active_listening": 4.0,
+    "clarified": 2.0,
+    "perspective_taken": 2.0
+  },
+  "catalog_provenance": {
+    "core": "original Godot v20 schema+original psyche models",
+    "dynamic": "mirrors separate MentalState and IntimacyState axes; first portable approximation",
+    "extra_social": "new independent Sims 4 integration controls",
+    "identity_intimacy": "mirrors original CharacterSchema.identity fields"
+  },
+  "dynamic_meters": [
+    {
+      "default": 8,
+      "id": "general_arousal",
+      "label": "Celková tělesná aktivace – arousal",
+      "max": 100,
+      "min": 0,
+      "section": "physiology",
+      "tau_minutes": 40
+    },
+    {
+      "default": 0,
+      "id": "positive_arousal",
+      "label": "Příjemná aktivace / vzrušení (ne sexuální)",
+      "max": 100,
+      "min": 0,
+      "section": "physiology",
+      "tau_minutes": 90
+    },
+    {
+      "default": 0,
+      "id": "stress",
+      "label": "Stres",
+      "max": 100,
+      "min": 0,
+      "section": "physiology",
+      "tau_minutes": 220
+    },
+    {
+      "default": 0,
+      "id": "perceived_threat",
+      "label": "Subjektivní vnímaná hrozba",
+      "max": 1,
+      "min": 0,
+      "section": "physiology",
+      "tau_minutes": 25
+    },
+    {
+      "adult_only": true,
+      "default": 0,
+      "id": "sexual_arousal",
+      "label": "Sexuální vzrušení (není souhlas)",
+      "max": 100,
+      "min": 0,
+      "section": "adult_intimacy",
+      "tau_minutes": 160
+    },
+    {
+      "adult_only": true,
+      "default": 0,
+      "id": "sexual_preoccupation",
+      "label": "Zaměstnání mysli sexuálními podněty",
+      "max": 100,
+      "min": 0,
+      "section": "adult_intimacy",
+      "tau_minutes": 220
+    }
+  ],
+  "emotion_events": {
+    "activity_bad": {
+      "disappointment": 10.0,
+      "frustration": 9.0
+    },
+    "activity_good": {
+      "excitement": 5.0,
+      "frustration": -4.0,
+      "joy": 8.0
+    },
+    "apology_accepted": {
+      "anger": -8.0,
+      "calm": 7.0,
+      "guilt": -7.0,
+      "hope": 12.0,
+      "safety": 9.0
+    },
+    "apology_partial": {
+      "anger": -3.0,
+      "hope": 5.0,
+      "uncertainty": 5.0
+    },
+    "apology_rejected": {
+      "disappointment": 12.0,
+      "sadness": 11.0,
+      "shame": 7.0,
+      "uncertainty": 7.0
+    },
+    "argue": {
+      "anger": 16.0,
+      "fear": 4.0,
+      "frustration": 13.0,
+      "sadness": 6.0,
+      "safety": -10.0
+    },
+    "awkward": {
+      "frustration": 3.0,
+      "shame": 5.0,
+      "uncertainty": 9.0
+    },
+    "chat": {
+      "calm": 2.0,
+      "hope": 3.0,
+      "joy": 10.0,
+      "safety": 4.0
+    },
+    "comforted_other": {
+      "compassion": 13.0,
+      "hope": 4.0
+    },
+    "confided": {
+      "calm": 9.0,
+      "hope": 12.0,
+      "loneliness": -10.0,
+      "sadness": -6.0,
+      "safety": 14.0
+    },
+    "dismissed": {
+      "loneliness": 12.0,
+      "sadness": 14.0,
+      "safety": -14.0,
+      "shame": 9.0,
+      "uncertainty": 13.0
+    },
+    "envy": {
+      "envy": 14.0,
+      "uncertainty": 2.0
+    },
+    "friction": {
+      "anger": 10.0,
+      "frustration": 14.0
+    },
+    "helped": {
+      "calm": 12.0,
+      "fear": -10.0,
+      "hope": 15.0,
+      "safety": 18.0,
+      "uncertainty": -10.0
+    },
+    "insulted": {
+      "anger": 20.0,
+      "sadness": 14.0,
+      "safety": -14.0,
+      "shame": 12.0
+    },
+    "insulted_other": {
+      "anger": 7.0,
+      "guilt": 9.0
+    },
+    "jealousy": {
+      "fear": 9.0,
+      "jealousy": 21.0,
+      "uncertainty": 12.0
+    },
+    "life_bad": {
+      "disappointment": 13.0,
+      "sadness": 12.0,
+      "uncertainty": 6.0
+    },
+    "life_good": {
+      "excitement": 9.0,
+      "hope": 9.0,
+      "joy": 13.0
+    },
+    "misunderstanding": {
+      "disappointment": 7.0,
+      "frustration": 9.0,
+      "uncertainty": 14.0
+    },
+    "panic_end": {
+      "calm": 7.0,
+      "fear": -12.0
+    },
+    "panic_start": {
+      "fear": 17.0,
+      "overload": 10.0
+    },
+    "rejection_perceived": {
+      "fear": 11.0,
+      "sadness": 10.0,
+      "safety": -10.0,
+      "uncertainty": 23.0
+    },
+    "rejection_real": {
+      "fear": 11.0,
+      "hope": -12.0,
+      "loneliness": 17.0,
+      "sadness": 23.0,
+      "safety": -12.0
+    },
+    "shared": {
+      "calm": 6.0,
+      "joy": 8.0,
+      "loneliness": -7.0,
+      "safety": 8.0
+    }
+  },
+  "emotions": [
+    {
+      "default": 0.0,
+      "id": "sadness",
+      "label": "Smutek",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 500.0
+    },
+    {
+      "default": 0.0,
+      "id": "anger",
+      "label": "Vztek",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 140.0
+    },
+    {
+      "default": 0.0,
+      "id": "fear",
+      "label": "Strach",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 120.0
+    },
+    {
+      "default": 0.0,
+      "id": "uncertainty",
+      "label": "Nejistota",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 320.0
+    },
+    {
+      "default": 8.0,
+      "id": "joy",
+      "label": "Radost",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 210.0
+    },
+    {
+      "default": 0.0,
+      "id": "loneliness",
+      "label": "Osamělost",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 650.0
+    },
+    {
+      "default": 0.0,
+      "id": "shame",
+      "label": "Stud",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 440.0
+    },
+    {
+      "default": 0.0,
+      "id": "guilt",
+      "label": "Vina",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 680.0
+    },
+    {
+      "default": 22.0,
+      "id": "hope",
+      "label": "Naděje",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 720.0
+    },
+    {
+      "default": 35.0,
+      "id": "safety",
+      "label": "Pocit bezpečí",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 530.0
+    },
+    {
+      "default": 0.0,
+      "id": "frustration",
+      "label": "Frustrace",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 160.0
+    },
+    {
+      "default": 0.0,
+      "id": "disappointment",
+      "label": "Zklamání",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 430.0
+    },
+    {
+      "default": 0.0,
+      "id": "jealousy",
+      "label": "Žárlivost",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 360.0
+    },
+    {
+      "default": 0.0,
+      "id": "envy",
+      "label": "Závist",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 360.0
+    },
+    {
+      "default": 18.0,
+      "id": "calm",
+      "label": "Klid",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 250.0
+    },
+    {
+      "default": 0.0,
+      "id": "excitement",
+      "label": "Nadšení",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 80.0
+    },
+    {
+      "default": 0.0,
+      "id": "emotional_numbness",
+      "label": "Citová otupělost",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 900.0
+    },
+    {
+      "default": 0.0,
+      "id": "overload",
+      "label": "Emoční zahlcení",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 160.0
+    },
+    {
+      "default": 0.0,
+      "id": "compassion",
+      "label": "Soucit",
+      "max": 100.0,
+      "min": 0.0,
+      "tau_minutes": 360.0
+    }
+  ],
+  "extension_version": 2,
+  "generated_utc": "2026-10-30T12:26:39",
+  "legacy_traits": [
+    "lenoch",
+    "aktivni",
+    "pedant",
+    "spolecensky",
+    "samotar",
+    "gurman",
+    "hravy",
+    "knihomol",
+    "optimista",
+    "brucoun",
+    "zarlivy",
+    "vznetlivy",
+    "cynik",
+    "impulzivni",
+    "uzkostlivy"
+  ],
+  "memory_counters": {
+    "apology": [
+      "grievance",
+      "insult",
+      "complaint",
+      "misunderstanding",
+      "trust_breach",
+      "humiliation",
+      "pressure"
+    ],
+    "insult": [
+      "shared_moment",
+      "pleasant_talk"
+    ],
+    "pleasant_talk": [
+      "misunderstanding",
+      "complaint"
+    ],
+    "pressure": [
+      "shared_moment",
+      "pleasant_talk",
+      "support"
+    ],
+    "shared_moment": [
+      "complaint",
+      "misunderstanding",
+      "grievance"
+    ],
+    "support": [
+      "trust_breach",
+      "rejection",
+      "grievance"
+    ],
+    "trust_breach": [
+      "support"
+    ]
+  },
+  "memory_kinds": {
+    "apology": {
+      "charge": 0.6,
+      "label": "omluvil(a) se mi",
+      "tau_days": 9.0
+    },
+    "complaint": {
+      "charge": -0.35,
+      "label": "štvalo mě, co dělá",
+      "tau_days": 2.0
+    },
+    "conflict_seen": {
+      "charge": -0.3,
+      "label": "viděl(a) jsem, jak se hádá",
+      "tau_days": 3.0
+    },
+    "grievance": {
+      "charge": -0.8,
+      "label": "ublížil(a) mi",
+      "tau_days": 6.0
+    },
+    "humiliation": {
+      "charge": -0.8,
+      "label": "zesměšnil(a) mě před ostatními",
+      "tau_days": 8.0
+    },
+    "insult": {
+      "charge": -1.0,
+      "label": "urazil(a) mě",
+      "tau_days": 8.0
+    },
+    "misunderstanding": {
+      "charge": -0.3,
+      "label": "nepochopili jsme se",
+      "tau_days": 2.0
+    },
+    "pleasant_talk": {
+      "charge": 0.3,
+      "label": "příjemně jsme si popovídali",
+      "tau_days": 2.0
+    },
+    "pressure": {
+      "charge": -0.85,
+      "label": "tlačil(a) na mě",
+      "tau_days": 9.0
+    },
+    "rejection": {
+      "charge": -0.6,
+      "label": "odmítl(a) mě",
+      "tau_days": 5.0
+    },
+    "shared_moment": {
+      "charge": 0.6,
+      "label": "měli jsme spolu hezkou chvíli",
+      "tau_days": 5.0
+    },
+    "support": {
+      "charge": 0.9,
+      "label": "stál(a) při mně",
+      "tau_days": 10.0
+    },
+    "trust_breach": {
+      "charge": -0.9,
+      "label": "odbyl(a) mě, když jsem se svěřil(a)",
+      "tau_days": 12.0
+    }
+  },
+  "name": "Life Simulator Psychology TS4 Core",
+  "privacy": "per-Sim local state; no personal player data in catalog",
+  "slider_definitions": [
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Lenost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.lenoch",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Aktivita",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.aktivni",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Pořádkumilovnost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.pedant",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Společenskost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.spolecensky",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Potřeba samoty",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.samotar",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Gurmánství",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.gurman",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hravost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.hravy",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Záliba ve čtení",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.knihomol",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Optimismus",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.optimista",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Podrážděnost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.brucoun",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Žárlivost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.zarlivy",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Vznětlivost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.vznetlivy",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Cynismus",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.cynik",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Impulzivita",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.impulzivni",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Úzkostlivost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.trait_levels.uzkostlivy",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Poctivost",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.hexaco.honesty",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Emocionalita",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.hexaco.emotionality",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Extraverze",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.hexaco.extraversion",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Přívětivost",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.hexaco.agreeableness",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Svědomitost",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.hexaco.conscientiousness",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Otevřenost",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.hexaco.openness",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Změna (−) ↔ tradice (+)",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.worldview.tradition",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Nedůvěra (−) ↔ důvěra v instituce a pravidla (+)",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.worldview.institutions",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Každý sám za sebe (−) ↔ komunita (+)",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.worldview.community",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Prožitky (−) ↔ hmotné jistoty (+)",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.worldview.materialism",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Smysl si dělám sám (−) ↔ hlubší duchovní smysl (+)",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.worldview.meaning",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Svět jde z kopce (−) ↔ svět se zlepšuje (+)",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.worldview.optimism",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Práce není všechno (−) ↔ práce jako povinnost a čest (+)",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.worldview.work",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Rodina nemusí být základ (−) ↔ rodina je základ (+)",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.worldview.family",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Opatrnost (−) ↔ odvaha riskovat (+)",
+      "max": 1.0,
+      "min": -1.0,
+      "path": "personality.worldview.risk",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hodnota: poctivost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.values.honesty",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hodnota: loajalita",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.values.loyalty",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hodnota: férovost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.values.fairness",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hodnota: svoboda",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.values.freedom",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hodnota: bezpečí",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.values.security",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hodnota: úspěch",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.values.achievement",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hodnota: péče o druhé",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.values.care",
+      "private": true
+    },
+    {
+      "default": 0.5,
+      "kind": "slider",
+      "label": "opinion_certainty",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "personality.opinion_certainty",
+      "private": true
+    },
+    {
+      "default": false,
+      "kind": "bool",
+      "label": "voice_opinions",
+      "path": "personality.voice_opinions",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "self_defectiveness",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.self_defectiveness",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Sklon k závislosti",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.predispositions.addiction",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Úzkostná porucha",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.predispositions.anxiety",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Depresivní porucha",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.predispositions.depression",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Obsedantně-kompulzivní porucha",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.predispositions.ocd",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Sklon k psychotickému prožívání",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.predispositions.psychosis",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Sociální úzkostná porucha",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.predispositions.social_anxiety",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Citlivost na hrozby",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.threat_sensitivity",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hypervigilance (zvýšená ostražitost)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.hypervigilance",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Očekávání sociálního odmítnutí",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.social_threat",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Emoční citlivost na odmítnutí",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.rejection_reactivity",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Impulzivní reagování",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.impulsivity",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Schopnost regulace emocí",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.regulation_capacity",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Potřeba předvídatelnosti",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.predictability_need",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hypersenzitivita (smyslová citlivost)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.sensory_sensitivity",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Obvyklá energie",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.energy_baseline",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Citlivost na odměnu a radost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.reward_sensitivity",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Kognitivní flexibilita",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.dispositions.cognitive_flexibility",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Těkavá pozornost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.attention_drift",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Přetížení pracovní paměti",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.working_memory",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Obtížné zahájení úkolů",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.task_initiation",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Impulzivní jednání (nejdřív udělat)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.action_impulsivity",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hyperfokus (silná stránka)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.hyperfocus",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Časová slepota (vnímání času)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.time_blindness",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Citlivost na zvuky",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.sens_sound",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Citlivost na světlo",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.sens_light",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Citlivost na dotek a blízkost lidí",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.sens_touch",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Sociální vyčerpání (energie na lidi)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.social_energy",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Hloubka zájmu (monotropní zájem, silná stránka)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.interest_depth",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Přímá a doslovná komunikace",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.direct_communication",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Maskování – cena za přizpůsobování se",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.masking_cost",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Sklon k tikům",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.tic_tendency",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Čtení a psaní stojí víc úsilí",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.neuro.reading_effort",
+      "private": true
+    },
+    {
+      "default": 0.5,
+      "kind": "slider",
+      "label": "Paměť: jak dlouho si věci pamatuje",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.memory.retention",
+      "private": true
+    },
+    {
+      "default": 0.5,
+      "kind": "slider",
+      "label": "Paměť: jak přesně si vybaví, co se stalo",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.memory.precision",
+      "private": true
+    },
+    {
+      "default": 0.5,
+      "kind": "slider",
+      "label": "Paměť: jak silně si nese emoce z minulých událostí",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.memory.emotional_weight",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Sklon k výkyvům nálady (epizody nahoru i dolů)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.mood.bipolar_tendency",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Jak vysoko může zvýšená fáze vystoupat (hypomanie → mánie)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.mood.elevation_ceiling",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Rychlé a mělčí střídání nálad",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.mood.cycling",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Dlouhodobě nízká nálada (bez epizod)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.mood.chronic_low",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Jak moc nálada reaguje na nedostatek spánku",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.mood.sleep_sensitivity",
+      "private": true
+    },
+    {
+      "default": 0.5,
+      "kind": "slider",
+      "label": "Sklon přemítat dokola (ruminace)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.thoughts.rumination",
+      "private": true
+    },
+    {
+      "default": 0.5,
+      "kind": "slider",
+      "label": "Sklon k starostem o budoucnost",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.thoughts.worry",
+      "private": true
+    },
+    {
+      "default": 0.5,
+      "kind": "slider",
+      "label": "Nadějné a vlídné myšlenky",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.thoughts.hope",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Citlivost na opuštění a emoční výkyvy",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.accents.abandonment",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Podezíravost a nedůvěra",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.accents.suspicious",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Potřeba pozornosti",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.accents.attention",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Perfekcionismus a rigidita",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.accents.perfectionism",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Vyhýbavost a zábrany (strach z kritiky)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.accents.avoidance",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Závislost na druhých",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.accents.dependency",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Grandiozita a potřeba obdivu",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.accents.grandiosity",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Odstup a citový chlad",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.accents.detachment",
+      "private": true
+    },
+    {
+      "default": false,
+      "kind": "bool",
+      "label": "accent_labels",
+      "path": "mind.accent_labels",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Zvyk: káva",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.substances.caffeine",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Zvyk: cigarety",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.substances.nicotine",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Zvyk: alkohol",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.substances.alcohol",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Zvyk: Mlha (tlumivá látka)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.substances.sedative",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Zvyk: Jiskra (povzbuzující látka)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.substances.stimulant",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Zvyk: Útlum (tlumivý lék proti bolesti)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.substances.painkiller",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Zvyk: hraní her",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.substances.gaming",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Zvyk: sázení",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.substances.gambling",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Sklon k neobvyklým vjemům (hlasy, stíny)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.psychosis.hallucination",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Sklon k přesvědčení, že mi někdo chce ublížit",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.psychosis.persecutory",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Sklon k přesvědčení o výjimečném poslání",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.psychosis.grandiose",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Sklon vztahovat si dění kolem k sobě",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.psychosis.reference",
+      "private": true
+    },
+    {
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Náhled – schopnost tušit, že jde o nemoc",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.psychosis.insight",
+      "private": true
+    },
+    {
+      "default": false,
+      "kind": "bool",
+      "label": "morning_worse",
+      "path": "mind.morning_worse",
+      "private": true
+    },
+    {
+      "adult_only": false,
+      "default": 0.5,
+      "kind": "slider",
+      "label": "Ochota porozumět druhému i při nesouhlasu",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.social.understanding_willingness",
+      "private": true,
+      "section": "social",
+      "source": "sims4_extension"
+    },
+    {
+      "adult_only": false,
+      "default": 0.5,
+      "kind": "slider",
+      "label": "Schopnost zvažovat pohled druhého člověka",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.social.perspective_taking",
+      "private": true,
+      "section": "social",
+      "source": "sims4_extension"
+    },
+    {
+      "adult_only": false,
+      "default": 0.5,
+      "kind": "slider",
+      "label": "Empatický zájem o prožívání druhého",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "mind.social.empathic_concern",
+      "private": true,
+      "section": "social",
+      "source": "sims4_extension"
+    },
+    {
+      "adult_only": true,
+      "default": 0.5,
+      "kind": "slider",
+      "label": "Libido (dlouhodobá sexuální touha)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "identity.libido",
+      "private": true,
+      "section": "adult_intimacy",
+      "source": "sims4_extension"
+    },
+    {
+      "adult_only": true,
+      "default": 0.0,
+      "kind": "slider",
+      "label": "Obtíže s regulací sexuálního puzení (není diagnóza)",
+      "max": 1.0,
+      "min": 0.0,
+      "path": "identity.drive_dysregulation",
+      "private": true,
+      "section": "adult_intimacy",
+      "source": "sims4_extension"
+    },
+    {
+      "adult_only": true,
+      "default": false,
+      "kind": "bool",
+      "label": "Asexualita (nezávislá na libidu)",
+      "path": "identity.asexual",
+      "private": true,
+      "section": "adult_intimacy",
+      "source": "godot_identity"
+    },
+    {
+      "adult_only": true,
+      "default": false,
+      "kind": "bool",
+      "label": "Aromanticita (nezávislá na sexualitě)",
+      "path": "identity.aromantic",
+      "private": true,
+      "section": "adult_intimacy",
+      "source": "godot_identity"
+    }
+  ],
+  "source_schema_version": 20,
+  "version": "0.1.0",
+  "worldview_topic_values": {
+    "community": "care",
+    "family": "loyalty",
+    "institutions": "fairness",
+    "materialism": "achievement",
+    "meaning": "care",
+    "optimism": "security",
+    "risk": "freedom",
+    "tradition": "security",
+    "work": "achievement"
+  },
+  "worldview_topics": [
+    "tradition",
+    "institutions",
+    "community",
+    "materialism",
+    "meaning",
+    "optimism",
+    "work",
+    "family",
+    "risk"
+  ],
+  "worldview_values": [
+    "honesty",
+    "loyalty",
+    "fairness",
+    "freedom",
+    "security",
+    "achievement",
+    "care"
+  ]
+}

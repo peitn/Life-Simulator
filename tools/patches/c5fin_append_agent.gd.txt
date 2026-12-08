@@ -1,0 +1,83 @@
+
+
+# ---------------------------------------------------------------- C5-fin: oblečení podle situace
+
+## První nastavení po vytvoření postavy (po obnově ze save se stav nepřepisuje).
+func _outfit_init() -> void:
+	outfit.ensure(OutfitSituation.base_from_look(look))
+	_outfit_apply()
+
+
+## Promítne aktivní sadu do replikované vlastnosti a vizuálu (vizuál ji drží i při živé úpravě vzhledu).
+func _outfit_apply() -> void:
+	net_outfit = outfit.active
+	if visual != null and is_instance_valid(visual) and visual.has_method("set_outfit"):
+		visual.set_outfit(outfit.active)
+
+
+## Šance, že postava dnes ráno zůstane v pyžamu: symptom deprese (ztráta energie, zátěž), ne povaha ani
+## identita. Bez tématu duševního zdraví (nastavení obsahu) vždy 0.
+func outfit_stuck_chance() -> float:
+	if mental == null or not bool(mental_cfg().get("conditions", true)):
+		return 0.0
+	var dep = mental.get("dep")
+	if dep == null:
+		return 0.0
+	var c: float = 0.9 * maxf(0.0, 0.85 - float(dep.vigour)) + 0.5 * maxf(0.0, float(dep.burden) - 0.45)
+	return clampf(c, 0.0, OutfitSituation.STUCK_MAX)
+
+
+## Deterministický „hod“ pro ranní převlékání (nebere čísla z RNG postavy – jinak by se posunuly všechny
+## pozdější náhodné volby a s nimi uložené referenční běhy simulace).
+func _outfit_roll(day: int) -> float:
+	return float(hash("%s:outfit:%d" % [String(name), day]) & 0xFFFF) / 65535.0
+
+
+func _outfit_on_action_start() -> void:
+	if _clock == null:
+		return
+	outfit.set_base(OutfitSituation.base_from_look(look))
+	var day: int = _clock.get_day()
+	var stuck_chance := 0.0
+	if outfit.active == "spani" and OutfitSituation.need_for(current_action) == "":
+		stuck_chance = outfit_stuck_chance()
+	var res: Dictionary = outfit.on_action_start(current_action, _clock.get_hour(), day, stuck_chance, _outfit_roll(day))
+	if bool(res.get("stuck", false)):
+		mood.add_moodlet("v_pyzamu", "Nemá sílu se převléknout", "sklesly", -2.0, 360.0)
+		_detail_dirty = true
+	if bool(res.get("changed", false)):
+		_outfit_apply()
+		_detail_dirty = true
+
+
+## Dokončené ruční převlečení (dress_*) nebo návrat k oblékání podle situace (dress_auto).
+func _outfit_manual_finished(id: String) -> void:
+	var day: int = _clock.get_day() if _clock != null else 0
+	var was_stuck: bool = outfit.is_stuck(day)
+	var before: String = outfit.active
+	if id == OutfitSituation.AUTO_ACTION:
+		outfit.clear_manual(_clock.get_hour() if _clock != null else 12)
+	else:
+		outfit.set_manual(String(OutfitSituation.MANUAL_ACTIONS.get(id, "")))
+		# Převléknout se z pyžama v den, kdy to nešlo, je malé vítězství (žádná odměna za „správné“ oblečení).
+		if was_stuck and outfit.active != "spani":
+			mood.add_moodlet("prevleceni", "Aspoň převlečení se dnes povedlo", "spokojeny", 2.0, 180.0)
+	if outfit.active != before:
+		_outfit_apply()
+	_detail_dirty = true
+
+
+## Editor (živá úprava postavy) změnil vzhled: možná i výchozí sadu oblečení.
+func outfit_look_changed() -> void:
+	outfit.set_base(OutfitSituation.base_from_look(look))
+	_outfit_apply()
+
+
+## Uložený stav převlékání (GameSave). Neplatná data → postava začne ve výchozí sadě; vrací, zda šlo načíst.
+func restore_outfit(d: Variant) -> bool:
+	var ok: bool = outfit.from_dict(d)
+	if not ok:
+		outfit = OutfitSituation.new()
+		outfit.ensure(OutfitSituation.base_from_look(look))
+	_outfit_apply()
+	return ok

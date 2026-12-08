@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Life Simulator – psychologický editor pro The Sims 4</title>
+<style>
+:root{color-scheme:dark;--bg:#101421;--card:#1b2236;--text:#eaf0ff;--muted:#b0bdd7;--outline:#455373;--accent:#a49cff}
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);margin:0;line-height:1.45}
+main{max-width:1020px;margin:auto;padding:22px 14px 45px}h1{font-size:clamp(1.55rem,3vw,2.1rem)}h2{font-size:1.2rem;margin:0 0 8px}
+p{color:var(--muted)}.panel{background:var(--card);border:1px solid var(--outline);border-radius:14px;padding:18px;margin:15px 0}
+.actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center}button,input,select{font:inherit}
+button,.filelabel{padding:11px 14px;border:1px solid var(--outline);border-radius:10px;background:#303758;color:var(--text);cursor:pointer}
+button:hover,.filelabel:hover{background:#484672}input[type=text],input[type=search]{background:#101827;color:var(--text);border:1px solid #62708f;border-radius:8px;padding:11px;min-width:220px}
+input[type=range]{accent-color:var(--accent);width:100%;height:26px}
+input[type=number]{background:#101827;color:white;border:1px solid #60708d;width:78px;border-radius:7px;padding:6px}
+.row{border-top:1px solid #3c455b;padding:11px 2px;display:grid;grid-template-columns:minmax(180px,1fr) minmax(140px,2fr) 84px;align-items:center;gap:13px}
+.path{font-size:.76rem;color:var(--muted);overflow-wrap:anywhere}.summary{display:flex;gap:15px;flex-wrap:wrap}.summary span{background:#283249;border-radius:8px;padding:8px}
+.badge{border:1px solid #6d6088;border-radius:9px;padding:8px;font-size:.9rem;color:#dacdff}
+.muted{font-size:.86rem;color:var(--muted)}.checkrow{display:flex;align-items:center;gap:10px;margin:8px 0}button:focus,input:focus{outline:2px solid #c1baff}
+@media(max-width:620px){.row{grid-template-columns:1fr 78px;gap:3px}.row label{grid-column:1/-1}input[type=range]{grid-column:1}.panel{padding:12px}input[type=text],input[type=search]{min-width:0;width:100%}}
+</style></head><body><main>
+<h1>🧠 Life Simulator × The Sims 4</h1>
+<p>Samostatný editor psychologického profilu (prototyp). Všechna data se zpracovávají <strong>lokálně v tomto prohlížeči</strong>. Toto není přímo herní editor Sims 4 a žádná změna se sama do hry nepřenese.</p>
+<section class="panel"><h2>Profil Simíka</h2>
+<div class="actions"><label for="simid">Identifikátor Simíka</label><input id="simid" type="text" value="sim_1" maxlength="96" autocomplete="off">
+<button id="export">⬇ Exportovat profil JSON</button>
+<label class="filelabel" for="load">⬆ Načíst profil<input type="file" id="load" accept=".json,application/json" style="display:none"></label>
+<button id="reset">Obnovit výchozí</button></div>
+<div class="checkrow"><label><input id="adult" type="checkbox"> Profil dospělé postavy (18+) – zpřístupnit intimní hodnoty</label>
+<label for="age">Věk</label><input type="number" id="age" min="18" max="95" step="1" value="18" aria-label="Věk dospělé postavy"></div>
+<p class="muted">Věkový údaj z tohoto editoru je pouze deklarace profilu; skutečný mod musí ověřit věkovou kategorii v The Sims 4. Sexuální vzrušení, libido ani preference samy o sobě nikdy neznamenají souhlas.</p>
+<div class="actions"><label for="crisis_content">Citlivá psychická témata (panika, SH)</label>
+<select id="crisis_content" aria-label="Režim citlivých témat">
+<option value="off">Vypnuto</option>
+<option value="muted" selected>Zmírněné (výchozí)</option>
+<option value="full">Závažná témata, pouze mimo obraz (18+)</option></select></div>
+<p class="muted">Panická ataka vzniká kombinací intenzivního strachu, tělesné aktivace a individuální citlivosti. SH má pouze neexplicitní zobrazení mimo obraz, nenabízí herní odměnu ani automatickou akci a nikdy neobsahuje návodné detaily.</p>
+<p class="muted">Po exportu se vytvoří profile_patch.json. Pro testované příkazy Sims 4 ho musíš ručně vložit do datové složky modu. Tady si můžeš nastavit <strong>všechny dostupné osy</strong> ze schématu Life Simulatoru.</p><div id="status" role="status" aria-live="polite"></div></section>
+<section class="panel"><h2>Katalog a vyhledávání</h2><div class="summary" id="counts"></div>
+<div class="actions" style="margin-top:13px"><input id="search" type="search" placeholder="Hledat: odmítnutí, HEXACO, paměť…" aria-label="Vyhledat osu">
+<select id="section" aria-label="Kategorie"><option value="">Všechny kategorie</option></select></div></section>
+<section class="panel"><h2>Kontinuální posuvníky</h2><div id="sliders"></div></section>
+<section class="panel"><h2>Přepínače psychiky</h2><div id="flags"></div></section>
+<section class="panel"><h2>Fyziologické a intimní ukazatele</h2>
+<p class="muted">Obecná aktivace ≠ sexuální vzrušení. Zobrazené intimní hodnoty lze měnit pouze po označení dospělé postavy.</p>
+<div id="meters"></div></section>
+<section class="panel"><h2>Aktuální emoční ukazatele</h2><p class="muted">Jde o aktuální vnitřní stav, nikoli neměnnou osobnost.</p><div id="emotions"></div></section>
+<p class="muted">Zdroj: aktuální CharacterSchema v20, EmotionalState a Worldview z Life Simulatoru. Závažnosti jsou fiktivní herní hodnoty, nikoli diagnózy. Při aktualizaci modu je možné katalog znovu vygenerovat.</p>
+</main><script>
+const CATALOG = __LIFESIM_CATALOG_JSON__;
+const sliders = CATALOG.slider_definitions.filter(x=>x.kind==='slider');
+const flags = CATALOG.slider_definitions.filter(x=>x.kind==='bool');
+const emotions = CATALOG.emotions;
+const meters = CATALOG.dynamic_meters||[];
+const meterMap=Object.fromEntries(meters.map(x=>[x.id,x]));
+const adultOk=()=>byId('adult').checked && Number.isInteger(Number(byId('age').value)) &&
+ Number(byId('age').value)>=18 && Number(byId('age').value)<=95;
+const sliderMap = Object.fromEntries(sliders.map(x=>[x.path,x]));
+const emotionMap = Object.fromEntries(emotions.map(x=>[x.id,x]));
+const state={sliders:{},flags:{},emotions:{},meters:{}};
+const byId=id=>document.getElementById(id);
+const status=t=>{byId('status').textContent=t;};
+const parts=new Set(sliders.map(x=>x.path.split('.').slice(0,2).join('.')));
+for(const p of [...parts].sort()){
+ const opt=document.createElement('option'); opt.value=p;opt.textContent=p;byId('section').append(opt);
+}
+function reset(){
+ for(const s of sliders)state.sliders[s.path]=s.default;
+ for(const s of flags)state.flags[s.path]=Boolean(s.default);
+ for(const e of emotions)state.emotions[e.id]=e.default;
+ for(const m of meters)state.meters[m.id]=m.default;
+ byId('adult').checked=false;byId('age').value=18;
+ byId('crisis_content').value='muted';
+ render();status('Výchozí hodnoty obnoveny.');
+}
+function makeSlider(item,current,update){
+ const line=document.createElement('div');line.className='row';
+ const label=document.createElement('label');label.textContent=item.label||item.path;label.htmlFor='slide_'+(item.path||item.id);
+ const desc=document.createElement('div');desc.className='path';desc.textContent=item.path||item.id;label.append(desc);
+ const input=document.createElement('input');input.id=label.htmlFor;input.type='range';input.min=item.min;input.max=item.max;input.step=(item.max-item.min>10?'1':'0.01');input.value=current;
+ const number=document.createElement('input');number.type='number';number.min=item.min;number.max=item.max;number.step=input.step;number.value=current;number.setAttribute('aria-label',label.textContent+' – hodnota');
+ const adultLocked=item.adult_only&&!adultOk();
+ if(adultLocked){input.disabled=true;number.disabled=true;label.title='Dostupné jen po potvrzení dospělé postavy.';}
+ const change=v=>{if(item.adult_only&&!adultOk())return;const n=Number(v);if(!Number.isFinite(n))return;const bounded=Math.min(item.max,Math.max(item.min,n));input.value=bounded;number.value=bounded;update(bounded);};
+ input.addEventListener('input',()=>change(input.value));number.addEventListener('change',()=>change(number.value));
+ line.append(label,input,number);return line;
+}
+function render(){
+ const full=byId('crisis_content').querySelector('option[value="full"]');
+ full.disabled=!adultOk();
+ if(!adultOk()&&byId('crisis_content').value==='full')byId('crisis_content').value='muted';
+ const query=byId('search').value.toLocaleLowerCase('cs');const group=byId('section').value;
+ const filtered=sliders.filter(s=>(!group||s.path.startsWith(group+'.'))&&
+ (s.path.toLocaleLowerCase('cs').includes(query)||(s.label||'').toLocaleLowerCase('cs').includes(query)));
+ byId('sliders').replaceChildren(...filtered.map(s=>makeSlider(s,state.sliders[s.path],v=>state.sliders[s.path]=v)));
+ const selectedFlags=flags.filter(f=>(!group||f.path.startsWith(group+'.'))&&(f.path.toLowerCase().includes(query)));
+ byId('flags').replaceChildren(...selectedFlags.map(f=>{
+  const row=document.createElement('label');row.className='checkrow';const checkbox=document.createElement('input');
+  checkbox.type='checkbox';checkbox.checked=state.flags[f.path];
+  checkbox.disabled=!!f.adult_only&&!adultOk();checkbox.addEventListener('change',()=>state.flags[f.path]=checkbox.checked);
+  row.append(checkbox,document.createTextNode(f.path));return row;
+ }));
+ const selectedEmotions=emotions.filter(e=>!group&&(e.label.toLocaleLowerCase('cs').includes(query)||e.id.includes(query)));
+ byId('emotions').replaceChildren(...selectedEmotions.map(e=>makeSlider(e,state.emotions[e.id],v=>state.emotions[e.id]=v)));
+ const selectedMeters=meters.filter(m=>(!group||m.section===group)&&
+   (m.label.toLocaleLowerCase('cs').includes(query)||m.id.includes(query)));
+ byId('meters').replaceChildren(...selectedMeters.map(m=>makeSlider(m,state.meters[m.id],v=>state.meters[m.id]=v)));
+ byId('counts').replaceChildren();
+ for(const t of [sliders.length+' posuvníků',flags.length+' přepínače',emotions.length+' emocí',
+ meters.length+' ukazatelů aktivace',
+ CATALOG.worldview_topics.length+' témat světonázoru',CATALOG.worldview_values.length+' hodnot']){
+  const tag=document.createElement('span');tag.textContent=t;byId('counts').append(tag);
+ }
+}
+byId('crisis_content').addEventListener('change',render);
+byId('adult').addEventListener('change',render);
+byId('age').addEventListener('change',render);
+byId('search').addEventListener('input',render);
+byId('section').addEventListener('change',render);
+byId('reset').addEventListener('click',()=>{if(confirm('Opravdu obnovit všechna výchozí nastavení?'))reset();});
+byId('export').addEventListener('click',()=>{
+ const id=byId('simid').value.trim();if(!id){status('Zadej identifikátor Simíka.');return;}
+ const patch={format:'lifesim-ts4-profile-v1',sim_id:id,
+  sliders:Object.fromEntries(Object.entries(state.sliders).filter(([k])=>!sliderMap[k].adult_only||adultOk())),
+  flags:Object.fromEntries(Object.entries(state.flags).filter(([k])=>!CATALOG.slider_definitions.find(x=>x.path===k).adult_only||adultOk())),
+  meters:Object.fromEntries(Object.entries(state.meters).filter(([k])=>!meterMap[k].adult_only||adultOk())),
+  emotions:state.emotions,worldview:{},values:{}};
+ if(adultOk())patch.adult_age=Number(byId('age').value);
+ patch.crisis_content=byId('crisis_content').value;
+ for(const [k,v] of Object.entries(state.sliders)){
+  if(k.startsWith('personality.worldview.'))patch.worldview[k.split('.').pop()]=v;
+  if(k.startsWith('personality.values.'))patch.values[k.split('.').pop()]=v;
+ }
+ const data=new Blob([JSON.stringify(patch,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(data);const a=document.createElement('a');a.href=url;a.download='profile_patch.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),2500);status('Soubor profile_patch.json byl připraven ke stažení.');
+});
+byId('load').addEventListener('change',async ev=>{
+ const f=ev.target.files[0];if(!f)return;
+ if(f.size>128*1024){status('Soubor překračuje bezpečnostní limit 128 kB.');return;}
+ try{
+  const o=JSON.parse(await f.text());if(o.format!=='lifesim-ts4-profile-v1')throw Error('Neznámý formát');
+  if(o.sim_id)byId('simid').value=String(o.sim_id).slice(0,96);
+  byId('adult').checked=Number.isInteger(o.adult_age)&&o.adult_age>=18&&o.adult_age<=95;
+  if(byId('adult').checked)byId('age').value=String(o.adult_age);
+  byId('crisis_content').value=['off','muted','full'].includes(o.crisis_content) ? o.crisis_content : 'muted';
+  for(const [k,v] of Object.entries(o.sliders||{})){
+   if(sliderMap[k]&&Number.isFinite(v))state.sliders[k]=Math.min(sliderMap[k].max,Math.max(sliderMap[k].min,v));
+  }
+  for(const [k,v] of Object.entries(o.flags||{})){
+   if(k in state.flags && typeof v==='boolean')state.flags[k]=v;
+  }
+  for(const [k,v] of Object.entries(o.meters||{})){
+   if(meterMap[k]&&Number.isFinite(v))state.meters[k]=Math.min(meterMap[k].max,Math.max(meterMap[k].min,v));
+  }
+  for(const [k,v] of Object.entries(o.emotions||{})){
+   if(emotionMap[k]&&Number.isFinite(v))state.emotions[k]=Math.min(100,Math.max(0,v));
+  }
+  render();status('Profil načten. Zkontroluj hodnoty před exportem.');
+ }catch(error){status('Profil se nepodařilo načíst: '+error.message);}
+});
+reset();
+</script></body></html>
