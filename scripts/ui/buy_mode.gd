@@ -498,7 +498,20 @@ func update_ghost() -> void:
 	if last_reason == "" and moving_uid == 0 and main.lot.items.size() >= LotGrid.MAX_ITEMS:
 		last_reason = "limit"
 	_ghost_mat.albedo_color = C_OK if last_reason == "" else C_BAD
-	_status.text = "" if last_reason == "" else String(LotGrid.REASON_TEXT.get(last_reason, ""))
+	if last_reason == "":
+		_status.text = _room_hint(Vector3(c.x, 0.0, c.y))
+		_status.add_theme_color_override("font_color", C_TEXT)
+	else:
+		_status.text = String(LotGrid.REASON_TEXT.get(last_reason, ""))
+		_status.add_theme_color_override("font_color", Color(0.95, 0.55, 0.45))
+
+
+## B5b: kam předmět přijde – místnost, plocha, prosvětlení a atmosféra (zdi stíní). Jen informace pro hráče.
+func _room_hint(p: Vector3) -> String:
+	if main == null or not main.has_method("room_info"):
+		return ""
+	var info: Dictionary = main.room_info(p)
+	return "" if info.is_empty() else "Místo: " + String(info.get("text", ""))
 
 
 # ---------------------------------------------------------------- akce

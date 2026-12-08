@@ -18,7 +18,9 @@ extends RefCounted
 ##   style       – jak ji LotFurnisher postaví z primitiv (když chybí model z Blenderu)
 ##   model       – jméno modelu v res://assets/models (AssetLibrary), "" = jen primitiva
 ##   color       – hlavní barva (hex)
-##   light       – true = položka svítí (OmniLight3D)
+##   light       – true = položka svítí (OmniLight3D); svítidlo pak musí mít:
+	##   lm / watt / kelvin / lamp – světelný tok (lm), příkon (W), teplota barvy (K) a druh "shade" | "bare" | "cool"
+	##                 (B5c, RoomLighting: osvětlenost místnosti, spotřeba, večerní nálada)
 ##
 ## Ceny ani kvalita nejsou kalibrované na reálný trh; jsou to herní hodnoty (docs/world-building.md).
 
@@ -110,10 +112,22 @@ const ITEMS := {
 		"use": [], "pose": [], "quality": 1.0, "appeal": -3, "place": "any",
 		"style": "trash", "model": "", "color": "#1a1a1c"},
 	# ---------------------------------------------------------------- osvětlení
+	"lamp_bare_bulb": {"name": "Lampa bez stínidla (žárovka 60 W)", "desc": "Stínidlo se ztratilo při stěhování. Svítí do očí a žere proud.", "cat": "lighting",
+		"price": 150, "w": 0.5, "d": 0.5, "h": 1.5, "tag": "", "cap": 0,
+		"use": [], "pose": [], "quality": 1.0, "appeal": -1, "place": "indoor",
+		"style": "lamp", "model": "", "color": "#3a3a3d", "light": true, "lm": 750, "watt": 60, "kelvin": 2700, "lamp": "bare"},
+	"lamp_table": {"name": "Stolní lampička", "desc": "Malý ostrov světla, kolem kterého se dá přežít večer.", "cat": "lighting",
+		"price": 490, "w": 0.5, "d": 0.5, "h": 0.55, "tag": "", "cap": 0,
+		"use": [], "pose": [], "quality": 1.0, "appeal": 1, "place": "indoor",
+		"style": "lamp", "model": "", "color": "#d8c29a", "light": true, "lm": 450, "watt": 6, "kelvin": 2700, "lamp": "shade"},
 	"lamp_floor": {"name": "Stojací lampa", "desc": "Teplé světlo na dlouhé večery.", "cat": "lighting",
 		"price": 1290, "w": 0.5, "d": 0.5, "h": 1.6, "tag": "", "cap": 0,
 		"use": [], "pose": [], "quality": 1.0, "appeal": 1, "place": "indoor",
-		"style": "lamp", "model": "", "color": "#c9b48a", "light": true},
+		"style": "lamp", "model": "", "color": "#c9b48a", "light": true, "lm": 1100, "watt": 13, "kelvin": 2700, "lamp": "shade"},
+	"lamp_led_cool": {"name": "LED stojací lampa (studená)", "desc": "Jako v kanceláři. Vidíš všechno, i to, co nechceš.", "cat": "lighting",
+		"price": 1890, "w": 0.5, "d": 0.5, "h": 1.8, "tag": "", "cap": 0,
+		"use": [], "pose": [], "quality": 1.0, "appeal": 0, "place": "indoor",
+		"style": "lamp", "model": "", "color": "#d6d9dc", "light": true, "lm": 2400, "watt": 22, "kelvin": 5000, "lamp": "cool"},
 	# ---------------------------------------------------------------- zahrada
 	"bench_garden": {"name": "Zahradní lavička", "desc": "Na kouření a dlouhé telefonáty.", "cat": "outdoor",
 		"price": 2490, "w": 1.5, "d": 0.75, "h": 0.85, "tag": "sofa", "cap": 2,
@@ -131,6 +145,7 @@ const ITEMS := {
 
 const ACTION_TAGS := ["bed", "sofa", "fridge", "stove", "shower", "tv", "bookshelf", "treadmill"]
 const PLACES := ["indoor", "outdoor", "any"]
+const LAMP_KINDS := ["shade", "bare", "cool"]
 const STYLES := ["mattress", "bed", "sofa", "armchair", "fridge", "hotplate", "stove", "shower", "crt", "tv",
 	"treadmill", "shelf", "plant", "rug", "trash", "lamp", "bench", "grill", "planter"]
 
@@ -197,4 +212,20 @@ static func validate(cell: float) -> Array:
 			errs.append("%s: koberec nemůže mít akce" % id)
 		if not Color.html_is_valid(String(it["color"])):
 			errs.append("%s: neplatná barva" % id)
+		if bool(it.get("light", false)):
+			for k in ["lm", "watt", "kelvin", "lamp"]:
+				if not it.has(k):
+					errs.append("%s: svítidlu chybí %s" % [id, k])
+			if it.has("lm") and (float(it["lm"]) < 100.0 or float(it["lm"]) > 6000.0):
+				errs.append("%s: lm mimo 100..6000" % id)
+			if it.has("watt") and (float(it["watt"]) < 1.0 or float(it["watt"]) > 150.0):
+				errs.append("%s: příkon mimo 1..150 W" % id)
+			if it.has("kelvin") and (float(it["kelvin"]) < 1800.0 or float(it["kelvin"]) > 6500.0):
+				errs.append("%s: teplota mimo 1800..6500 K" % id)
+			if it.has("lamp") and not LAMP_KINDS.has(String(it["lamp"])):
+				errs.append("%s: neznámý druh svítidla" % id)
+			if String(it["tag"]) != "" or String(it.get("layer", "solid")) == "floor":
+				errs.append("%s: svítidlo nemůže mít akce ani ležet jako koberec" % id)
+		elif it.has("lm") or it.has("watt") or it.has("kelvin") or it.has("lamp"):
+			errs.append("%s: parametry světla bez light = true" % id)
 	return errs

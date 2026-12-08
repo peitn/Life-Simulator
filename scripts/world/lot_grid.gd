@@ -428,6 +428,13 @@ func check(id: Variant, cx: Variant, cz: Variant, rot: Variant, ignore_uid: int 
 	var is_floor := Catalog.layer(sid) == "floor"
 	var all_in := true
 	var all_out := true
+	# B5c (7. 12. 2026): pro VNITŘNÍ vybavení je „uvnitř“ i místnost z postavených stěn (rooms_layout) – dřív šlo
+	# postel, lednici či lampu postavit jen do pevného domu a postavená přístavba zůstala prázdná. Venkovní věci
+	# smí do postavené místnosti dál: postavené místnosti nemají střechu (zahrada obehnaná zdí je taky „místnost“)
+	# a starší savy s lavičkou v ohradě se tak po načtení nevyřadí.
+	var room_of := PackedInt32Array()
+	if String(it["place"]) == "indoor" and not walls.is_empty():
+		room_of = rooms_layout()["of"]
 	for z in range(fp.position.y, fp.end.y):
 		for x in range(fp.position.x, fp.end.x):
 			var i := _idx(x, z)
@@ -435,7 +442,7 @@ func check(id: Variant, cx: Variant, cz: Variant, rot: Variant, ignore_uid: int 
 				return "blocked"
 			if _inside[i] == 1:
 				all_out = false
-			else:
+			elif i >= room_of.size() or room_of[i] <= 0:
 				all_in = false
 			if is_floor:
 				if _floor[i] != 0 and _floor[i] != ignore_uid:
@@ -1689,6 +1696,165 @@ func sorted_uids() -> Array:
 	var u := items.keys()
 	u.sort()
 	return u
+
+
+# ---------------------------------------------------------------- B5b místnosti (atmosféra, denní světlo)
+
+## B5b (5. 12. 2026): segmentace parcely na místnosti pro atmosféru a denní světlo. Místnost = souvislá
+## oblast buněk ohraničená postavenými stěnami, když jsou VŠECHNY dveře zavřené (na rozdíl od enclosing_door,
+## které hledá jedny dveře pro soukromí). Oblast, ze které se dá dojít na ulici, je „venku“ (0) – sem patří i
+## otevřený půdorys pevného domu (ten řeší RoomAtmosphere podle Places). Statické buňky (zdi domu, stromy,
+## linka) oblast nepropouštějí, průchozí koridory ano – místnost přistavená ke zdi domu zůstane uzavřená.
+## Výsledek je v cache podle revize parcely; volající ho jen čtou.
+var _rooms_key := ""
+var _rooms_rev_key := ""
+var _room_of := PackedInt32Array()
+var _rooms: Dictionary = {}
+
+
+func _room_passable(i: int) -> bool:
+	return _static[i] == 0 or _keepout[i] == 1
+
+
+## {"of": PackedInt32Array (buňka -> id místnosti, 0 = venku), "rooms": {id: {cells, min, glass, glass_eff, windows}}}
+## glass = plocha skla oken místnosti (m²), glass_eff = sklo vážené tím, kam okno vede (ven 1, do jiné místnosti 0,5).
+func rooms_layout() -> Dictionary:
+	# Rychlá cesta: revize se nezměnila. revision roste i při změně peněz (účty, nákup dekorace) – pak se ověří
+	# levný podpis stěn a otvorů (≤ 128 + 64 záznamů) a drahý flood fill se zopakuje jen při změně stavby
+	# (audit Gemini 5. 12. večer).
+	var rev_key := "%d:%d" % [revision, _layout_serial]
+	if rev_key == _rooms_rev_key:
+		return {"of": _room_of, "rooms": _rooms}
+	var key := _rooms_signature()
+	_rooms_rev_key = rev_key
+	if key == _rooms_key:
+		return {"of": _room_of, "rooms": _rooms}
+	var n := gw * gh
+	_room_of = PackedInt32Array()
+	_room_of.resize(maxi(n, 0))
+	_room_of.fill(0)
+	_rooms = {}
+	if n > 0 and not walls.is_empty() and _static.size() == n:
+		_room_of.fill(-1)
+		# Hrany ze všech stěn bez mezer pro dveře (všechny dveře zavřené, bez ohledu na zámky a pohled).
+		_hedge = PackedByteArray()
+		_hedge.resize(gw * (gh + 1))
+		_hedge.fill(0)
+		_vedge = PackedByteArray()
+		_vedge.resize((gw + 1) * gh)
+		_vedge.fill(0)
+		for wid in walls:
+			_stamp_edges(walls[wid], [])
+		var comp := 0
+		for start in n:
+			if _room_of[start] != -1:
+				continue
+			if not _room_passable(start):
+				_room_of[start] = 0
+				continue
+			comp += 1
+			var queue := PackedInt32Array([start])
+			_room_of[start] = comp
+			var outside := false
+			var mn := start
+			var head := 0
+			while head < queue.size():
+				var i := queue[head]
+				head += 1
+				var cx := i % gw
+				var cz := i / gw
+				if not outside and (cx == 0 or cz == 0 or cx == gw - 1 or cz == gh - 1) and _street_open(cx, cz):
+					outside = true
+				for j in _open_neighbors(i):
+					if _room_of[j] == -1 and _room_passable(j):
+						_room_of[j] = comp
+						queue.append(j)
+						mn = mini(mn, j)
+			if outside:
+				for i2 in queue:
+					_room_of[i2] = 0
+			else:
+				_rooms[comp] = {"cells": queue.size(), "min": mn, "glass": 0.0, "glass_eff": 0.0, "windows": 0}
+		_build_edges({})
+		# Okna: každé okno svítí do místností po obou stranách, které nejsou totéž.
+		for oid in sorted_oids():
+			var o: Dictionary = openings[oid]
+			var kind := String(o["kind"])
+			if is_door(kind) or not walls.has(int(o["wid"])):
+				continue
+			var sides := _opening_sides(walls[int(o["wid"])], int(o["at"]), opening_cells(kind))
+			var ra := _room_of_cells(sides[0])
+			var rb := _room_of_cells(sides[1])
+			if ra == rb:
+				continue
+			var glass := float(opening_cells(kind)) * CELL * maxf(float(OPENINGS[kind]["head"]) - float(OPENINGS[kind]["sill"]), 0.0)
+			for pair in [[ra, rb], [rb, ra]]:
+				var r: int = pair[0]
+				if r > 0 and _rooms.has(r):
+					var rec: Dictionary = _rooms[r]
+					rec["glass"] = float(rec["glass"]) + glass
+					rec["glass_eff"] = float(rec["glass_eff"]) + glass * (1.0 if int(pair[1]) == 0 else 0.5)
+					rec["windows"] = int(rec["windows"]) + 1
+	_rooms_key = key
+	return {"of": _room_of, "rooms": _rooms}
+
+
+## Podpis stavby pro cache místností: rozměry mřížky, statická vrstva (_layout_serial) a seřazené stěny a otvory.
+func _rooms_signature() -> String:
+	var parts := PackedStringArray([str(gw), str(gh), str(_layout_serial)])
+	for wid in sorted_wids():
+		var w: Dictionary = walls[wid]
+		parts.append("w%d,%d,%d,%d" % [int(w["x0"]), int(w["z0"]), int(w["x1"]), int(w["z1"])])
+	for oid in sorted_oids():
+		var o: Dictionary = openings[oid]
+		parts.append("o%d,%s,%d" % [int(o["wid"]), String(o["kind"]), int(o["at"])])
+	return "|".join(parts)
+
+
+## Buňky těsně po obou stranách otvoru [at, at + cells): [strana −, strana +] (mimo mřížku = Vector2i(-1, -1)).
+func _opening_sides(w: Dictionary, at: int, cells: int) -> Array:
+	var a: Array = []
+	var b: Array = []
+	var x0 := mini(int(w["x0"]), int(w["x1"]))
+	var z0 := mini(int(w["z0"]), int(w["z1"]))
+	var horiz := int(w["z0"]) == int(w["z1"])
+	for i in range(at, at + cells):
+		var ca := Vector2i(x0 + i, z0 - 1) if horiz else Vector2i(x0 - 1, z0 + i)
+		var cb := Vector2i(x0 + i, z0) if horiz else Vector2i(x0, z0 + i)
+		a.append(ca if _in_grid(ca.x, ca.y) else Vector2i(-1, -1))
+		b.append(cb if _in_grid(cb.x, cb.y) else Vector2i(-1, -1))
+	return [a, b]
+
+
+## Místnost na jedné straně okna: první platná buňka, která do nějaké místnosti patří; mimo parcelu = venku (0).
+func _room_of_cells(cells: Array) -> int:
+	for c in cells:
+		var v := c as Vector2i
+		if v.x < 0:
+			continue
+		var r := _room_of[_idx(v.x, v.y)]
+		if r > 0:
+			return r
+	return 0
+
+
+## Id místnosti v bodě (x, z): 0 = venku / otevřený prostor / mimo parcelu.
+func room_at(p: Vector2) -> int:
+	if not is_finite(p.x) or not is_finite(p.y):
+		return 0
+	var lay := rooms_layout()
+	var c := cell_of_world(p)
+	if not _in_grid(c.x, c.y):
+		return 0
+	var of: PackedInt32Array = lay["of"]
+	var i := _idx(c.x, c.y)
+	return maxi(of[i], 0) if i < of.size() else 0
+
+
+## Záznam místnosti (kopie) nebo {}.
+func room_record(rid: int) -> Dictionary:
+	var lay := rooms_layout()
+	return (lay["rooms"] as Dictionary).get(rid, {}).duplicate()
 
 
 ## Atmosféra prostředí v bodě (x, z): vážený součet `appeal` koupených položek v okolí, ±APPEAL_CAP.

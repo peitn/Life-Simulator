@@ -327,3 +327,71 @@ saves migrate automatically; the migrated snapshot is validated again. Invalid o
 **Known limitations.** The broken state lives only on the authority: clients do not see it (the *Repair* button stays
 enabled and the server decides), and there is no broken-door visual yet. Ownership checks for forcing doors on other
 households' lots will be needed once the city has more lots. Wall cut-away by the camera is still to do.
+
+## Wall cutaway (B5a, 2 Dec 2026)
+
+`WallCutaway` (`scripts/world/wall_cutaway.gd`) lowers walls that would hide the selected character or the
+camera's focus point. It is client-side presentation only: collision, `LotGrid`, navigation, networking and
+saves do not change, and every player picks their own mode (`GameSettings.wall_mode`: `cut`, `down`, `full`;
+key **C**; *Settings → House walls*).
+
+Rule for the `cut` mode, in plan view: the wall lies between the camera and the focus, the sight line crosses the
+wall's line within 2.2 m of the wall segment (2.7 m while already lowered), and the wall hides at least 0.4 m of
+floor behind it as seen from the camera. A lowered wall stays down for 0.35 s after the condition ends and moves at
+7.5 m/s, so it does not flicker while a character walks.
+
+Lowering does not touch the wall's own meshes beyond their shadow mode: each visible piece switches to
+*shadows only* (so lighting inside the house does not change), and a clone of the same mesh, squashed from its
+bottom edge to the cut height, is shown instead. Thick pieces get a dark cap on top. Pieces entirely above the
+cut (headers, window glass) disappear. Door leaves keep their clones as children, so they still swing.
+
+Registered walls: the house walls and back windows (`WorldBuilder.cutaway_walls`), the hinged door modules, and
+every wall node built from `LotGrid` (re-registered when a door or window is added, dropped when demolished).
+The house's front and right walls are now full height; with the eight-bed annex the right wall stays low as the
+view into the annex corridor. Known limits: a long wall is lowered as a whole; no render inspection yet.
+
+## Rooms, daylight and room atmosphere (B5b, 5 Dec 2026)
+
+Before B5b, item appeal leaked through walls (a garden statue improved the mood in the bathroom) and the house had no notion of daylight. B5b adds rooms as regions, a daylight factor per region and an hourly effect on characters.
+
+**Rooms (`LotGrid.rooms_layout()`, `room_at()`, `room_record()`).** The lot is segmented by built walls with *all* doors treated as closed (locks and the navigation viewer are ignored). A connected area that cannot reach the street is a room; everything else is `0` (outside / open space, which also covers the open-plan fixed house). Static cells (house walls, trees, the counter) do not let the fill through, walkable keepout corridors do, so a room built against the house wall stays closed. Each window is assigned to the rooms on both sides: a window to the outside counts its full glass area, a window into another room counts half (borrowed light). The result is cached; because `revision` also changes with money, a cheap signature of walls and openings is checked first and the flood fill (≈10 ms on 80 × 80 cells) only reruns when the structure changes.
+
+**Regions (`scripts/world/room_atmosphere.gd`, pure functions).** `region_at(p, annex, lot, away)` returns `{key, kind, label, area, df}`: a built room (`room:<cell>`), the open-plan house (`house`; kitchen, living room, bedroom and front room share one region but keep their own labels), the bathroom, the annex rooms and corridor, `outside` or `away`.
+
+**Daylight.** `DF = clamp(effective glass area / floor area / 0.12, 0, 1)`; 0.12 is roughly windows at one eighth of the floor area, a common guideline for well-lit living rooms. Fixed values: the house (two 1.8 × 1.2 m windows on ~100 m²) DF ≈ 0.36, the bathroom 0 (no window), the annex rooms ≈ 0.5 and the corridor ≈ 0.8 (low partitions let light in from above). `sun(hour)` is 0 before 6:00 and after 20:00 and peaks at 13:00; light in a region = `DF × sun`, outside = `sun`.
+
+**Hourly effect (authority only, `main.room_atmosphere_hour`).**
+- Appeal is counted only from sources that "see" the character's region (items by the region of their centre, windows by the regions on both sides) – walls now block it. Only when something was bought or built, as before.
+- Awake in daylight (light ≥ 0.55): moodlet *Denní světlo* (+1.5) and a small reduction of depressive burden (0.0006 per hour, never below the baseline 0.05).
+- Three or more daytime hours in the dark (light < 0.12, e.g. a windowless bathroom): moodlet *Celý den v šeru* (−1.5 to −3) and a small increase of burden (0.0004 per hour), stopped at the content-settings cap (`Depression._cap`). Characters in a depressive episode react 1.5× more in both directions – a seasonal pattern, not a punishment, and the way out (going outside, a brighter room) is always available.
+- The dark streak belongs to one day: it resets at night; naps, sleep and time away from the lot do not count.
+- Crowding: three or more people with less than 3 m² each, or two people with less than 1.5 m² each, give *Jsme tu namačkaní* (up to −3.5). Only enclosed regions, never outside.
+- The effect is on by default in the real game and on dedicated servers (`room_light`); isolated headless tests keep it off unless they opt in, so calibrated household soaks are unchanged.
+
+**UI.** In buy mode the ghost of an item shows where it will stand: room, floor area, how bright it is and its (wall-aware) appeal, e.g. `obývák (otevřený dům) · 100 m² · středně světlá · atmosféra +3`. `main.room_info(p)` also works on clients from the public lot snapshot; it is informational only and never sent to the server.
+
+**Multiplayer.** Only the authority applies moodlets and burden; clients compute the same rooms from the replicated lot (tested: authority and `public_snapshot` give identical room maps). Nothing new is replicated or accepted from clients.
+
+**Known limitations.** Walls built inside the fixed house are recognised as rooms only if they close a space; the house's own fixed windows are not editable. Artificial light (lamps) does not count as daylight. The dark-hours streak is not saved (it restarts after loading, at most delaying the moodlet). Window orientation (north/south) and season are not modelled.
+
+Tests: `tests/test_room_atmosphere.tscn` (80 checks: sun and regions, hourly effect, crowding, rooms and windows, wall-aware appeal, authority/client determinism, save round-trip, cache on money changes, world integration, performance).
+
+
+### Artificial light (B5c, 7 Dec 2026)
+
+`scripts/world/room_lighting.gd` (pure, deterministic) gives every bought light fitting a luminous flux (lm), power draw (W), colour temperature (K) and a kind (`shade`, `bare` bulb, `cool` LED). The buy catalogue now has four fittings: a lamp with a bare 60 W bulb (150 kr, appeal −1), a table lamp (450 lm, 6 W), the warm floor lamp (1,100 lm, 13 W) and a cool 5,000 K LED floor lamp (2,400 lm, 22 W). The catalogue validator checks the ranges.
+
+- **Illuminance** of a region = Σ lm × 0.55 / floor area, counting only fittings in the same region (walls block light the same way they block appeal). The fixed house and annex have ceiling lights with fixed values (house 120 lx, bathroom 200 lx, annex room 100 lx). These are rough game estimates, not a lighting simulation.
+- **Switching**: fittings in a region are on when it is dusk or night (sun < 0.25) and at least one awake character on the lot is in that region. Sleeping characters and empty rooms leave the lights off. "Forgotten lights" are not modelled yet.
+- **No power** (the household's energy bill led to a disconnection, `HouseholdBills.power_off`): nothing lights up, not even the house's ceiling lights.
+- **Evening effect** (authority only, hourly, awake characters on the lot when the sun is below 0.35): two or more hours below 25 lx give *Večer potmě* (−1 to −1.5), or *Bez proudu – večer potmě* (−2 to −2.5) when the power is cut; a bare bulb dominating the light gives a mild *Holá žárovka* (−0.5); warm light from bought lamps in a sensible range (30–400 lx) gives *Útulné večerní světlo* (+1). The default house with its ceiling lights is neutral. Artificial light never replaces daylight and never touches depressive burden.
+- **Running cost**: lit bought fittings add weighted usage to the energy bill (`note_usage("light")`, 0.15 weighted minutes per minute per 100 W). A bare 60 W bulb five hours a day costs about 95 kr a week, the LED floor lamp about 20 kr – cheap to buy, expensive to run.
+- **Visuals**: `DayNight.apply_lamps()` lights each lamp only when its `lamp_on` meta is set and the household has power; the light colour comes from the colour temperature and its strength from the flux; a bare bulb is a glowing sphere without a shade.
+- **UI**: `room_info` adds an evening line (`večer útulně (~67 lx)`, `večer potmě`, `večer bez proudu`) to the buy-mode room description.
+- **Built rooms are indoors**: `LotGrid.check` now treats cells inside a room closed by built walls as indoors for `indoor` items (beds, fridges, lamps can finally go into a self-built room). Outdoor items may still be placed in built rooms, because built rooms have no roof (a walled yard is also a "room") and older saves keep their benches.
+
+**Multiplayer.** The server decides which lamps are lit and whether the household has power and sends `NetSession._s2c_lamps(uids, power_off)` to clients when it changes and to a player who joins. Clients validate the packet strictly (types, at most 64 unique positive ids) and only change visuals. A power cut is visible to everyone on the lot, just as a dark house is in reality; the reason (debt) and amounts are not sent.
+
+**Known limitations.** No light switches or forgotten lights; no outdoor lighting; no ceiling fittings for built rooms (lamps stand on the floor); lux values are rough estimates; the evening streak is not saved.
+
+Tests: `tests/test_room_lighting.tscn` (94 checks).

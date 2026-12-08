@@ -35,16 +35,25 @@ var _controls: Dictionary = {}
 var _labels: Dictionary = {}
 var _enum_buttons: Dictionary = {}
 var _loading := false
+## C6a: skupina → kontejner jiné záložky editoru. Hostovaná skupina se postaví přímo do hostitele
+## (vždy viditelná, s vlastním nadpisem); výběr kategorie nabízí jen zbylé skupiny. Jeden objekt editoru
+## dál drží všechny ovládací prvky, takže slider()/enum_button()/load_data() fungují beze změny.
+## Nastav PŘED přidáním do stromu.
+var group_hosts: Dictionary = {}
+var _title: Label
+var _help: Label
 
 func _ready() -> void:
     name = "AppearanceSliders"
     size_flags_horizontal = Control.SIZE_EXPAND_FILL
     var title := Label.new()
+    _title = title
     title.text = "Podrobný vzhled — proporce, obličej, pleť"
     title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     title.add_theme_font_size_override("font_size", 17)
     add_child(title)
     var help := Label.new()
+    _help = help
     help.text = "Posuvníky skutečně mění 3D model. Výchozí hodnoty se zachovají; změny lze vrátit zpět."
     help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     add_child(help)
@@ -53,12 +62,22 @@ func _ready() -> void:
     _group_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     add_child(_group_picker)
     for group in GROUP_ORDER:
-        _group_picker.add_item(GROUP_LABELS[group])
-        _group_picker.set_item_metadata(_group_picker.item_count-1, group)
+        var host: Node = group_hosts.get(group)
         var section := VBoxContainer.new()
         section.name = "Appearance_" + group
         section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        add_child(section)
+        if host != null and is_instance_valid(host):
+            var head := Label.new()
+            head.name = "AppearanceHead_" + group
+            head.text = GROUP_LABELS[group]
+            head.add_theme_font_size_override("font_size", 17)
+            head.add_theme_color_override("font_color", Color(0.86, 0.80, 0.70))
+            host.add_child(head)
+            host.add_child(section)
+        else:
+            _group_picker.add_item(GROUP_LABELS[group])
+            _group_picker.set_item_metadata(_group_picker.item_count-1, group)
+            add_child(section)
         _groups[group] = section
         var fs: Dictionary = Schema.fields(group)
         for field in fs:
@@ -71,7 +90,13 @@ func _ready() -> void:
             elif kind == "e" and group in ["skin", "hair"]:
                 _make_enum(section, group, String(field), spec)
     _group_picker.item_selected.connect(_switch_group)
-    _switch_group(0)
+    if _group_picker.item_count == 0:
+        # Vše je rozmístěné do záložek: výběr kategorie i obecný nadpis jsou zbytečné.
+        _group_picker.visible = false
+        _title.visible = false
+        _help.visible = false
+    else:
+        _switch_group(0)
 
 func _caption(group: String, key: String) -> String:
     match group:
@@ -131,11 +156,21 @@ func _make_enum(parent: VBoxContainer, group: String, field: String, spec: Array
     picker.item_selected.connect(_on_enum_changed.bind(group, field))
 
 func _switch_group(index: int) -> void:
-    if index < 0 or index >= GROUP_ORDER.size():
+    if index < 0 or index >= _group_picker.item_count:
         return
-    var name: String = String(GROUP_ORDER[index])
+    var name: String = String(_group_picker.get_item_metadata(index))
     for group in GROUP_ORDER:
-        (_groups[group] as VBoxContainer).visible = group == name
+        if is_hosted(group):
+            (_groups[group] as VBoxContainer).visible = true
+        else:
+            (_groups[group] as VBoxContainer).visible = group == name
+
+func is_hosted(group: String) -> bool:
+    return group_hosts.has(group) and is_instance_valid(group_hosts[group])
+
+## Kontejner sekce skupiny (pro testy a rozmístění do záložek).
+func section(group: String) -> VBoxContainer:
+    return _groups.get(group)
 
 func load_data(data: Dictionary) -> void:
     _loading = true

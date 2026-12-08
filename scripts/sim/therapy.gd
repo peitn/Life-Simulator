@@ -34,7 +34,8 @@ const DAY := 1440.0
 
 const TRACKS := ["public", "private"]
 const STAGES := ["", "waiting", "active", "ended"]
-const FOCI := ["general", "anxiety", "depression", "trauma", "betrayal", "addiction"]
+## „isolation“ (8. 12. 2026): osamělost a sociální deprivace (SocialDeprivation). Starší uložení ho nemají – nic se nemění.
+const FOCI := ["general", "anxiety", "depression", "trauma", "betrayal", "addiction", "isolation"]
 const END_REASONS := ["", "completed", "quit", "removed"]
 
 ## Domácí úkol podle fokusu (id = fokus; text pro HUD a repliky). Nic z toho není „technika na doma místo terapie“.
@@ -45,10 +46,11 @@ const HOMEWORK := {
 	"trauma": "cvičit uzemnění a „bezpečné místo“",
 	"betrayal": "napsat dopis, který se nikdy neodešle",
 	"addiction": "zapisovat si chutě a co jim předcházelo",
+	"isolation": "ozvat se jednomu člověku, se kterým už je to dlouho",
 }
 const FOCUS_LABEL := {
 	"general": "jak se mi žije", "anxiety": "úzkost", "depression": "deprese", "trauma": "to, co se stalo",
-	"betrayal": "zrada", "addiction": "závislost",
+	"betrayal": "zrada", "addiction": "závislost", "isolation": "samota a odtržení od lidí",
 }
 const TRACK_LABEL := {"public": "přes pojišťovnu", "private": "soukromě"}
 

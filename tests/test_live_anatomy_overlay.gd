@@ -122,7 +122,7 @@ func _run() -> void:
     var preview:VBoxContainer=Preview.new()
     add_child(preview)
     await get_tree().process_frame
-    var picker:OptionButton=preview.get_node_or_null("AnatomyLayerRow/AnatomyViewPicker")
+    var picker:OptionButton=preview.get_node_or_null("DetailTools/AnatomyLayerRow/AnatomyViewPicker")
     check(picker!=null and picker.item_count==6 and not picker.disabled,
         "creator/editor 3D SubViewport offers all six anatomical choices")
     check(preview.viewport.world_3d != get_viewport().world_3d,

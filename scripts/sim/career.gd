@@ -904,7 +904,7 @@ func ai_pending(n: String, now: float) -> bool:
 
 ## Rozhodnutí AI na dnešek (jednou denně, uloží se – po načtení hry stejné). inp: {"dep", "barrier" 0..1
 ## (bariéra iniciace z deprese), "stress", "energy", "honesty", "lazy" (rys Lenoch), "panic_recent",
-## "roll"}. Vrací id akce nebo "" (nic / nedokázal(a) se zvednout).
+## "roll", "drive" 0..1 (ctižádost z aspirací)}. Vrací id akce nebo "" (nic / nedokázal(a) se zvednout).
 func ai_choice(n: String, inp: Dictionary, now: float) -> String:
 	if not jobs.has(n):
 		return ""
@@ -924,6 +924,9 @@ func ai_choice(n: String, inp: Dictionary, now: float) -> String:
 	var energy := _fin(inp.get("energy"), 0.0, 100.0, 70.0)
 	var hon := _fin(inp.get("honesty"), 0.0, 1.0, 0.5)
 	var roll := _fin(inp.get("roll"), 0.0, 1.0, 0.5)
+	# C7c: ctižádost z aspirací (AspirationGoals.career_drive) – jen mírně zvedne šanci makat naplno; únava,
+	# stres a vyhoření mají dál přednost. Bez aspirací 0 = beze změny.
+	var drive := _fin(inp.get("drive"), 0.0, 1.0, 0.0)
 	var pick := "work_shift"
 	var sick_left := sick_used(n, day) < SICK_BUDGET
 	if (dep > 0.6 or bool(inp.get("panic_recent", false)) or energy < 12.0 or stress > 85.0) and sick_left:
@@ -936,7 +939,7 @@ func ai_choice(n: String, inp: Dictionary, now: float) -> String:
 		pick = "work_scheme"
 	elif bool(inp.get("lazy", false)) or energy < 30.0 or float(r["strain"]) > 0.7:
 		pick = "work_slack"
-	elif energy > 55.0 and stress < 55.0 and float(r["strain"]) < STRAIN_HIGH and (in_race(n) or roll < 0.35):
+	elif energy > 55.0 and stress < 55.0 and float(r["strain"]) < STRAIN_HIGH and (in_race(n) or roll < 0.35 + 0.25 * drive):
 		pick = "work_hard"
 	r["ai_day"] = day
 	r["ai_pick"] = pick

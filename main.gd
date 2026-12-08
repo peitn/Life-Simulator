@@ -9,6 +9,8 @@ extends Node3D
 ##   --join adresa[:port]    připojení ke serveru
 ##   --name Jméno            jméno hráče
 ##   --character KÓD         vlastní postava (sdílecí kód LSC1… z editoru)
+##   --no-menu               spustit rovnou offline hru bez hlavního menu
+## Okno bez argumentů otevře hlavní menu (scenes/main_menu.tscn); menu sestaví `launch_config`.
 ## Testy mohou místo argumentů nastavit `net_config` před přidáním do stromu.
 
 const SimAgent := preload("res://scripts/sim/sim_agent.gd")
@@ -19,10 +21,12 @@ const LotFurnisher := preload("res://scripts/world/lot_furnisher.gd")
 const BuyMode := preload("res://scripts/ui/buy_mode.gd")
 const DayNight := preload("res://scripts/world/day_night.gd")
 const CameraRig := preload("res://scripts/world/camera_rig.gd")
+const WallCutaway := preload("res://scripts/world/wall_cutaway.gd")
 const WorldInteractionPicker := preload("res://scripts/ui/world_interaction_picker.gd")
 const Hud := preload("res://scripts/ui/hud.gd")
 const NetSession := preload("res://scripts/net/net_session.gd")
 const Protocol := preload("res://scripts/net/net_protocol.gd")
+const ServerRulesScript := preload("res://scripts/net/server_rules.gd")
 const Needs := preload("res://scripts/sim/needs.gd")
 const Mood := preload("res://scripts/sim/mood.gd")
 const Traits := preload("res://scripts/sim/traits.gd")
@@ -43,9 +47,12 @@ const GamblingHooks := preload("res://scripts/sim/gambling_hooks.gd")
 const GamblingScript := preload("res://scripts/sim/gambling.gd")
 const HustleHooks := preload("res://scripts/sim/hustle_hooks.gd")
 const HustleScript := preload("res://scripts/sim/hustle.gd")
+const TherapyHooks := preload("res://scripts/sim/therapy_hooks.gd")
 const GossipNetwork := preload("res://scripts/sim/gossip_network.gd")
 const EconomyBridge := preload("res://scripts/sim/economy_bridge.gd")
 const Rivalry := preload("res://scripts/sim/rivalry.gd")
+const RomanceScript := preload("res://scripts/sim/romance.gd")
+const InfidelityScript := preload("res://scripts/sim/infidelity.gd")
 const Gossip_G := preload("res://scripts/core/grammar_cs.gd")
 const SaveGame := preload("res://scripts/save/game_save.gd")
 const ClothingWardrobe := preload("res://scripts/assets/clothing_wardrobe.gd")
@@ -123,6 +130,16 @@ var net_config := {}
 ## H4a: konfigurace „Znovu připojit“ přežije reload scény (jen v paměti procesu; token se nikdy
 ## neukládá na disk). Spotřebuje ji první _ready() bez net_config.
 static var _resume_config := {}
+## C8: spouštěcí konfigurace z hlavního menu (stejný formát jako net_config, ale se VÝCHOZÍMI hodnotami
+## skutečné hry – autosave, perzistence serveru, kariéry …). Spotřebuje ji první _ready() bez net_config.
+static var launch_config := {}
+## C8: okno bez argumentů přesměruje do hlavního menu. Nástroje/testy mohou vypnout.
+static var menu_enabled := true
+const MENU_SCENE := "res://scenes/main_menu.tscn"
+## Argumenty, které znamenají „spustit hru hned“ (žádné menu).
+const DIRECT_START_FLAGS := ["--test", "--host", "--server", "--join", "--character", "--no-menu", "--household"]
+## C8: spouštěcí konfigurace, se kterou tato scéna skutečně běží (bez kódu postavy – jen pro testy/diagnostiku).
+var launched_from_menu := false
 
 var clock
 var net: Node
@@ -133,6 +150,8 @@ var smart_objects: Array = []
 var _character_records: Dictionary = {}
 var _character_revisions: Dictionary = {}
 var selected := 0
+## B5: ořez stěn kamerou – čistě klientská prezentace (kolize, LotGrid, síť ani save se nemění).
+var wall_cutaway: Node3D = null
 var day_night: Node3D
 var camera_rig: Node3D
 var hud: CanvasLayer
@@ -143,6 +162,7 @@ var _audio: Node = null
 var dynamics = HouseholdDynamics.new()
 var gossip = GossipNetwork.new()
 var _test_mode := false
+const PlacesScript := preload("res://scripts/world/places.gd")
 var _eight_household_enabled := false
 var _test_days := 3
 ## Zátěžové testy (jen headless --test): jiná domácnost z JSON souboru, posun seedů, denní výpis.
@@ -176,10 +196,17 @@ var _last_touch_ms := -100000
 
 
 func _ready() -> void:
+	if should_open_menu():
+		get_tree().change_scene_to_file.call_deferred(MENU_SCENE)
+		return
 	var cfg := net_config if not net_config.is_empty() else _config_from_args()
 	if net_config.is_empty() and not _resume_config.is_empty():
 		cfg = _resume_config
 		_resume_config = {}
+	elif net_config.is_empty() and not launch_config.is_empty():
+		cfg = launch_config.duplicate(true)
+		launch_config = {}
+		launched_from_menu = bool(cfg.get("from_menu", false))
 	# Desktop/web gameplay gets the 8-adult challenge, but isolated headless
 	# tests retain their original 3-person baseline unless explicitly opted in.
 	_eight_household_enabled = bool(cfg.get("eight_member_household",
@@ -192,6 +219,19 @@ func _ready() -> void:
 		or (DisplayServer.get_name() != "headless" and not _test_mode)))
 	# (g) Účty a dluhy: výchozí stejně jako kariéry (příjmy a výdaje patří k sobě); testy si je zapínají cfg["bills"].
 	bills_enabled = bool(cfg.get("bills", careers_enabled))
+	# Propojení kariér s ekonomikou (CareerEconomy, docs/career-economy.md): výhled financí z příjmu kariér a nákladů
+	# účtů vstupuje do JEDINÉHO finančního stresu BillsHooks. Výchozí jako kariéry ve skutečné hře / na serveru;
+	# izolované headless testy (i ty, které si zapnou careers/bills) ho mají vypnuté, dokud nedají cfg["career_economy"].
+	career_economy_enabled = careers_enabled and bills_enabled and bool(cfg.get("career_economy",
+		String(cfg.get("mode", "")) == "server" or (DisplayServer.get_name() != "headless" and not _test_mode)))
+	# B5b: denní světlo a natěsnání v místnostech (RoomAtmosphere). Výchozí ve skutečné hře a na serveru; izolované
+	# headless testy (kalibrované soaky domácnosti) si ho zapínají výslovně cfg["room_light"] = true.
+	room_light_enabled = bool(cfg.get("room_light", String(cfg.get("mode", "")) == "server" \
+		or (DisplayServer.get_name() != "headless" and not _test_mode)))
+	# (a) Terapie jako proces (6. 12. 2026): výchozí ve skutečné hře a na serveru; izolované headless testy
+	# (kalibrované soaky domácnosti) si ji zapínají výslovně cfg["therapy"] = true.
+	therapy_enabled = bool(cfg.get("therapy", String(cfg.get("mode", "")) == "server" \
+		or (DisplayServer.get_name() != "headless" and not _test_mode)))
 	# Dedikovaný server spuštěný z příkazové řádky nic nevykresluje – 3D modely nenačítá.
 	if net_config.is_empty() and String(cfg.get("mode", "")) == "server":
 		AssetLibrary.enabled = false
@@ -222,10 +262,13 @@ func _ready() -> void:
 		day_night.set_script(DayNight)
 		add_child(day_night)
 
+	_setup_wall_cutaway()
 	var builder = WorldBuilder.new(self)
 	builder.include_eight_suite = _eight_household_enabled
 	builder.build()
 	smart_objects = builder.objects
+	for cw in builder.cutaway_walls:
+		wall_cutaway.register_wall(cw["node"], cw["a"], cw["b"], float(cw["h"]), cw.get("extra", []))
 	_lot_init(builder)
 	if day_night != null:
 		for l in builder.lamps:
@@ -266,7 +309,10 @@ func _ready() -> void:
 	# Vlastní postava: lokálně se kód jen opraví (je hráčův), server ho u klienta ověří striktně.
 	var my_char := {}
 	if code != "" and mode != "client":
-		var r := CharacterCodec.decode_code(code, {"mode": "repair"})
+		# Nastavení obsahu platí i pro vlastní postavu: při vypnutých tématech se predispozice/traumata zahodí.
+		var gs_mh := get_node_or_null("/root/GameSettings")
+		var r := CharacterCodec.decode_code(code, {"mode": "repair",
+			"mental_health": gs_mh.mental_health_mode() if gs_mh != null else "full"})
 		if bool(r["ok"]):
 			my_char = r["data"]
 		else:
@@ -354,6 +400,9 @@ func _ready() -> void:
 		settings_menu = CanvasLayer.new()
 		settings_menu.set_script(SettingsMenu)
 		add_child(settings_menu)
+		# (d) Panel ukazuje pravidla serveru a moji ochranu – explicitní vazba (Gemini #7), ne jen hledání u rodiče.
+		if net != null and settings_menu.has_method("bind_net"):
+			settings_menu.bind_net(net)
 		if _save_notice != "":
 			hud.show_notice(_save_notice)
 		# Obsahové varování při prvním spuštění (ne v headless režimu a testech).
@@ -365,6 +414,44 @@ func _ready() -> void:
 	elif net_config.is_empty():
 		print("Life Simulator spuštěn (%s) – %d postavy, %d interaktivních objektů." % [
 			net.mode_name(), sims.size(), smart_objects.size()])
+
+
+## C8: má se místo hry otevřít hlavní menu? Jen skutečné okno bez net_config, bez čekající konfigurace
+## (menu / Znovu připojit) a bez argumentů přímého startu; headless běhy a testy menu nikdy neotevřou.
+func should_open_menu() -> bool:
+	if not menu_enabled or not net_config.is_empty() or not _resume_config.is_empty() or not launch_config.is_empty():
+		return false
+	if DisplayServer.get_name() == "headless" or not ResourceLoader.exists(MENU_SCENE):
+		return false
+	if not is_inside_tree() or get_tree().current_scene != self:
+		return false
+	var args := OS.get_cmdline_user_args()
+	for flag in DIRECT_START_FLAGS:
+		if args.has(flag):
+			return false
+	return true
+
+
+## C8: návrat do hlavního menu ze hry (Nastavení → Hlavní menu). Offline se nejdřív uloží domácnost,
+## hostitel uloží serverový svět, klient serveru řekne, že odchází (postava na něj nečeká).
+func return_to_menu() -> bool:
+	if not net_config.is_empty() or not is_inside_tree() or get_tree().current_scene != self:
+		return false
+	if not ResourceLoader.exists(MENU_SCENE):
+		return false
+	if _save_enabled:
+		var r := save_game("autosave")
+		if not bool(r.get("ok", false)):
+			push_warning("Uložení před odchodem do menu selhalo: " + String(r.get("reason", "")))
+	if _server_store != null:
+		server_save_now()
+		_server_store = null
+	if net != null and is_instance_valid(net):
+		if net.mode == net.Mode.CLIENT:
+			net.request_leave()
+		net.shutdown()
+	get_tree().change_scene_to_file.call_deferred(MENU_SCENE)
+	return true
 
 
 ## H4a: klientská konfigurace pro návrat ke stejné postavě ({} = návrat není možný).
@@ -777,6 +864,9 @@ func _on_time_advanced(dm: float) -> void:
 	if peer != null and peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
 	if peer == null or multiplayer.is_server():
+		# Herní účty už finanční stres počítají: izolovaný most fiktivní ekonomiky (--economy-psyche) se pak ztlumí,
+		# aby se nesčítaly dva podobné stresory (běží dál jen jako pískoviště; jeho stav a save se nemění).
+		dynamics.economy_psyche_muted = bills_enabled and dynamics.economy_bridge != null
 		dynamics.advance(dm, sims, clock)
 		if careers_enabled:
 			CareerHooks.tick(self)
@@ -786,6 +876,8 @@ func _on_time_advanced(dm: float) -> void:
 			GamblingHooks.tick(self)
 		if hustle_active():
 			HustleHooks.tick(self)
+		if therapy_active():
+			TherapyHooks.tick(self)
 		if _privacy_on():
 			PrivacyHooks.tick(self)
 		_lot_appeal_tick(dm)
@@ -810,6 +902,18 @@ var _lot_root: Node3D = null
 var _wall_nodes := {}
 var _wall_mats: Array = []
 var _lot_appeal_minutes := 0.0
+## B5b: místnosti, denní světlo a atmosféra se stíněním zdí (scripts/world/room_atmosphere.gd).
+const RoomAtmosphere := preload("res://scripts/world/room_atmosphere.gd")
+## B5c: umělé světlo – osvětlenost místností z koupených lamp, spínání, spotřeba, večerní nálada.
+const RoomLighting := preload("res://scripts/world/room_lighting.gd")
+## Jak často (herní minuty) se přepočítá, které lampy svítí, a naúčtuje jejich spotřeba.
+const LAMP_TICK := 5.0
+var _lamp_minutes := 0.0
+## Poslední vyhodnocení lamp (lit regiony, napájení) – pro testy a UI.
+var lamp_state: Dictionary = {}
+var room_light_enabled := true
+## Série hodin v šeru za dne podle jména uzlu postavy (neukládá se – po načtení hry začíná znovu od nuly).
+var _room_state: Dictionary = {}
 var buy_mode: CanvasLayer = null
 ## Atmosféra: od kolika bodů (LotGrid.appeal_at) vzniká nálada; kontrola jednou za herní hodinu.
 const LOT_APPEAL_GOOD := 5.0
@@ -1006,6 +1110,8 @@ func lot_sync_nodes() -> void:
 		_lot_nodes[uid] = node
 		if node.has_meta("lot_light") and day_night != null:
 			day_night.add_interior_light(node.get_meta("lot_light"))
+		if node.has_meta("lot_light") and not _lamp_view.is_empty():
+			node.get_meta("lot_light").set_meta("lamp_on", (_lamp_view["on"] as Dictionary).has(int(uid)))
 	smart_objects.resize(lot_base_count)
 	for uid in lot.sorted_uids():
 		var n2: Node3D = _lot_nodes[uid]
@@ -1030,6 +1136,9 @@ func _lot_sync_walls() -> void:
 		var node := _build_wall_node(lot.walls[wid])
 		_lot_root.add_child(node)
 		_wall_nodes[wid] = node
+		if wall_cutaway != null:
+			var ab: Array = lot.wall_world(lot.walls[wid])
+			wall_cutaway.register_wall(node, ab[0], ab[1], LotGrid.WALL_HEIGHT)
 
 
 ## Klíč uzlu stěny: souřadnice + otvory (osazení/vybourání dveří uzel postaví znovu).
@@ -1333,24 +1442,226 @@ func lot_expected_tags(data: Variant) -> Dictionary:
 	return {"ok": true, "tags": tags, "caps": caps}
 
 
-## Atmosféra koupeného zařízení → krátkodobá nálada (jen autorita, jednou za herní hodinu).
-## Bez koupených věcí se nic nevolá – staré testy a uložené hry jsou beze změny.
+## Atmosféra prostoru → krátkodobá nálada (jen autorita, jednou za herní hodinu).
+## B5b: atmosféra se počítá jen ze zdrojů ve stejné místnosti (zdi stíní, RoomAtmosphere.appeal_in); jen když je
+## na parcele něco koupeného nebo postaveného (výchozí dům bez nákupů = beze změny). Denní světlo a natěsnání
+## (room_light_enabled) běží vždy; spánek, noc a pobyt mimo parcelu se nepočítají.
 func _lot_appeal_tick(dm: float) -> void:
-	if lot == null or (lot.items.is_empty() and lot.openings.is_empty()):
+	if lot == null:
 		_lot_appeal_minutes = 0.0
 		return
-	_lot_appeal_minutes += maxf(dm, 0.0)
+	var appeal_on: bool = not (lot.items.is_empty() and lot.openings.is_empty())
+	if not appeal_on and not room_light_enabled:
+		_lot_appeal_minutes = 0.0
+		return
+	_lot_appeal_minutes += maxf(dm, 0.0) if is_finite(dm) else 0.0
+	if room_light_enabled:
+		_lamp_tick(dm)
 	if _lot_appeal_minutes < 60.0:
 		return
 	_lot_appeal_minutes = fmod(_lot_appeal_minutes, 60.0)
+	room_atmosphere_hour(appeal_on)
+
+
+## Jedna herní hodina atmosféry pro všechny postavy (veřejné kvůli testům). appeal_on = počítat atmosféru věcí.
+func room_atmosphere_hour(appeal_on: bool = true) -> void:
+	if lot == null:
+		return
+	var sources: Array = RoomAtmosphere.appeal_sources(lot, _eight_household_enabled) if appeal_on else []
+	var hour_f: float = fmod(float(clock.total_minutes), 1440.0) / 60.0 if clock != null else 12.0
+	var sun_v: float = RoomAtmosphere.sun(hour_f)
+	var regions := {}
+	var counts := {}
 	for s in sims:
 		if not is_instance_valid(s) or s.get("mood") == null:
 			continue
-		var a: float = lot.appeal_at(Vector2(s.global_position.x, s.global_position.z))
-		if a >= LOT_APPEAL_GOOD:
-			s.mood.add_moodlet("hezky_domov", "Hezky zařízený domov", "stastny", minf(2.0 + (a - LOT_APPEAL_GOOD) * 0.6, 6.0), 90.0)
-		elif a <= LOT_APPEAL_BAD:
-			s.mood.add_moodlet("ponury_kout", "Ponurý, zanedbaný kout", "nesvuj", -minf(2.0 + (LOT_APPEAL_BAD - a) * 0.6, 6.0), 90.0)
+		var away: bool = bool(s.get("away")) if s.get("away") != null else false
+		var reg: Dictionary = RoomAtmosphere.region_at(s.global_position, _eight_household_enabled, lot, away)
+		regions[s] = reg
+		if not away:
+			counts[reg["key"]] = int(counts.get(reg["key"], 0)) + 1
+	var lighting: Dictionary = room_lighting_state(hour_f) if room_light_enabled else {"lamps": [], "lit": {}, "powered": true}
+	var alive := {}
+	for s in regions:
+		var reg: Dictionary = regions[s]
+		alive[String(s.name)] = true
+		if appeal_on:
+			var a: float = RoomAtmosphere.appeal_in(sources, Vector2(s.global_position.x, s.global_position.z), String(reg["key"]))
+			if a >= LOT_APPEAL_GOOD:
+				s.mood.add_moodlet("hezky_domov", "Hezky zařízený domov", "stastny", minf(2.0 + (a - LOT_APPEAL_GOOD) * 0.6, 6.0), 90.0)
+			elif a <= LOT_APPEAL_BAD:
+				s.mood.add_moodlet("ponury_kout", "Ponurý, zanedbaný kout", "nesvuj", -minf(2.0 + (LOT_APPEAL_BAD - a) * 0.6, 6.0), 90.0)
+		if not room_light_enabled:
+			continue
+		var awake: bool = not (s.has_method("_is_sleeping") and s._is_sleeping())
+		var burden := 0.0
+		var dep = s.mental.get("dep") if s.get("mental") != null else null
+		if dep != null:
+			burden = float(dep.burden)
+		var st: Dictionary = _room_state.get(String(s.name), {})
+		var eff: Dictionary = RoomAtmosphere.hour_effect(st, RoomAtmosphere.light(reg, hour_f), sun_v, awake, burden)
+		# B5c: večerní světlo (umělé) – vlastní série „eve_h“ vedle denní „dark_h“.
+		var illum: Dictionary = RoomLighting.illuminance(reg, lighting["lamps"], (lighting["lit"] as Dictionary).has(String(reg["key"])), bool(lighting["powered"]))
+		var eve: Dictionary = RoomLighting.evening_effect(st, reg, illum, sun_v, awake, bool(lighting["powered"]))
+		var st2: Dictionary = (eff["state"] as Dictionary).duplicate()
+		st2["eve_h"] = int(eve["state"]["eve_h"])
+		_room_state[String(s.name)] = st2
+		var m: Dictionary = eff["moodlet"]
+		if not m.is_empty():
+			s.mood.add_moodlet(String(m["id"]), String(m["label"]), String(m["emo"]), float(m["strength"]), float(m["duration"]))
+		var m2: Dictionary = eve["moodlet"]
+		if not m2.is_empty():
+			s.mood.add_moodlet(String(m2["id"]), String(m2["label"]), String(m2["emo"]), float(m2["strength"]), float(m2["duration"]))
+		var db: float = float(eff["burden"])
+		if db != 0.0 and dep != null:
+			var cap := 1.0
+			if s.has_method("mental_cfg") and dep.has_method("_cap"):
+				cap = float(dep._cap(s.mental_cfg()))
+			# Úleva nikdy nezvedne zátěž na strop; zhoršení se zastaví na stropu (vypnutá témata = nízký strop).
+			if db < 0.0:
+				dep.burden = maxf(float(dep.burden) + db, 0.0)
+			elif float(dep.burden) < cap:
+				dep.burden = minf(float(dep.burden) + db, cap)
+		if awake:
+			var c: Dictionary = RoomAtmosphere.crowd_effect(reg, int(counts.get(reg["key"], 0)))
+			if not c.is_empty():
+				s.mood.add_moodlet(String(c["id"]), String(c["label"]), String(c["emo"]), float(c["strength"]), float(c["duration"]))
+	# Úklid stavu postav, které už nejsou ve hře.
+	for k in _room_state.keys():
+		if not alive.has(k):
+			_room_state.erase(k)
+
+
+## B5c: stav umělého světla teď – {lamps, lit: {key: true}, powered, sun}. Regiony svítí, když je v nich bdící
+## postava na parcele a venku je šero (RoomLighting.lit_regions).
+func room_lighting_state(hour_f: float = NAN) -> Dictionary:
+	if not is_finite(hour_f):
+		hour_f = fmod(float(clock.total_minutes), 1440.0) / 60.0 if clock != null else 12.0
+	var sun_v: float = RoomAtmosphere.sun(hour_f)
+	var powered: bool = not bills_power_off()
+	var occupied := {}
+	for s in sims:
+		if not is_instance_valid(s) or s.get("mood") == null:
+			continue
+		if s.get("away") != null and bool(s.get("away")):
+			continue
+		if s.has_method("_is_sleeping") and s._is_sleeping():
+			continue
+		occupied[String(RoomAtmosphere.region_at(s.global_position, _eight_household_enabled, lot, false)["key"])] = true
+	return {"lamps": RoomLighting.lamps(lot, _eight_household_enabled), "lit": RoomLighting.lit_regions(occupied, sun_v, powered),
+		"powered": powered, "sun": sun_v}
+
+
+## B5c: co se má zobrazit: {on: {uid: true}, power_off}. Autorita ho počítá v _lamp_tick, klient dostává od serveru
+## (lamps_apply_remote). Prázdné = lampy jdou podle soumraku (výchozí chování, např. bez světla místností).
+var _lamp_view: Dictionary = {}
+
+
+func _apply_lamp_view() -> void:
+	if _lamp_view.is_empty():
+		return
+	var on: Dictionary = _lamp_view["on"]
+	for uid in _lot_nodes:
+		var n = _lot_nodes[uid]
+		if is_instance_valid(n) and n.has_meta("lot_light"):
+			var light = n.get_meta("lot_light")
+			if is_instance_valid(light):
+				light.set_meta("lamp_on", on.has(int(uid)))
+	if day_night != null and is_instance_valid(day_night) and day_night.get("power_off") != null:
+		day_night.power_off = bool(_lamp_view["power_off"])
+		if day_night.has_method("apply_lamps"):
+			day_night.apply_lamps()
+
+
+## B5c: stav lamp pro nově připojeného hráče: [uids, power_off].
+func lamp_net_state() -> Array:
+	if _lamp_view.is_empty():
+		return [[], false]
+	return [(_lamp_view["on"] as Dictionary).keys(), bool(_lamp_view["power_off"])]
+
+
+## B5c: klient převezme od serveru, které lampy svítí. Striktní kontrola (typy, počet ≤ limit předmětů parcely,
+## nezáporná celá čísla bez duplicit); neplatný paket nic nezmění. Neznámé uid (parcela ještě nedorazila) se
+## podrží a použijí, až se uzel postaví.
+func lamps_apply_remote(on_uids: Variant, power_off: Variant) -> bool:
+	if typeof(power_off) != TYPE_BOOL:
+		return false
+	if typeof(on_uids) != TYPE_PACKED_INT32_ARRAY and typeof(on_uids) != TYPE_ARRAY:
+		return false
+	var cap: int = RoomLighting.MAX_LAMP_UIDS
+	if on_uids.size() > cap:
+		return false
+	var on := {}
+	for u in on_uids:
+		if typeof(u) != TYPE_INT or int(u) <= 0 or on.has(int(u)):
+			return false
+		on[int(u)] = true
+	_lamp_view = {"on": on, "power_off": bool(power_off)}
+	_apply_lamp_view()
+	return true
+
+
+## B5c: každých LAMP_TICK herních minut rozsvítí/zhasne koupené lampy podle obsazených místností, zhasne vše při
+## odpojeném proudu a naúčtuje spotřebu svítících lamp do energie domácnosti. Jen autorita (volá _lot_appeal_tick).
+func _lamp_tick(dm: float) -> void:
+	if lot == null or not is_finite(dm) or dm <= 0.0:
+		return
+	_lamp_minutes += dm
+	if _lamp_minutes < LAMP_TICK:
+		return
+	# Odečíst zpracovaný čas (audit Gemini 7. 12.: nulování ztrácelo zbytek nad 5 min); nevyřízený přebytek po
+	# velkém skoku času je omezený na hodinu, aby se spotřeba nedohaněla donekonečna.
+	var minutes := minf(_lamp_minutes, 60.0)
+	_lamp_minutes = minf(_lamp_minutes - minutes, 60.0)
+	lamp_state = room_lighting_state()
+	var lit: Dictionary = lamp_state["lit"]
+	var on_uids := {}
+	for l in lamp_state["lamps"]:
+		if lit.has(String(l["key"])):
+			on_uids[int(l["uid"])] = true
+	_lamp_view = {"on": on_uids, "power_off": not bool(lamp_state["powered"])}
+	_apply_lamp_view()
+	if net != null and is_instance_valid(net) and net.has_method("broadcast_lamps"):
+		net.broadcast_lamps(on_uids.keys(), not bool(lamp_state["powered"]))
+	var used: float = RoomLighting.usage_minutes(lamp_state["lamps"], lit, minutes)
+	if used > 0.0 and _bills_on():
+		var b = BillsHooks.bills_of(self)
+		if b != null:
+			b.note_usage("light", used)
+
+
+## Popis místnosti pro UI (režim nákupu): region, plocha, prosvětlení, atmosféra se stíněním zdí.
+## Běží i na klientovi (z veřejného snímku parcely); výsledek je jen informativní.
+func room_info(p: Vector3) -> Dictionary:
+	if lot == null or not is_finite(p.x) or not is_finite(p.z):
+		return {}
+	var reg: Dictionary = RoomAtmosphere.region_at(p, _eight_household_enabled, lot, false)
+	var hour_i: int = int(fmod(float(clock.total_minutes), 1440.0) / 60.0) if clock != null else 12
+	var powered: bool = not bills_power_off()
+	var key := "%d:%d:%s:%.2f:%.2f:%d:%s" % [lot.revision, lot._layout_serial, String(reg["key"]), p.x, p.z, hour_i, str(powered)]
+	if key == _room_info_key:
+		return _room_info_cache
+	var sources: Array = RoomAtmosphere.appeal_sources(lot, _eight_household_enabled)
+	var a: float = RoomAtmosphere.appeal_in(sources, Vector2(p.x, p.z), String(reg["key"]))
+	var hour_f: float = fmod(float(clock.total_minutes), 1440.0) / 60.0 if clock != null else 12.0
+	var out := reg.duplicate()
+	out["appeal"] = a
+	out["light"] = RoomAtmosphere.light(reg, hour_f)
+	out["text"] = RoomAtmosphere.describe(reg, a)
+	# B5c: jak tu bude večer, když tu někdo bude vzhůru (lampy v místnosti + stropní světla, proud).
+	var illum: Dictionary = RoomLighting.illuminance(reg, RoomLighting.lamps(lot, _eight_household_enabled), true, powered)
+	out["evening_lux"] = float(illum["lux"])
+	var ew := RoomLighting.evening_word(reg, illum, powered)
+	out["evening"] = ew
+	if ew != "":
+		out["text"] = String(out["text"]) + " · " + ew
+	_room_info_key = key
+	_room_info_cache = out
+	return out
+
+
+var _room_info_key := ""
+var _room_info_cache := {}
 
 
 ## Režim nákupu (B): jen s HUD a kamerou. V MP smí nakupovat jen hráč s postavou (ověřuje server).
@@ -1373,6 +1684,12 @@ func request_lot_action(kind: String, args: Array) -> void:
 	if net == null:
 		return
 	net.request_lot_action(kind, args)
+
+
+## Klíč místa bodu světa (Places): pevné zóny domu, přístavba (jen když je postavená), místnost postavená
+## hráčem (LotGrid.enclosing_door, cache v LotGrid). Pro paměť míst ve stopách traumatu (5. 12. 2026).
+func place_key(p: Vector3) -> String:
+	return PlacesScript.place_key(p, _eight_household_enabled, lot, false)
 
 
 func get_smart_objects() -> Array:
@@ -1445,6 +1762,8 @@ func career_block_text(code: String) -> String:
 
 ## (g): zapnuté účty (viz _ready; výchozí = jako kariéry – bez příjmů by domácnost jen splácela).
 var bills_enabled := true
+## Propojení kariér s ekonomikou (viz _ready a scripts/sim/career_economy.gd); vyžaduje kariéry i účty.
+var career_economy_enabled := false
 
 
 func _bills_on() -> bool:
@@ -1570,6 +1889,49 @@ func hustle_finished(s: Node, act: Dictionary, frac: float, interrupted: bool) -
 	if s == null or not hustle_active():
 		return
 	HustleHooks.finished(self, s, act, frac, interrupted)
+
+
+# ---------------------------------------------------------------- terapie ((a), 6. 12. 2026)
+# Therapy (data) žije v HouseholdDynamics.therapy, dopady aplikuje TherapyHooks. Přes pojišťovnu bez peněz, soukromě
+# z rozpočtu parcely. Jen autorita (offline / server); klient posílá jen příkaz, NetSession ho ověří.
+
+## Zapnutí (viz _ready). Testy / ladění: therapy_ai = false → AI se samo neobjednává ani nechodí (hráč ano).
+var therapy_enabled := true
+var therapy_ai := true
+
+
+func therapy_active() -> bool:
+	return therapy_enabled and dynamics != null and dynamics.get("therapy") != null and _gossip_authority()
+
+
+func therapy_ai_choice(s: Node) -> String:
+	if s == null or not therapy_ai or not therapy_active():
+		return ""
+	return TherapyHooks.ai_choice(self, s)
+
+
+## Kód důvodu, proč akce terapie teď nejde ("" = jde). Jen autorita.
+func therapy_command_block(s: Node, action_id: String) -> String:
+	if s == null or not therapy_active():
+		return "unknown"
+	return TherapyHooks.command_block(self, s, action_id)
+
+
+func therapy_block_text(code: String) -> String:
+	return TherapyHooks.block_text(code)
+
+
+## Odchod na sezení (SimAgent._begin_acting u akce s „away“ + „therapy“). Vrací {"ok", "reason", "line"}.
+func therapy_begin(s: Node, action_id: String) -> Dictionary:
+	if s == null or not therapy_active():
+		return {"ok": false, "reason": "unknown"}
+	return TherapyHooks.begin(self, s, action_id)
+
+
+func therapy_finished(s: Node, act: Dictionary, frac: float, interrupted: bool) -> void:
+	if s == null or not therapy_active():
+		return
+	TherapyHooks.finished(self, s, act, frac, interrupted)
 
 
 # ---------------------------------------------------------------- soukromí za dveřmi (B4b-2, 25. 11. 2026)
@@ -1898,6 +2260,32 @@ func rivalry_slander_block(a: Node, l: Node) -> String:
 	if String(sb["block"]) == "" and _slander_victim_capped(_sim_named(String(sb["rival"]))):
 		return "victim_cap"
 	return String(sb["block"])
+
+
+## Sok, kterého by `a` pomlouval(a) před posluchačem `l` (null = žádný / nejde). Jen autorita.
+func rivalry_slander_rival(a: Node, l: Node) -> Node:
+	if dynamics == null or gossip == null or a == null or l == null or a == l or not _gossip_authority():
+		return null
+	var sb: Dictionary = dynamics.rivalry.slander_block(String(a.sim_name), String(l.sim_name), float(clock.total_minutes))
+	return _sim_named(String(sb.get("rival", "")))
+
+
+## (d) Souhlas s konflikty mezi hráči: smí `actor` udělat `action_id` vůči `other`?
+## {"block": "" | "server" | "self" | "target", "text": hláška, "pvp": jde o konflikt dvou hráčů}.
+## Pomluva se posuzuje podle OBĚTI (soka), ne podle posluchače. Offline / NPC: vždy povoleno.
+func pvp_check(actor: Node, other: Node, action_id: String) -> Dictionary:
+	var ok := {"block": "", "text": "", "pvp": false}
+	if net == null or not net.is_networked() or actor == null or other == null:
+		return ok
+	if ServerRulesScript.action_tier(action_id) == ServerRulesScript.TIER_NONE:
+		return ok
+	var victim: Node = other
+	if action_id == "slander_rival":
+		victim = rivalry_slander_rival(actor, other)
+		if victim == null:
+			return ok
+	var vname := String(victim.first_name()) if victim.has_method("first_name") else ""
+	return net.pvp_check_nodes(String(actor.name), String(victim.name), action_id, vname)
 
 
 ## Proč `a` teď nemůže nabídnout `b` usmíření ("" = může): self/no_rivalry/not_now. Jen autorita.
@@ -2235,6 +2623,8 @@ func relationship_lines(s: Node) -> PackedStringArray:
 		out.append_array(GamblingHooks.private_lines(self, s))
 	if hustle_active():
 		out.append_array(HustleHooks.private_lines(self, s))
+	if therapy_active():
+		out.append_array(TherapyHooks.private_lines(self, s))
 	if _privacy_on():
 		out.append_array(PrivacyHooks.private_lines(self, s))
 	return out
@@ -2245,6 +2635,72 @@ func romance_ask_block(a: Node, b: Node) -> String:
 	if dynamics == null or a == null or b == null or not _gossip_authority():
 		return "self"
 	return dynamics.romance.ask_block(String(a.sim_name), String(b.sim_name), float(clock.total_minutes))
+
+
+## (c) Návrh mezi hráči (ProposalPolicy): co s návrhem `kind` postavy `a` postavě `b` jiného hráče.
+## Vrací {"block": text odmítnutí ("" = smí), "auto": bool (výsledek je strukturálně daný – zadaný cíl,
+## dotírání po opakovaném „ne“ – a dialog se neotevírá), "hint": soukromá nápověda JEN pro vlastníka `b`}.
+## Nápověda nikdy neobsahuje čísla vztahů ani psychiky; jde jen hráči, jehož postavy se týká. Jen autorita.
+func proposal_info(a: Node, b: Node, kind: String) -> Dictionary:
+	var out := {"block": "", "auto": false, "hint": ""}
+	if dynamics == null or a == null or b == null or a == b or not _gossip_authority():
+		out["block"] = "Tohle teď nejde."
+		return out
+	var now := float(clock.total_minutes)
+	var an := String(a.sim_name)
+	var bn := String(b.sim_name)
+	var romantic := kind in ["ask_out", "flirt", "secret_date"]
+	if romantic:
+		if not a.has_method("romance_profile") or not b.has_method("romance_profile") \
+				or int(a.romance_profile().get("age", 0)) < 18 or int(b.romance_profile().get("age", 0)) < 18:
+			out["block"] = "Tohle nejde."
+			return out
+		if not RomanceScript.fits(a.romance_profile(), b.romance_profile()):
+			out["hint"] = "Tvoje postava k %s podle svého nastavení necítí přitažlivost." % a.first_name()
+	var ro = dynamics.romance
+	match kind:
+		"ask_out":
+			var rb: String = ro.ask_block(an, bn, now)
+			if rb in ["self", "already", "taken_self"]:
+				out["block"] = "Teď nemůžeš %s pozvat na rande." % b.first_name()
+			elif rb == "not_now":
+				out["block"] = "Na další pozvání %s je moc brzo." % b.first_name()
+			elif ro.noes(an, bn, now) >= RomanceScript.PUSHY_NOES or ro.partner_of(bn) != "":
+				out["auto"] = true
+		"flirt":
+			if ro.together(an, bn):
+				out["auto"] = true
+			elif String(InfidelityScript.betrayals(an, bn, ro).get(bn, "")) != "":
+				out["hint"] = _join_hint(out["hint"], b.gendered("Jsi zadan{y} – opětovat by byla nevěra."))
+		"secret_date":
+			var db: String = dynamics.infidelity.date_block(an, bn, ro, now)
+			match db:
+				"":
+					if String(InfidelityScript.betrayals(an, bn, ro).get(bn, "")) != "":
+						out["hint"] = _join_hint(out["hint"], b.gendered("Jsi zadan{y} – byla by to nevěra."))
+					else:
+						out["hint"] = _join_hint(out["hint"], "%s je %s – byla by to nevěra na druhé straně." % [a.first_name(), a.gendered("zadan{y}")])
+				"own_partner":
+					out["block"] = "S %s spolu chodíte – tajit není co." % b.first_name()
+				"free":
+					out["block"] = "Nikdo z vás není zadaný – stačí pozvat na rande."
+				"no_spark":
+					out["block"] = "Mezi vámi zatím nejiskří."
+				_:
+					out["block"] = "Na další schůzku je moc brzo."
+		"bury_hatchet":
+			var hb: String = dynamics.rivalry.hatchet_block(an, bn, now) if dynamics.get("rivalry") != null else "self"
+			if hb in ["self", "no_rivalry"]:
+				out["block"] = "Mezi vámi žádná rivalita není."
+			elif hb != "":
+				out["block"] = "Na další pokus o usmíření je moc brzo."
+		_:
+			out["block"] = "Tohle nejde."
+	return out
+
+
+static func _join_hint(a: String, b: String) -> String:
+	return b if a == "" else a + " " + b
 
 
 ## Smí `s` konfrontovat `other` kvůli drbům? (Ví z odhalení, že řeči šly od něj.) Jen autorita.
@@ -2277,6 +2733,52 @@ func get_selected_sim():
 	if sims.is_empty():
 		return null
 	return sims[selected % sims.size()]
+
+
+## B5: ořez stěn. Vzniká vždy (registrace stěn je levná); sám se aktualizuje jen ve skutečném okně –
+## headless běhy nic nekreslí a testy volají wall_cutaway.update() samy.
+func _setup_wall_cutaway() -> void:
+	wall_cutaway = Node3D.new()
+	wall_cutaway.set_script(WallCutaway)
+	wall_cutaway.name = "WallCutaway"
+	wall_cutaway.auto_update = DisplayServer.get_name() != "headless"
+	add_child(wall_cutaway)
+	wall_cutaway.camera_provider = func():
+		return camera_rig.get("camera") if camera_rig != null and is_instance_valid(camera_rig) else null
+	wall_cutaway.focus_provider = cutaway_foci
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs != null:
+		wall_cutaway.set_mode(String(gs.get_value("wall_mode")))
+		gs.changed.connect(func(key: String):
+			if key == "wall_mode" and wall_cutaway != null:
+				wall_cutaway.set_mode(String(gs.get_value("wall_mode"))))
+
+
+## Ohniska ořezu: vybraná postava (jen když je doma ve světě – postava v práci je skrytá pod světem)
+## a střed kamery na zemi (hráč se dívá do místnosti bez postavy).
+func cutaway_foci() -> Array:
+	var out: Array = []
+	var s = get_selected_sim()
+	if s != null and is_instance_valid(s) and s is Node3D and (s as Node3D).is_visible_in_tree():
+		var p: Vector3 = (s as Node3D).global_position
+		if p.y > -1.0 and p.y < 50.0:
+			out.append(p)
+	if camera_rig != null and is_instance_valid(camera_rig):
+		out.append(camera_rig.global_position)
+	return out
+
+
+## Klávesa C: Ořez u postavy → Snížené → Plné. Volba se uloží do nastavení tohoto hráče.
+func cycle_wall_mode() -> String:
+	if wall_cutaway == null:
+		return ""
+	var next: String = WallCutaway.next_mode(wall_cutaway.mode)
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null or not gs.set_value("wall_mode", next):
+		wall_cutaway.set_mode(next)
+	if hud != null:
+		hud.show_notice("Stěny: " + String(WallCutaway.MODE_LABELS.get(wall_cutaway.mode, wall_cutaway.mode)))
+	return wall_cutaway.mode
 
 
 func _on_welcomed(my_sim: String) -> void:
@@ -2362,6 +2864,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					settings_menu.toggle()
 			KEY_B:
 				toggle_buy_mode()
+			KEY_C:
+				cycle_wall_mode()
 
 
 ## Mouse / touch world picking is a UI request, not a physics or authority shortcut.
@@ -2690,6 +3194,9 @@ func _commit_validated_character_edit(sim_node: String, after: Dictionary, expec
 		sim.look = snapshot
 		if is_instance_valid(sim.visual):
 			sim.visual.apply_look(snapshot)
+		# C5-fin: editor mohl změnit výchozí sadu oblečení – kdo ji měl na sobě, přejde na novou.
+		if sim.has_method("outfit_look_changed"):
+			sim.outfit_look_changed()
 	# Update current, private sexuality without resetting learned emotional/mental
 	# history. Existing live consent becomes invalid whenever age or preferences
 	# are edited; no consent is silently inherited from a draft.

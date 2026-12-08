@@ -27,6 +27,8 @@ const Bills := preload("res://scripts/sim/household_bills.gd")
 const Privacy := preload("res://scripts/sim/door_privacy.gd")
 const Gambling := preload("res://scripts/sim/gambling.gd")
 const Hustle := preload("res://scripts/sim/hustle.gd")
+const TherapyScript := preload("res://scripts/sim/therapy.gd")
+const MedicationScript := preload("res://scripts/sim/medication.gd")
 
 ## Krok modulu v herních minutách.
 const TICK := 10.0
@@ -129,6 +131,9 @@ var _dirty_dishes_until := -1.0
 var stats := {}
 ## Volitelný most ekonomika -> psychika (scripts/sim/economy_bridge.gd). null = vypnuto (výchozí): hra je beze změny.
 var economy_bridge = null
+## true = most běží (pískoviště, save), ale jeho stres/nálada se neaplikují – nastavuje main, když jsou zapnuté
+## herní účty (BillsHooks už finanční stres počítá; dva podobné stresory by se sčítaly). Neukládá se.
+var economy_psyche_muted := false
 ## Dusno a studená válka mezi dvojicemi (scripts/sim/cold_war.gd); ukládá se s domácností.
 var cold_war = ColdWar.new()
 ## Romantické vztahy dvojic (scripts/sim/romance.gd); ukládá se s domácností.
@@ -147,6 +152,10 @@ var privacy = Privacy.new()
 var gambling = Gambling.new()
 ## Šedá ekonomika a drobná kriminalita (K2, 27. 11., scripts/sim/hustle.gd); dopady HustleHooks; ukládá se s domácností.
 var hustle = Hustle.new()
+## Terapie jako proces ((a) 6. 12., scripts/sim/therapy.gd); dopady TherapyHooks; ukládá se s domácností.
+var therapy = TherapyScript.new()
+## Psychiatr a léky ((a) 6. 12. večer, scripts/sim/medication.gd); dopady MedicationHooks; ukládá se s domácností.
+var medication = MedicationScript.new()
 
 
 func _init() -> void:
@@ -187,6 +196,8 @@ func _economy_day(all_sims: Array, day: int) -> void:
 	for s in live:
 		live_names.append(String(s.sim_name))
 	var fx: Dictionary = economy_bridge.step_day(day, live_names)
+	if economy_psyche_muted:
+		return
 	for s in live:
 		var e: Dictionary = fx.get(String(s.sim_name), {})
 		if e.is_empty():
@@ -400,6 +411,9 @@ func _shared_moments(sims: Array, now: float) -> void:
 					x.inner_positive("warm", y)
 				x.add_joy_moodlet("spolu_%s_%s" % [kind, y.name], "Chvíle spolu: %s (%s)" % [y.first_name(), kind],
 					"stastny", SHARED_MOOD, SHARED_MOOD_MINUTES)
+				# Sociální deprivace: společná chvíle je kvalitní kontakt (i beze slov).
+				if x.has_method("socdep_contact"):
+					x.socdep_contact("shared", y)
 				x.note_relationship_change(y, cur, nv)
 				x._detail_dirty = true
 			cold_war.on_shared(String(a.sim_name), String(b.sim_name), now)

@@ -404,6 +404,101 @@ const ACTIONS: Array = [
 				"id": "go_straight", "label": "Rozhodne se skončit s kšefty", "object": "", "duration": 15.0,
 				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "hustle_exit": true, "effort": 0.5,
 			},
+			# --- C5-fin převlékání (OutfitSituation). Jen hráč; AI se převléká samo podle situace. Ruční volba drží,
+			# dokud nepřijde jiná silná situace (spánek, cvičení, směna). Oblečení je jen pohled – data postavy se nemění.
+			{"id": "dress_bezne", "label": "Převléká se do běžného", "object": "", "duration": 4.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.3},
+			{"id": "dress_pracovni", "label": "Převléká se do pracovního", "object": "", "duration": 4.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.3},
+			{"id": "dress_spolecenske", "label": "Hodí se do gala", "object": "", "duration": 6.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.35},
+			{"id": "dress_spani", "label": "Převléká se na spaní", "object": "", "duration": 3.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.1},
+			{"id": "dress_sport", "label": "Převléká se na sport", "object": "", "duration": 4.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.3},
+			{"id": "dress_auto", "label": "Bude se oblékat podle situace", "object": "", "duration": 1.0,
+				"effects": {}, "tags": ["solo", "dress"], "posture": "stand", "player_only": true, "effort": 0.0},
+			# --- (a) Terapie jako proces (6. 12. 2026, Therapy + TherapyHooks). Server ověřuje přes
+			# main.therapy_command_block; AI přes TherapyHooks.ai_choice (objednání podle potřeby, sezení podle
+			# termínu). Sezení je mimo parcelu a ostatním se ukazuje jen jako „Vyřizuje něco ve městě“
+			# (public_label / public_id) – terapie je soukromá věc.
+			{
+				"id": "therapy_book_public", "label": "Objednává se na terapii (pojišťovna)", "object": "", "duration": 15.0,
+				"effects": {}, "tags": ["coping", "solo"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.5, "public_label": "Telefonuje", "public_id": "phone_call",
+			},
+			{
+				"id": "therapy_book_private", "label": "Objednává se k soukromému terapeutovi", "object": "", "duration": 15.0,
+				"effects": {}, "tags": ["coping", "solo"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.5, "public_label": "Telefonuje", "public_id": "phone_call",
+			},
+			{
+				"id": "therapy_session", "label": "Na terapii", "object": "", "duration": 90.0,
+				"rate": {"hunger": 3.0, "social": 2.0}, "suppress": {"hygiene": 0.5, "comfort": 0.5, "fun": 0.8, "energy": 0.9},
+				"tags": ["coping"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+				"therapy": true, "content": "mental_health", "effort": 0.6,
+				"public_label": "Vyřizuje něco ve městě", "public_id": "errand",
+			},
+			{
+				"id": "therapy_homework", "label": "Dělá úkol z terapie", "object": "", "duration": 25.0,
+				"effects": {"comfort": 2.0}, "tags": ["coping", "quiet", "solo"], "posture": "stand", "player_only": true,
+				"therapy": true, "content": "mental_health", "effort": 0.5, "public_label": "Píše si", "public_id": "writing",
+			},
+			{
+				"id": "therapy_quit", "label": "Končí s terapií", "object": "", "duration": 10.0,
+				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.2, "public_label": "Telefonuje", "public_id": "phone_call",
+			},
+			{
+				"id": "therapy_tell", "label": "Říká doma, že chodí na terapii", "object": "", "duration": 20.0,
+				"effects": {}, "tags": ["social"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.7,
+			},
+			{
+				"id": "therapy_cancel", "label": "Omlouvá se z terapie (předem)", "object": "", "duration": 5.0,
+				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.2, "public_label": "Telefonuje", "public_id": "phone_call",
+			},
+			# --- (a) Psychiatr a léky (6. 12. 2026 večer, Medication + MedicationHooks). Příznak „therapy“: server, HUD
+			# i SimAgent je vedou stejně jako terapii (TherapyHooks předá id „med_*“ dál). Návštěva je mimo parcelu a
+			# veřejně neutrální; prášek je veřejně jen „Bere si prášek“. Žádné skutečné názvy léků ani dávky.
+			{
+				"id": "med_book_public", "label": "Objednává se k psychiatrovi (pojišťovna)", "object": "", "duration": 15.0,
+				"effects": {}, "tags": ["coping", "solo"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.5, "public_label": "Telefonuje", "public_id": "phone_call",
+			},
+			{
+				"id": "med_book_private", "label": "Objednává se k soukromému psychiatrovi", "object": "", "duration": 15.0,
+				"effects": {}, "tags": ["coping", "solo"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.5, "public_label": "Telefonuje", "public_id": "phone_call",
+			},
+			{
+				"id": "med_visit", "label": "U psychiatra", "object": "", "duration": 60.0,
+				"rate": {"hunger": 3.0, "social": 1.0}, "suppress": {"hygiene": 0.5, "comfort": 0.5, "fun": 0.8, "energy": 0.9},
+				"tags": ["coping"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+				"therapy": true, "content": "mental_health", "effort": 0.5,
+				"public_label": "Vyřizuje něco ve městě", "public_id": "errand",
+			},
+			{
+				"id": "med_take", "label": "Bere si lék", "object": "", "duration": 3.0,
+				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.1, "public_label": "Bere si prášek", "public_id": "pill",
+			},
+			{
+				"id": "med_calm", "label": "Bere si prášek na zklidnění", "object": "", "duration": 3.0,
+				"effects": {}, "tags": ["coping", "solo"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.1, "public_label": "Bere si prášek", "public_id": "pill",
+			},
+			{
+				"id": "med_stop", "label": "Vysadí léky naráz", "object": "", "duration": 2.0,
+				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.1, "public_label": "Přemýšlí", "public_id": "thinking",
+			},
+			{
+				"id": "med_taper", "label": "Domlouvá s lékařem postupné vysazení", "object": "", "duration": 10.0,
+				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "therapy": true,
+				"content": "mental_health", "effort": 0.3, "public_label": "Telefonuje", "public_id": "phone_call",
+			},
 		]
 	
 	## Výchozí námaha podle tagů (když akce nemá klíč `effort`). Bere se maximum.
@@ -427,12 +522,12 @@ const LINES := {
 	"slander_pending": ["Hm. To si musím nechat projít hlavou.", "Jo? …No, uvidíme.", "Tohle se mi poslouchá blbě."],
 	"slander_saw_through": ["Proč mi to vlastně říkáš? Máte spolu něco?", "Tohle je pod tvoji úroveň. Fakt.",
 		"Víš co, tohle nechci poslouchat."],
-	"hatchet": ["Hele… nechceme toho nechat? Ta válka mezi náma je k ničemu.", "Co kdybysme to zakopali? Já už nemám sílu."],
+	"hatchet": ["{t}, nechme toho. Co bylo, bylo.", "Hele… nechceme toho nechat? Ta válka mezi náma je k ničemu.", "Co kdybysme to zakopali? Já už nemám sílu."],
 	"hatchet_accepted": ["…jo. Asi máš pravdu. Fajn.", "Dobře. Ale ber to vážně.", "Tak jo. Ruku na to."],
 	"hatchet_refused": ["To si děláš srandu? Po tom všem?", "Ne. Na tohle je moc brzo.", "Jdi někam."],
 	"hatchet_not_now": ["Dej mi pokoj. Už jsme to řešili.", "Ne. Ještě ne."],
 	"hatchet_no_rivalry": ["Mezi náma přece nic není.", "Jakou válku? O čem to mluvíš?"],
-	"clear_air": ["Hele, takhle to dál nejde. Musíme si promluvit.", "Můžeme si sednout a probrat to? Bez řvaní.",
+	"clear_air": ["{t}, musíme si promluvit. Na rovinu.", "Hele, takhle to dál nejde. Musíme si promluvit.", "Můžeme si sednout a probrat to? Bez řvaní.",
 		"Už tejden spolu skoro nemluvíme. Mě to sere."],
 	"clear_air_breakthrough": ["…dobře. Taky mi to chybělo. Promiň.", "Máš pravdu, byl(a) jsem kretén. Zkusíme to znova.",
 		"Uf. Fajn. Konečně."],
@@ -441,7 +536,7 @@ const LINES := {
 		"Takže zase já, jo? Jako vždycky!"],
 	"clear_air_not_now": ["Teď ne. Fakt ne.", "Už jsme to dneska zkoušeli."],
 	"clear_air_nothing": ["O co jde? Já nic nemám.", "Mezi námi je přece všechno v pohodě, ne?"],
-	"ask_out": ["Hele… nechceš někdy zajít na víno? Jen my dva.", "Nebudu chodit kolem horký kaše – líbíš se mi.",
+	"ask_out": ["{t}, nechceš se mnou někdy někam zajít? Jen my dva.", "Hele… nechceš někdy zajít na víno? Jen my dva.", "Nebudu chodit kolem horký kaše – líbíš se mi.",
 		"Nechceš se mnou jít na rande? Jako fakt rande."],
 	"ask_out_yes": ["…jo. Jo, klidně. Myslel(a) jsem, že se nikdy nezeptáš.", "Ty vole, konečně. Jasně že jo.",
 		"Tak jo. Ale platíš ty."],
@@ -451,7 +546,7 @@ const LINES := {
 	"ask_out_pushy": ["Kolikrát ti to mám říkat? NE.", "Ty fakt neslyšíš? Nech toho, sakra.", "Už mě to začíná srát. Dej mi pokoj."],
 	"ask_out_not_now": ["Teď ne. Už jsme to probírali.", "Dej tomu čas, jo?"],
 	"ask_out_already": ["Vždyť spolu chodíme, ty trubko.", "To jako vážně? My dva už jsme spolu."],
-	"break_up": ["Musím ti něco říct… takhle to dál nejde. Končím to.", "Nechci už s tebou bejt. Promiň.",
+	"break_up": ["{t}, takhle to dál nejde. Končím to.", "Musím ti něco říct… takhle to dál nejde. Končím to.", "Nechci už s tebou bejt. Promiň.",
 		"Je konec. Nezlob se, ale je konec."],
 	"break_up_hurt": ["…cože? Ty si ze mě děláš srandu.", "To mi děláš teď? Fakt teď?", "Já… dobře. Asi jsem to čekal(a)."],
 	"break_up_angry": ["Tak táhni. Seru na tebe.", "Víš co, ty hajzle? Stejně jsi za nic nestál(a).",
@@ -459,7 +554,7 @@ const LINES := {
 	"break_up_relief": ["Jo. Asi máš pravdu.", "Upřímně? Taky jsem na to myslel(a).", "Dobře. Bude to tak lepší."],
 	"break_up_nothing": ["Rozejít? Vždyť spolu ani nechodíme.", "O čem to mluvíš?"],
 	# Nevěra: (a) = rod mluvčího, pokud není u klíče uvedeno jinak.
-	"flirt": ["Sluší ti to dneska. Fakt.", "Víš, že máš hezkej úsměv? Nekecám.", "Kdyby to šlo… no nic. Zapomeň na to."],
+	"flirt": ["{t}, dneska ti to fakt sekne.", "Sluší ti to dneska. Fakt.", "Víš, že máš hezkej úsměv? Nekecám.", "Kdyby to šlo… no nic. Zapomeň na to."],
 	"flirt_reciprocated": ["Hm… ty taky nejsi k zahození.", "Přestaň, nebo se začnu červenat.", "Jo? Tak mi to někdy řekni bez svědků."],
 	"flirt_brushed_off": ["Haha. Jo. Dobře.", "Hele, nech toho, jo?", "Tohle radši ne."],
 	"flirt_uncomfortable": ["Ehm… tohle je mi nepříjemný.", "Tak takhle ne. Fakt ne."],
@@ -471,7 +566,7 @@ const LINES := {
 	## (a) = rod přistiženého.
 	"caught": ["Co to sakra je?! Tohle mi děláš?!", "Takže tohle. Tohle jsi mi celou dobu dělal(a).", "Ty… vy dva? Kurva."],
 	## (a) = rod obviněného.
-	"confront_cheating": ["Kde jsi včera byl(a)? A nelži mi.", "Já to vím. Tak to konečně řekni.", "S kým si to pořád píšeš?"],
+	"confront_cheating": ["{t}, s kým jsi byl(a)? A nelži mi.", "Kde jsi včera byl(a)? A nelži mi.", "Já to vím. Tak to konečně řekni.", "S kým si to pořád píšeš?"],
 	"confront_confess": ["…jo. Je to pravda. Promiň.", "Nechtěl(a) jsem, aby to takhle dopadlo.", "Jo. Stalo se to. Nevím, co ti mám říct."],
 	"confront_denied": ["Prosím tě, nic se neděje.", "Byl(a) jsem v práci. Fakt.", "Zase s tímhle? Nic není."],
 	"confront_caught_lying": ["…dobře. Dobře! Jo. A co jako?", "Do prdele… Jo. Je to pravda."],
@@ -481,6 +576,8 @@ const LINES := {
 	"betrayed": ["Vypadni mi z očí.", "Jak jsi mi to mohl(a) udělat?", "Ty hajzle. Ty zasranej hajzle."],
 	"jealous_partner": ["Hele, co to bylo? S kým si to tady flirtuješ?", "Fakt? Přímo přede mnou?"],
 	"insult": [
+		"{t}, ty seš fakt k ničemu.",
+		"Hele, {t}, táhni do prdele.",
 		"Ty seš fakt kretén, víš to?",
 		"Kurva, nech mě bejt.",
 		"Jsi úplně k ničemu.",
@@ -489,6 +586,8 @@ const LINES := {
 		"Ani nádobí neumyješ, ty vole.",
 	],
 	"argue": [
+		"{t}, to si děláš prdel?",
+		"Kurva, {t}, poslouchej mě aspoň jednou.",
 		"To si děláš prdel?",
 		"Neřvi na mě!",
 		"Vždycky je to jenom o tobě.",
@@ -506,6 +605,7 @@ const LINES := {
 		"To zní úplně jinak, než jak jsem to myslel(a).",
 	],
 	"insulted": [
+		"Tohle sis, {t}, fakt neměl(a) dovolit.",
 		"Cože jsi to řekl(a)?!",
 		"Tohle si pamatovat budu.",
 		"Jdi do háje.",
@@ -525,16 +625,19 @@ const LINES := {
 		"Uklidni se, sakra, lidi koukaj.",
 	],
 	"support": [
+		"{t}, jsem tady. Dýchej se mnou.",
 		"Jsem tady. Dýchej se mnou.",
 		"Nic se ti nestane. Počkám tu.",
 		"To přejde. Nikam nespěchej.",
 	],
 	"confide_ok": [
+		"{t}, děkuju, že mi to říkáš.",
 		"Děkuju, že mi to říkáš.",
 		"To zní fakt těžce. Jsem tu.",
 		"Pojď sem. Zvládneme to spolu.",
 	],
 	"confide_dismiss": [
+		"Ale no tak, {t}, ty to fakt přeháníš.",
 		"Ty to fakt přeháníš.",
 		"Každej má problémy, ne?",
 		"Prostě na to nemysli.",
@@ -545,6 +648,7 @@ const LINES := {
 	],
 	## Omluva – (a) = rod toho, kdo se omlouvá.
 	"apology": [
+		"{t}… promiň. Přehnal(a) jsem to.",
 		"Hele… promiň. Přehnal(a) jsem to.",
 		"Je mi to líto. Fakt.",
 		"Byl(a) jsem kretén. Promiň mi to.",
@@ -552,6 +656,7 @@ const LINES := {
 	],
 	## Reakce na omluvu – (a) = rod toho, kdo se omlouval.
 	"apology_accept": [
+		"Dobře, {t}. Zapomeňme na to.",
 		"Dobře. Zapomeňme na to.",
 		"Díky, že jsi to řekl(a).",
 		"Tak jo. Pojď sem.",
@@ -562,6 +667,7 @@ const LINES := {
 		"Slova jsou levný. Ukaž to.",
 	],
 	"apology_reject": [
+		"Teď ne, {t}. Fakt ne.",
 		"Na to ti seru.",
 		"Teď ne. Fakt ne.",
 		"Omluvy si strč někam.",
@@ -698,8 +804,16 @@ static func hedonic_prior(a: Dictionary) -> float:
 	return p
 
 
-static func random_line(kind: String, rng: RandomNumberGenerator) -> String:
+## Náhodná replika daného druhu. C7c: repliky se značkami adresáta ({t}, {t:a}… – IdentitySpeech) se losují jen
+## s `addressed = true`, tj. když volající předá SimAgent.say(text, adresát). Hod je vždy právě jeden (determinismus).
+static func random_line(kind: String, rng: RandomNumberGenerator, addressed := false) -> String:
 	var arr: Array = LINES.get(kind, [])
+	if not addressed:
+		var plain: Array = []
+		for l in arr:
+			if String(l).find("{t") < 0:
+				plain.append(l)
+		arr = plain
 	if arr.is_empty():
 		return ""
 	return String(arr[rng.randi_range(0, arr.size() - 1)])

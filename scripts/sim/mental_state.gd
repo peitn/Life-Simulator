@@ -202,6 +202,10 @@ var _hour := 12
 var psy_hooks := {}
 ## Přídavek k náročnosti sociálních akcí z osobnostních akcentů (vyhýbavost), 0 = beze změny.
 var accent_social_cost := 0.0
+## Sociální deprivace (SocialDeprivation, nastavuje SimAgent z psy.socdep; neukládá se – odvozuje se z uloženého
+## stavu deprivace): nejistota v rozhovorech a přídavek ke zranitelnosti depresí. 0 = beze změny.
+var isolation_social_cost := 0.0
+var isolation_dep_vuln := 0.0
 var _couple_acc := 0.0
 
 
@@ -214,7 +218,7 @@ func _init(p_rng: RandomNumberGenerator = null, p_grammar: Variant = false) -> v
 
 ## Zranitelnost depresí 0..1 (predispozice, komorbidní úzkost, temperament).
 func dep_vulnerability(cfg: Dictionary = {}) -> float:
-	return clampf(_cond_param("dep", cfg) + trait_vuln * 0.5 + trait_dep, 0.0, 1.0)
+	return clampf(_cond_param("dep", cfg) + trait_vuln * 0.5 + trait_dep + isolation_dep_vuln, 0.0, 1.0)
 
 
 ## Nastaví háčky psychiky (PsycheModel.hooks_by_mode); {} = neutrální.
@@ -713,7 +717,7 @@ func avoidance(cfg: Dictionary = {}) -> float:
 
 func social_difficulty(cfg: Dictionary = {}) -> float:
 	var social := _cond_param("social", cfg) + trait_vuln * 0.5
-	return clampf((aversive_arousal() / 100.0) * (0.3 + social) + threat * social + float(_hk("social_cost", cfg, 0.0)) + accent_social_cost, 0.0, 1.0)
+	return clampf((aversive_arousal() / 100.0) * (0.3 + social) + threat * social + float(_hk("social_cost", cfg, 0.0)) + accent_social_cost + isolation_social_cost, 0.0, 1.0)
 
 
 ## Chuť na coping (pro utility AI). Nezdravé copingy lákají víc, když je postava vyčerpaná

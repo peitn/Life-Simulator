@@ -92,7 +92,7 @@ arrival window decides: heavy depression, a recent panic attack, exhaustion or e
 (while excused days remain). A high initiation barrier from depression also leads to a sick call while
 excused days remain; only when they are used up may the character fail to get up or call — and the absence
 has real consequences. Dishonest characters in a promotion contest scheme, lazy or exhausted ones slack,
-rested ones sometimes work hard, otherwise they work normally. Unemployed characters look for work once a
+rested ones sometimes work hard (more often with the *Career*, *Recognition* or *Financial security* aspiration — and with it a higher burnout risk), otherwise they work normally. Unemployed characters look for work once a
 day.
 
 ## Multiplayer and privacy
@@ -119,7 +119,10 @@ keep their calibrated baseline unless they opt in with `cfg["careers"] = true`.
 
 ## Known limitations
 
-* No living costs yet: wages only increase the household budget (planned with the economy step).
+* Living costs are in [household-bills.md](household-bills.md). Since 28 November 2026 the job situation (income
+  vs. costs, unpaid sick days, warnings, unemployment) also feeds the household's single financial pressure
+  through `CareerEconomy` – see [career-economy.md](career-economy.md). Stress already lowers shift capacity, so no
+  extra psyche → work effect was added.
 * Workplaces are abstract (no 3D workplace scene); NPC colleagues exist only inside the career module.
 * Private career lines are visible offline and to the host, not yet to remote clients (same as rivalry).
 * Illegal side income (K2) is a separate system, see [grey-economy.md](grey-economy.md). A criminal record lowers the job-search chance (`record_penalty`, 7 percentage points per record, at most 20), and a gig on a workday instead of a shift counts as an absence.

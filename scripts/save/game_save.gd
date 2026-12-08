@@ -120,7 +120,11 @@ static func capture(world: Node, allow_authority: bool = false, max_sims: int = 
 			"last_apology": sim.last_apology.duplicate(true),
 			# K1: postava v práci – návratový bod (poloha uzlu je zaparkovaná pod světem).
 			"away": bool(sim.get("away")),
-			"away_return": sim.away_return if typeof(sim.get("away_return")) == TYPE_VECTOR3 else Vector3.ZERO
+			"away_return": sim.away_return if typeof(sim.get("away_return")) == TYPE_VECTOR3 else Vector3.ZERO,
+			# C5-fin: co má postava na sobě (OutfitSituation v1; strict validate při načtení).
+			"outfit": sim.outfit.to_dict() if sim.get("outfit") != null else {},
+			# C7c: denní naplňování aspirací (AspirationGoals v1; strict validate při načtení).
+			"aspiration": sim.aspiration.to_dict() if sim.get("aspiration") != null else {}
 		}
 		out.append({"node": key, "character": world._character_records[key].to_dict(),
 			"revision": int(world._character_revisions.get(key, 0)), "state": state})
@@ -149,6 +153,8 @@ static func capture(world: Node, allow_authority: bool = false, max_sims: int = 
 		"bills": d.bills.to_dict() if d.get("bills") != null else {},
 		"gambling": d.gambling.to_dict() if d.get("gambling") != null else {},
 		"hustle": d.hustle.to_dict() if d.get("hustle") != null else {},
+		"therapy": d.therapy.to_dict() if d.get("therapy") != null else {},
+		"medication": d.medication.to_dict() if d.get("medication") != null else {},
 		"privacy": d.privacy.to_dict() if d.get("privacy") != null else {}
 	}
 	var data := {
@@ -361,6 +367,12 @@ static func _restore_state(world: Node, sim: Node, data: Dictionary) -> void:
 		var fb: Vector3 = world.work_exit().global_position if world.has_method("work_exit") else Vector3(0.0, 0.0, 12.0)
 		var aw = data.get("away", false)
 		sim.restore_away(typeof(aw) == TYPE_BOOL and bool(aw), data.get("away_return"), fb)
+	# C5-fin: oblečení; starší save bez klíče nebo vadná data → výchozí sada z editoru.
+	if sim.has_method("restore_outfit") and data.has("outfit"):
+		sim.restore_outfit(data["outfit"])
+	# C7c: aspirace; starší save bez klíče nebo vadná data → čerstvý denní stav (nic se nevymýšlí).
+	if sim.has_method("restore_aspiration") and data.has("aspiration"):
+		sim.restore_aspiration(data["aspiration"])
 	for field in ["action_counts", "relationships", "last_talk", "last_tag_time", "insulted_by", "pending_complaints",
 			"last_coping_result", "last_experience", "last_apology"]:
 		if typeof(data.get(field)) == TYPE_DICTIONARY:
@@ -471,6 +483,11 @@ static func apply(world: Node, data: Variant, allow_authority: bool = false, max
 	# Šedá ekonomika (K2 27. 11.; starší save bez sekce → nikdo nekšeftoval; budoucí verze se zahodí; from_dict sanitizuje).
 	if world.dynamics.get("hustle") != null:
 		world.dynamics.hustle.from_dict(dy.get("hustle", {}))
+	if world.dynamics.get("therapy") != null:
+		world.dynamics.therapy.from_dict(dy.get("therapy", {}))
+	# Psychiatr a léky (6. 12. večer; starší save bez sekce → nikdo léky nebere; neplatný/budoucí snímek se zahodí).
+	if world.dynamics.get("medication") != null:
+		world.dynamics.medication.from_dict(dy.get("medication", {}))
 	# Soukromí za dveřmi (B4b-2; starší save bez sekce → nikdo zamčený kvůli soukromí; neplatný/budoucí snímek se zahodí;
 	# záznam, kterému neodpovídá zámek na parcele, PrivacyHooks.tick zapomene).
 	if world.dynamics.get("privacy") != null:

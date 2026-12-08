@@ -326,15 +326,14 @@ Module: `scripts/sim/romance.gd` (`Romance`), owned by `HouseholdDynamics` (auth
   - Cold-war heat +0.3 (they still live together).
   - For 14 days the exes have an awkward moodlet and a little stress when they meet in the same room, and the planner makes the AI avoid casual contact with them (×0.6). Partners get ×1.3.
 - **Multiplayer:**
-  - The server rejects `break_up` without a relationship. It rejects `ask_out` towards the asker's own partner, while the asker is taken, towards themselves, or towards a character owned by **another connected player**: the AI must not answer on a human's behalf, and a confirmation dialog does not exist yet.
+  - The server rejects `break_up` without a relationship. It rejects `ask_out` towards the asker's own partner, while the asker is taken, or towards themselves. An invitation to a character owned by **another connected player** becomes a proposal that the other player answers (see *Proposals between players* below); the AI never answers on a human's behalf.
   - The AI never asks player-owned characters.
   - Satisfaction is never replicated.
 - **Saving:** `dynamics.romance`. `from_dict` sanitises everything: types, NaN/Inf, unknown states, foreign names, limits. On corrupted saves it enforces monogamy deterministically.
 - **Known limits:**
   - no infidelity or jealousy coupling to partners yet;
   - no gossip about breakups;
-  - no HUD relationship-status line;
-  - no confirmation dialog between two human players.
+  - no HUD relationship-status line.
   - The player's own character can still break up autonomously while idle (free will), like every other autonomous action.
 
 ## Infidelity, suspicion and jealousy (20 November 2026)
@@ -351,9 +350,9 @@ Module: `scripts/sim/infidelity.gd` (`Infidelity`), owned by `HouseholdDynamics`
 - **AI temptation:** `temptation = f(low satisfaction, low HEXACO honesty, impulsive trait)`. A satisfied, honest character does not flirt with others. AI flirts only where attraction is mutual, never with another player's character, and does not go on a secret date while its partner is awake within 15 m. Diagnostic run (`tools/diag_tmp/diag_infidelity_soak.tscn`): in the default 3-person household with one couple, 5–12 game days produced only flirts with the own partner and no affair – infidelity is rare unless the conditions are there.
 - **Breakup rumour:** witnesses of a breakup get a `breakup` rumour, a piece of news that spreads but does not change anyone's opinion of the subject.
 - **HUD:** the owner's relationship panel shows a status line ("Vztah: randí – Jana (3 dny)", "bez partnera (čerstvě po rozchodu: …)") and private lines (own secret affair; a vague feeling that the partner hides something, without naming anyone). Commands: Flirtovat, Tajná schůzka (offline/host only where it makes sense), Konfrontovat kvůli nevěře.
-- **Multiplayer:** the server rejects flirt / secret date towards another player's character (except flirting with one's own partner), any romantic action with a character under 18 (defence in depth), a secret date with one's own partner, and confrontation with someone who is not the partner. Infidelity state is never replicated; other players see a secret date as an ordinary conversation (`net_action` "chat").
+- **Multiplayer:** flirt / secret date towards another player's character becomes a proposal that player answers (flirting with one's own partner needs no answer); the server rejects any romantic action with a character under 18 (defence in depth), a secret date with one's own partner, and confrontation with someone who is not the partner. Infidelity state is never replicated; other players see a secret date as an ordinary conversation (`net_action` "chat").
 - **Limits and saves:** 256 sparks, 128 affairs, 256 suspicion records; a full table evicts the weakest entry. `from_dict` sanitises types, NaN/Inf, names (no `|`/`>`), drops affairs without a betrayal and betrayals pointing inside the pair.
-- Known limitations: no polyamory/open-relationship model yet; a single player cannot answer another player's flirt (no confirmation dialogue); emotional affairs without dates are only represented by spark.
+- Known limitations: no polyamory/open-relationship model yet; emotional affairs without dates are only represented by spark.
 - Follow-up (review in the AI room): a rebuffed flirt is remembered for 3 days per direction (AI does not keep pushing; spark cools ×0.7); a rumour's weight drops when the partner trusts the subject (× clamp(1.25 − trust/100, 0.35, 1)); a good conversation or shared moment between partners softens suspicion ×0.9 (evidence stays). A jealous scene without reason always costs less than a real betrayal and never raises satisfaction, so confrontation cannot be farmed.
 
 ## Betrayal aftermath (21 November 2026)
@@ -368,7 +367,7 @@ After a betrayal is discovered, the betrayed character carries a private wound: 
 - **Directed rivalry** `A>B`: A sees B as a rival; B may not know. Two arenas with their own decay: *love* (τ 14 days) and *status* (τ 21 days); `heat = 1 − (1 − love)(1 − status)`. Respect (after reconciliation) dampens new gains by up to 60 %. Rewinding time never strengthens or erases values.
 - **Sources:** a once-a-day scan – A is interested in C (relationship ≥ 45 or an infidelity spark ≥ 0.3, A attracted to C, both adults, A not aromantic) while C dates B → A rivals B; arguments while the relationship is below 10; the betrayed partner learns about the lover (+0.5 love); exposed slander (+0.4 status when the victim knows the originator, +0.15 toward someone who only passed it on).
 - **Slander as a weapon** (`slander_rival`): the target is the *listener*; the server picks the rival (strongest rival other than the listener), so a client cannot choose a victim. The rumour goes through `GossipNetwork.slander`: known negative rumours first (true ones preferred – they cannot be debunked), otherwise a fabrication with the slanderer as origin ("talks behind your back" if the listener likes the victim, else "takes other people's things"). Content settings still apply. The listener's reaction uses `RivalryPressure.resolve_pressure`: boundaries = listener honesty, support = listener's relationship with the victim, evidence = trust in the victim. Outcomes: *swayed* (stronger hit, still within the gossip per-pair daily cap), *doubted*, *saw through* (belief damped ×0.3, the listener thinks worse of the slanderer and may tell the victim → the victim can confront, rivalry comes back). Gates: 2 h between slanders by the same author, once a day per listener and rival. Slander is never rewarded (no "good gossip" mood); an honest slanderer feels guilt.
-- **Bury the hatchet** (`bury_hatchet`): accepted → both directions drop to 35 % and respect grows; refused → 2 days of distance. Another player's character never answers through AI (rejected by the server).
+- **Bury the hatchet** (`bury_hatchet`): accepted → both directions drop to 35 % and respect grows; refused → 2 days of distance. Another player's character never answers through AI – its player answers the proposal.
 - **Manipulation with defense** (`social_pressure.gd`): healthy self-worth (1 − the private self-defectiveness value, read only), the strongest supportive relationship and recognising the pattern (grudge toward the manipulator) reduce guilt, shame, fear and uncertainty (never below 25 % of the hit). Relationship and trust damage are always full; manipulation never creates consent. Resisting gives the target a small "didn't let myself be manipulated" mood and the manipulator "it didn't work".
 - **AI:** only low-honesty characters (HEXACO honesty < 0.5) with a strong rival consider slander (at most once a day), preferring listeners who like the rival; forgiving, honest characters consider reconciliation. Ordinary contact with a rival is reduced (×0.4–1).
 - **Privacy:** rivalry data never leaves the authority; the owner sees only lines such as "Rival: Eliška (status)". Slander that reaches another player's character is handled by the cross-player rules below.
@@ -410,3 +409,42 @@ Three true rumour kinds connect gossip to the household's money secrets (`Gossip
 - When such a rumour reaches an adult who is at home and awake while the secret is still hidden, the secret can come out at once (`rumor_tip`, chance 0.5 × belief, the listener's own RNG, authority only, content setting respected). The result is the same as a normal discovery at home.
 - Telling a gambling rumour gives the teller no "good gossip" mood bonus (sensitive content is never rewarded).
 - Known limit: "at home" means all adults on the lot; once city NPCs exist this must be restricted to household members.
+
+## Proposals between players (4 December 2026)
+
+Asking another player's character out, flirting with them, proposing a secret date or offering to bury the hatchet
+used to be rejected by the server, because the AI would have had to answer on a human's behalf. Now the proposal
+waits for that player (`scripts/net/proposal_policy.gd`, `NetSession._open_proposal`, `main.proposal_info`).
+
+- **Answers.** Date: *yes / not yet / no*. Flirt: *reciprocate / brush off / this makes me uncomfortable*. Secret
+  date: *yes / no*. Bury the hatchet: *accept / refuse*. Every kind also offers *refuse and stop proposing*, which
+  declines and blocks further proposals from that character for the rest of the session (the target can lift the
+  block from the HUD). The answer replaces the AI's dice roll in the simulation (`SimAgent._consent_answer`); the
+  random draw is still consumed, so the RNG stream stays the same. A player's *yes* overrides the attraction
+  settings of their own character (`Romance.resolve_ask(..., force_fit)`), never the 18+ rule.
+- **No dialog where the result is structural.** If the target already has a partner (*"I'm seeing someone"*),
+  if the asker was told *no* twice recently (pushy), or when flirting with one's own partner, the action runs
+  without asking anyone. Cooldowns, missing rivalry, missing spark, or a secret date between two free characters
+  are rejected with an explanation before anybody is bothered.
+- **Silence is not a refusal.** A proposal expires after 60 s of real time; nothing happens, the asker is told,
+  and the attempt does not count towards the pushy rule. Only the pair (asker → target) waits 90 s before the next
+  proposal; the same pause follows any refusal, none follows acceptance.
+- **Limits against pestering.** One open proposal per asker, at most three waiting per target, 128 server-wide.
+  *Cancel what they're doing* withdraws the asker's open proposal. A character leaving the world closes every
+  proposal it is part of; the other side is told.
+- **Privacy.** Only the target's owner receives the proposal list (`_s2c_proposal_pending`). It may carry a private
+  hint for that player only, e.g. that their character does not feel attraction to the asker, or that accepting
+  would be cheating. The asker's partner learns nothing from the proposal itself; what happens afterwards (being
+  seen, suspicion, gossip) follows the normal infidelity rules.
+- **When it cannot happen right now.** If the target character is asleep, busy with their player's command or in
+  another conversation when the accepted action starts, both players are told it did not work out
+  (`SimAgent._consent_missed` → `NetSession.proposal_missed`) and may try again without a cooldown.
+- **Validation.** Answers arrive through a rate-limited RPC; the server checks the types, that the choice belongs to
+  the proposal's kind, and that the sender currently controls the target character. Conditions are checked again
+  when the answer arrives, and the consent applies only while the answering peer still controls the target.
+  Clients cannot add the consent keys to an action: the server builds actions from `ActionLibrary` and adds them
+  itself. NPCs and AI-driven characters still never propose to player-owned characters.
+- **Client settings.** If a player has a topic turned off locally, the HUD shows a neutral line ("X is proposing something – you have this topic turned off") without the proposal's content or hint, and offers only the declining choices. Blocking a proposer is confirmed with a notice that says where to lift the block.
+- **Mutual proposals.** Two players proposing to each other at the same moment get two independent proposals (ordered by id); if both say yes, the second date simply finds them already together.
+- **Known limits.** Proposals are runtime state and vanish when the server restarts; the asker has no list of
+  outgoing proposals beyond the notice; NPCs cannot yet propose to players through this dialog.

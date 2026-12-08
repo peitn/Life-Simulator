@@ -5,6 +5,7 @@ extends Node3D
 ## stav přes vlastnosti `net_*` (MultiplayerSynchronizer).
 ## Hráč může postavě zadávat příkazy (`command`) – validaci dělá NetSession.
 
+const TraumaMemoryScript := preload("res://scripts/sim/trauma_memory.gd")
 const Needs := preload("res://scripts/sim/needs.gd")
 const Mood := preload("res://scripts/sim/mood.gd")
 const Traits := preload("res://scripts/sim/traits.gd")
@@ -39,6 +40,8 @@ const ColdWar := preload("res://scripts/sim/cold_war.gd")
 const Romance := preload("res://scripts/sim/romance.gd")
 const Infidelity := preload("res://scripts/sim/infidelity.gd")
 const Rivalry := preload("res://scripts/sim/rivalry.gd")
+## (a) Zúžené volby pod úzkostí – stupně těžkosti sociálních příkazů hráče, zaseknutí, příprava.
+const ChoiceStrain := preload("res://scripts/sim/choice_strain.gd")
 ## Volitelné externí rozhodování sociálních interakcí (experiment FCCS, jen headless test).
 static var social_oracle = null
 
@@ -139,6 +142,20 @@ var female: bool:
 		return grammar == "f"
 ## Veřejný vzhledový snapshot (CharacterData.public_snapshot) – vykreslení na všech peerech.
 var look := {}
+## C5-fin: které oblečení postava ve hře právě nosí (OutfitSituation; data postavy se nemění).
+const OutfitSituation := preload("res://scripts/sim/outfit_situation.gd")
+const IdentitySpeech := preload("res://scripts/character/identity_speech.gd")
+const AspirationGoals := preload("res://scripts/sim/aspiration_goals.gd")
+var outfit = OutfitSituation.new()
+## Veřejná kategorie aktivního oblečení (replikuje se všem; klient ji ověří proti schématu).
+var net_outfit := ""
+## C7c: křestní jméno a přezdívka z CharacterData.identity – first_name() už nedělí sim_name podle mezer
+## (víceslovná křestní jména). Přezdívku používají v replikách jen blízcí (IdentitySpeech).
+var given_name := ""
+var nickname := ""
+## C7c: životní aspirace (personality.aspirations; jen autorita) a jejich denní naplňování.
+var aspirations: Array = []
+var aspiration = AspirationGoals.new()
 var body_color := Color(0.85, 0.55, 0.45)
 var trait_ids: Array = [] # legacy/public list for compatibility
 var trait_profile: Variant = [] # Array[String] for old characters or weighted Dictionary for sliders
@@ -183,6 +200,8 @@ var nav_blocked := {}
 var _nav_escaped := false
 ## B4b: kdy naposledy postavu kdo zamkl venku (klíč uzlu → herní minuta). Běhový stav, neukládá se.
 var _lockout_at := {}
+## (a) Zúžené volby: běhový záznam zaseknutí a přípravy (jen autorita; neukládá se – viz ChoiceStrain).
+var strain_log = ChoiceStrain.StrainLog.new()
 ## K1 kariéry: postava je v práci (mimo parcelu). Uzel je skrytý a zaparkovaný daleko pod světem (mimo všechny
 ## vzdálenostní kontroly – třenice, svědci, soci, zámky), po směně se vrátí na away_return.
 const AWAY_POS := Vector3(0.0, -200.0, 0.0)
@@ -310,7 +329,9 @@ func set_conditions(conds: Dictionary, initialize_sensitivity: bool = true) -> v
 ## Soukromá část CharacterData (jen server/offline): predispozice a vzorce z `mind`.
 func apply_character_private(cd: Dictionary, initialize_sensitivity: bool = true) -> void:
 	var pers = cd.get("personality", {})
+	_apply_identity_names(cd.get("identity", {}))
 	if typeof(pers) == TYPE_DICTIONARY:
+		aspirations = AspirationGoals.sanitize(pers.get("aspirations", []))
 		var levels = pers.get("trait_levels", {})
 		if typeof(levels) == TYPE_DICTIONARY and not levels.is_empty():
 			trait_profile = levels.duplicate()
@@ -380,6 +401,9 @@ func _ready() -> void:
 	_clock = get_node("/root/GameClock")
 	visual = SimVisual.new()
 	visual.configure(body_color, female)
+	_outfit_init()
+	if given_name == "" and typeof(look.get("identity")) == TYPE_DICTIONARY:
+		_apply_identity_names(look["identity"])
 	if not look.is_empty():
 		visual.apply_look(look)
 	add_child(visual)
@@ -395,6 +419,7 @@ func _ready() -> void:
 
 func _on_day_changed(_day: int) -> void:
 	mental.new_day()
+	_aspiration_day(_day)
 
 
 ## Česká slovesa podle gramatického rodu: „Uvařil(a)“ -> „Uvařil“ / „Uvařila“ / „Uvařilo“ / „Uvařili“.
@@ -403,7 +428,7 @@ func gendered(text: String) -> String:
 
 
 func first_name() -> String:
-	return sim_name.split(" ")[0]
+	return given_name if given_name != "" else sim_name.split(" ")[0]
 
 
 func display_action() -> String:
@@ -549,6 +574,10 @@ func _extra_moodlets() -> Array:
 		out.append_array(psy.subs.mood_entries(now(), psy.sub_withdrawal, psy.sub_withdrawal_id, _subs_k()))
 	if psy != null and not psy.betrayal.is_empty() and _clock != null:
 		out.append_array(psy.betrayal.mood_entries(psy.k(), now()))
+	if psy != null and psy.trauma.has_imprints() and _clock != null:
+		out.append_array(psy.trauma.mood_entries(psy.k(), now()))
+	if psy != null and not psy.socdep.is_neutral():
+		out.append_array(psy.socdep.mood_entries(psy.k(), grammar))
 	var gname := ""
 	var gmax := 0.0
 	for n in ledger.guilt:
@@ -733,6 +762,7 @@ func receive_support_from(helper: Node3D) -> void:
 	var rel: float = float(helper.relationships.get(sim_name, 0.0))
 	mental.receive_support(rel, Traits.mult_param(trait_profile, "support_accept"), now())
 	add_joy_moodlet("pomoc_" + String(helper.name), "Někdo při mně stál", "spokojeny", 8.0, 600.0)
+	socdep_contact("support", helper)
 	ledger.record_trust(helper.sim_name, "support", 9.0)
 	remember_social(helper, "support", 0.8)
 	# Kdo zažil pomoc, rád to o pomocníkovi řekne dál (pozitivní drb).
@@ -752,7 +782,7 @@ func receive_support_from(helper: Node3D) -> void:
 		a.note_relationship_change(b, c0, float(a.relationships[b.sim_name]))
 		a._detail_dirty = true
 	_learn_connection(helper)
-	helper.say(ActionLibrary.random_line("support", helper.rng))
+	helper.say(ActionLibrary.random_line("support", helper.rng, true), self)
 
 
 ## Bude partner naslouchat, nebo odbyde? (pro svěření se)
@@ -773,6 +803,15 @@ func _decide() -> void:
 			if not ca.is_empty():
 				by_player = false
 				start_plan(ca, null)
+				return
+	# (a) Terapie: sezení podle termínu (jít / vynechat), jinak nejvýš jedno rozhodnutí denně (TherapyHooks.ai_choice).
+	if world != null and world.has_method("therapy_ai_choice"):
+		var tid: String = world.therapy_ai_choice(self)
+		if tid != "":
+			var ta: Dictionary = ActionLibrary.get_action(tid)
+			if not ta.is_empty():
+				by_player = false
+				start_plan(ta, null)
 				return
 	# (g) Hazard: přiznání prosázených peněz / sebevyloučení – nejvýš jednou denně (GamblingHooks.ai_choice).
 	if world != null and world.has_method("gambling_ai_choice"):
@@ -957,12 +996,25 @@ func _run_queued() -> void:
 				if not tgt.accepts_support():
 					continue
 			elif not tgt.can_join_social(self) and not _clear_air_answer_only(cmd["action"], tgt):
+				_consent_missed(cmd["action"], tgt)
 				continue
 		by_player = true
 		if _maybe_hesitate(cmd):
 			return
+		if _maybe_choke(cmd):
+			return
 		start_plan(cmd["action"], tgt)
 		return
+
+
+## Přijatý návrh jiného hráče (ProposalPolicy) se teď nedá provést – druhá postava spí, mluví s někým nebo plní
+## příkaz svého hráče. Oba hráči se to dozví (nic se neztratí potichu); odstup dvojice se nenastavuje.
+func _consent_missed(act: Dictionary, tgt: Node) -> void:
+	if String(act.get("consent_by", "")) == "" or world == null or not is_instance_valid(world):
+		return
+	var n = world.get("net")
+	if n != null and is_instance_valid(n) and n.has_method("proposal_missed"):
+		n.proposal_missed(self, tgt)
 
 
 ## Deprese: bariéra iniciace u hráčova příkazu. Příkaz se nikdy neodmítne – postava se jen
@@ -989,6 +1041,108 @@ func _maybe_hesitate(cmd: Dictionary) -> bool:
 		say(ActionLibrary.random_line("hesitate", rng))
 	_begin_acting()
 	return true
+
+
+## (a) Zúžené volby (ChoiceStrain): zátěž vázaná na konkrétního člověka 0..1 – otisk traumatu s ním spojený,
+## nebo rána ze zrady (akutní bolest, slaběji jizva). Jen autorita; nic z toho neopouští server.
+func strain_person(tgt) -> float:
+	if tgt == null or not is_instance_valid(tgt) or tgt == self or not (tgt is Node) or not _is_sim(tgt) or psy == null:
+		return 0.0
+	var uid := memory_key(tgt)
+	if uid == "":
+		return 0.0
+	var p := 0.0
+	for imp in psy.trauma.imprints:
+		if String(imp.get("who", "")) == uid:
+			var sens := clampf(float(imp.get("sens", 0.0)), 0.0, 1.0)
+			var avoid := clampf(float(imp.get("avoid", 0.0)), 0.0, 1.0)
+			p = maxf(p, sens * (0.5 + 0.5 * avoid))
+	var w: Dictionary = psy.betrayal.find(uid)
+	if not w.is_empty() and _clock != null:
+		p = maxf(p, clampf(maxf(float(psy.betrayal.felt(w, now())), 0.6 * float(w.get("scar", 0.0))), 0.0, 1.0))
+	return p if is_finite(p) else 0.0
+
+
+## Napětí věty daného druhu vůči `tgt` (null = obecně). 0 při vypnutém duševním zdraví.
+func strain_for(kind: String, tgt) -> float:
+	if mental == null or psy == null or not content_allowed("mental_health"):
+		return 0.0
+	var cfg := mental_cfg()
+	var cond := bool(cfg.get("conditions", true))
+	var ctx := {"arousal": mental.aversive_arousal() / 100.0, "social": mental.social_difficulty(cfg),
+		"low": float(mental.dep.burden) if cond else 0.0, "person": strain_person(tgt), "k": psy.k(),
+		"steady": _clock != null and strain_log.is_steady(now())}
+	return ChoiceStrain.strain(kind, ctx)
+
+
+## Soukromé stupně pro HUD vlastníka: obecně podle druhu + jen osoby, u kterých se stupeň liší.
+## Jen celá čísla 0–3 (žádné hodnoty úzkosti ani jména zkušeností); posílá se jen v net_detail vlastníkovi.
+func strain_hud() -> Dictionary:
+	if mental == null or psy == null or not content_allowed("mental_health"):
+		return {}
+	var gen := {}
+	for kind in ChoiceStrain.KINDS:
+		gen[kind] = ChoiceStrain.tier(strain_for(kind, null))
+	var who := {}
+	if world != null and is_instance_valid(world) and world.has_method("get_sims"):
+		for other in world.get_sims():
+			if other == self or not is_instance_valid(other) or strain_person(other) <= 0.0:
+				continue
+			var row := {}
+			var differs := false
+			for kind in ChoiceStrain.KINDS:
+				row[kind] = ChoiceStrain.tier(strain_for(kind, other))
+				differs = differs or int(row[kind]) != int(gen[kind])
+			if differs:
+				who[String(other.name)] = row
+	return {"k": gen, "who": who}
+
+
+## (a) Zúžené volby: hráčův příkaz s „váhou řeči“ se pod úzkostí může na chvíli zaseknout („slova nejdou
+## ven“). Nikdy se neodmítá natrvalo: další pokus je snazší a po ChoiceStrain.MAX_FAILS zaseknutích u téže
+## osoby a druhu projde vždy. Jen v plném režimu duševního zdraví (ztlumeno = jen slovní označení v HUD).
+## RNG se čerpá jen při šanci > 0 (klidné postavy mají průběh bit po bitu stejný jako dřív).
+func _maybe_choke(cmd: Dictionary) -> bool:
+	var act: Dictionary = cmd["action"]
+	var kind := ChoiceStrain.kind_of(act)
+	if kind == "" or _clock == null or mental == null or not content_allowed("mental_health"):
+		return false
+	var tgt = cmd["target"]
+	var who := ""
+	if tgt != null and is_instance_valid(tgt) and tgt is Node3D and _is_sim(tgt):
+		who = memory_key(tgt)
+	var key := ChoiceStrain.log_key(kind, who)
+	var t := ChoiceStrain.tier(strain_for(kind, tgt))
+	var fails: int = strain_log.fails(key, now())
+	var p := ChoiceStrain.choke_chance(t, fails) if bool(mental_cfg().get("episodes", true)) else 0.0
+	if p <= 0.0 or rng.randf() >= p:
+		strain_log.note_success(key)
+		if t >= 2 and strain_log.reward_ok(key, now()):
+			_strain_overcome(t, fails)
+		return false
+	strain_log.note_fail(key, now())
+	var h: Dictionary = ActionLibrary.get_action("hesitate").duplicate(true)
+	h["strain_choke"] = kind
+	h["duration"] = 3.0 + 3.0 * float(t)
+	h["label"] = "Zarazí se a nic neřekne"
+	current_action = h
+	target = null
+	mental.on_stressor("choice_freeze", 1.5 + float(t), mental_cfg())
+	mood.add_moodlet("slova_nesla_ven", "Slova nešla ven", "nesvuj", -2.0 - float(t), 120.0)
+	_push_thought(ChoiceStrain.choke_thought(kind, fails), "inner_strain")
+	say(Grammar.form(ChoiceStrain.choke_line(kind, fails), grammar))
+	_detail_dirty = true
+	_begin_acting()
+	return true
+
+
+## Těžká věta přesto vyšla: malá expozice (mastery) a dobrý pocit. Bez úzkosti se nic nepřičítá (stupeň 2+).
+func _strain_overcome(t: int, fails: int) -> void:
+	var kk: float = psy.k() if psy != null else 1.0
+	mental.mastery = clampf(mental.mastery + 0.008 * float(t - 1) * kk, 0.0, 1.0)
+	mood.add_moodlet("dokazal_to_rict", "Povedlo se to ze sebe dostat", "spokojeny", 2.0 + 1.5 * float(t - 1), 180.0)
+	_push_thought(ChoiceStrain.overcome_thought(fails), "inner_relief")
+	_detail_dirty = true
 
 
 # ---------------------------------------------------------------- pohyb a akce
@@ -1210,15 +1364,19 @@ func _begin_acting() -> void:
 		# Server/offline zapíše začátek směny; když už nejde (pozdě, nemocenská…), postava zůstane doma.
 		# K2: kšeft (fuška načerno / překupování / krádež) odchází stejně jako směna, ale zapisuje ho HustleHooks.
 		var hustle_go := bool(current_action.get("hustle", false))
+		# (a) Terapie: sezení odchází stejně, zapisuje ho TherapyHooks (termín, platba).
+		var therapy_go := bool(current_action.get("therapy", false))
 		var bg: Dictionary = {}
 		if hustle_go:
 			bg = world.hustle_begin(self, String(current_action.get("id", ""))) if world != null and world.has_method("hustle_begin") else {}
+		elif therapy_go:
+			bg = world.therapy_begin(self, String(current_action.get("id", ""))) if world != null and world.has_method("therapy_begin") else {}
 		else:
 			bg = world.career_begin(self, String(current_action.get("id", ""))) if world != null and world.has_method("career_begin") else {}
 		if not bool(bg.get("ok", false)):
 			_abort()
 			return
-		if hustle_go:
+		if hustle_go or therapy_go:
 			if String(bg.get("line", "")) != "":
 				say(String(bg["line"]))
 		else:
@@ -1266,6 +1424,8 @@ func _begin_acting() -> void:
 				rotation.y = target.rotation.y
 			elif target.object_tag == "tv":
 				rotation.y = target.rotation.y + PI
+	# C5-fin: oblečení podle situace (spát → na spaní, cvičit → sport, směna → pracovní, přes den zpět).
+	_outfit_on_action_start()
 	# B4b-2: soukromá činnost (sprcha, stažení do postele, spánek) → případně zamknout dveře místnosti.
 	if world != null and world.has_method("privacy_action_started"):
 		world.privacy_action_started(self, current_action)
@@ -1327,6 +1487,10 @@ func _act(dm: float) -> void:
 		sq *= psy.voice.sleep_quality_mult()  # přemítání a beznaděj zhoršují spánek
 	if sq != 1.0 and not psy.betrayal.is_empty():
 		sq *= psy.betrayal.sleep_quality_mult(psy.k(), now())  # zrada se vrací v noci
+	if sq != 1.0 and psy.trauma.has_imprints():
+		sq *= psy.trauma.sleep_quality_mult(psy.k(), now())  # napětí a špatné sny
+	if not psy.socdep.is_neutral():
+		sq *= psy.socdep.sleep_mult(psy.k())  # dlouhá samota: mělčí spánek, horší usínání
 	for k in rate:
 		var rv: float = float(rate[k]) * dm / 60.0 * (sq if k == "energy" else 1.0)
 		if oq != 1.0 and rv > 0.0 and k in ["fun", "comfort", "energy"]:
@@ -1410,9 +1574,17 @@ func _finish(interrupted: bool) -> void:
 	var gambling_exit: Dictionary = current_action if bool(current_action.get("gambling_exit", false)) else {}
 	# K2 Šedá ekonomika: kšeft (podíl doby venku) i přiznání / slib vyhodnotí HustleHooks po dokončení.
 	var hustle_act: Dictionary = current_action if bool(current_action.get("hustle", false)) or bool(current_action.get("hustle_exit", false)) else {}
+	# (a) Terapie: sezení (podíl doby venku), objednání, úkol, ukončení, říct doma – vyhodnotí TherapyHooks.
+	var therapy_act: Dictionary = current_action if bool(current_action.get("therapy", false)) else {}
 	_interrupt_reason = ""
 	if away:
 		_come_back()
+	# C5-fin: ruční převlečení (dress_*) / návrat k oblékání podle situace (dress_auto).
+	if not interrupted and (OutfitSituation.MANUAL_ACTIONS.has(id) or id == OutfitSituation.AUTO_ACTION):
+		_outfit_manual_finished(id)
+	# C7c: dokončená akce může naplnit životní aspiraci (moodlet „Žiju podle sebe“).
+	if not interrupted:
+		_aspiration_finished(id)
 	if id == "adult_consensual_sex" and not interrupted and not _intimacy_resolved:
 		var gs := get_node_or_null("/root/GameSettings")
 		var enabled: bool = gs != null and gs.allows_content("adult_intimacy")
@@ -1441,6 +1613,21 @@ func _finish(interrupted: bool) -> void:
 			cctx["dismissed"] = _confide_dismissed
 		last_coping_result = mental.apply_coping(cop, frac, cctx)
 		last_coping_result["id"] = cop
+		# Sociální deprivace: svěřit se (a být vyslechnut/a) je nejsilnější kvalitní kontakt.
+		if cop == "confide" and social_partner != null and is_instance_valid(social_partner) and not _confide_dismissed and frac > 0.3:
+			socdep_contact("confide", social_partner, frac)
+		# (a) Zúžené volby: dokončená příprava (dech, procházka, deník) na chvíli uleví těžkým větám.
+		if frac > 0.5 and ChoiceStrain.STEADY_COPINGS.has(cop) and _clock != null:
+			strain_log.steady(now())
+			_detail_dirty = true
+		# Trauma: deník a odborná pomoc zpracovávají, dech uzemní vlnu napětí.
+		if frac > 0.5:
+			if cop == "journal":
+				_trauma_support(0.25, null)
+			elif cop == "seek_help":
+				_trauma_support(1.0, null)
+			elif cop == "breathe":
+				_trauma_grounding()
 		# Řešení přemítání: deník je jedna z cest, odborná pomoc uleví i beznaději.
 		if cop == "journal" and frac > 0.5:
 			psy.voice.resolve("", 0.3)
@@ -1471,6 +1658,12 @@ func _finish(interrupted: bool) -> void:
 		# A good chat may still be misread; this is not evidence of actual rejection.
 		if _social_positive and id == "chat" and rng.randf() < perceived_rejection_chance():
 			_on_rejection_cue("perceived", social_partner, 0.7)
+		# Sociální deprivace: kvalitní kontakt jen z dobrého rozhovoru; nepovedený je povrchní, urážka/nátlak nic.
+		var sk := socdep_kind(current_action, _social_positive)
+		if sk != "":
+			socdep_contact(sk, social_partner)
+	if not interrupted and id == "text_friend":
+		socdep_contact("text", null)
 	if not interrupted and not bool(current_action.get("system", false)) and not bool(current_action.get("involuntary", false)):
 		_experience_finished()
 	if not interrupted:
@@ -1529,6 +1722,8 @@ func _finish(interrupted: bool) -> void:
 		world.gambling_exit_finished(self, gambling_exit, interrupted)
 	if not hustle_act.is_empty() and world != null and world.has_method("hustle_finished"):
 		world.hustle_finished(self, hustle_act, career_frac, interrupted)
+	if not therapy_act.is_empty() and world != null and world.has_method("therapy_finished"):
+		world.therapy_finished(self, therapy_act, career_frac, interrupted)
 	action_finished.emit(self, id, interrupted)
 
 
@@ -1628,8 +1823,13 @@ func join_social(partner: Node3D, action: Dictionary) -> void:
 	action_started.emit(self, current_action)
 
 
-func say(text: String) -> void:
-	speech = gendered(text)
+## `to` = komu je replika určena (C7c): značky adresáta {t}, {t:a}… vyplní IdentitySpeech podle jeho jména,
+## přezdívky (jen při blízkém vztahu) a gramatického rodu. Bez adresáta se značky odstraní.
+func say(text: String, to = null) -> void:
+	if IdentitySpeech.has_addressee_tokens(text):
+		speech = IdentitySpeech.resolve(text, grammar, address_for(to))
+	else:
+		speech = gendered(text)
 	speech_until = _clock.total_minutes + SPEECH_MINUTES
 	if speech != "":
 		speech_started.emit(self, speech)
@@ -1736,7 +1936,7 @@ func _start_social(partner: Node3D) -> void:
 		act["label"] = "Nadává do prázdna"
 		act["duration"] = 6.0
 		act["effects"] = {}
-		say(ActionLibrary.random_line("insult", rng))
+		say(ActionLibrary.random_line("insult", rng, true), partner)
 		partner.mood.add_moodlet("obtezuje_" + String(name), "Obtěžuje mě: " + first_name(), "nastvany", -6.0, 120.0)
 		var rel: float = float(partner.relationships.get(sim_name, 0.0))
 		partner.relationships[sim_name] = clampf(rel - 2.0, -100.0, 100.0)
@@ -1752,7 +1952,7 @@ func _start_social(partner: Node3D) -> void:
 		partner_act = act.duplicate(true)
 		partner_act["label"] = "Hádá se s: " + first_name()
 		partner_act["effects"] = {"social": 2.0, "fun": -8.0}
-		say(ActionLibrary.random_line("insult", rng))
+		say(ActionLibrary.random_line("insult", rng, true), partner)
 		_social_outcome(partner, -rng.randf_range(9.0, 15.0), "insult")
 		var cw_i = _cold_war()
 		if cw_i != null:
@@ -1761,7 +1961,7 @@ func _start_social(partner: Node3D) -> void:
 		_social_positive = false
 		partner._social_positive = false
 		# Replika oběti mluví o útočníkovi – rod („řekl/řekla“) podle útočníka.
-		partner.say(ActionLibrary.random_line("insulted", rng).replace("(a)", Grammar.past(grammar)))
+		partner.say(ActionLibrary.random_line("insulted", rng, true).replace("(a)", Grammar.past(grammar)), self)
 	else:
 		# Chemie: povahy + nálady + dosavadní vztah (+ stížnost z domácnosti). Může to být i hádka.
 		var complaint := maybe_swallow(take_complaint(partner), partner)
@@ -1803,7 +2003,7 @@ func _start_social(partner: Node3D) -> void:
 			act["effects"] = {"social": 8.0, "fun": -6.0}
 			act["duration"] = 15.0
 			if complaint == "":
-				say(ActionLibrary.random_line("argue", rng))
+				say(ActionLibrary.random_line("argue", rng, true), partner)
 			_social_outcome(partner, -rng.randf_range(5.0, 10.0), "argue")
 		else:
 			act["label"] = ("Rozhovor vyšuměl s: " if outcome == "awkward" else "Nedorozumění s: ") + partner.first_name()
@@ -1853,6 +2053,11 @@ func talk_success_chance(partner: Node3D, complaint := "") -> float:
 	if not psy.is_neutral():
 		p += psy.mood.talk_bias(mental.stress, psy.k())
 		p -= 0.1 * psy.subs.irritability(psy.sub_withdrawal, psy.sub_withdrawal_id)
+	# Zrezivělé sociální dovednosti po dlouhé izolaci (obě strany; ≤ 0,08 a ≤ 0,04).
+	if not psy.socdep.is_neutral():
+		p -= psy.socdep.talk_penalty(psy.k())
+	if pp != null and not pp.socdep.is_neutral():
+		p -= 0.5 * pp.socdep.talk_penalty(pp.k())
 	# Světonázor: shoda na tom, na čem jim záleží, je jen jeden z mnoha faktorů (±0,03).
 	if pp != null and psy.worldview.active():
 		p += psy.worldview.talk_bias(pp.worldview)
@@ -1966,6 +2171,7 @@ func _start_confide(partner: Node3D, act: Dictionary) -> void:
 		_share_memory_with(partner)
 		psy.voice.resolve("", 0.25)
 		_betrayal_support(0.5, partner)
+		_trauma_support(0.5, partner)
 		inner_positive("warm", partner)
 		emotions.impulse("confided", partner.sim_name)
 		partner.emotions.impulse("comforted_other", sim_name, 0.7)
@@ -1974,7 +2180,7 @@ func _start_confide(partner: Node3D, act: Dictionary) -> void:
 	_detail_dirty = true
 	partner._detail_dirty = true
 	partner.join_social(self, partner_act)
-	partner.say(ActionLibrary.random_line("confide_dismiss" if dismissed else "confide_ok", partner.rng))
+	partner.say(ActionLibrary.random_line("confide_dismiss" if dismissed else "confide_ok", partner.rng, true), self)
 	partner._social_positive = not dismissed
 	_social_positive = not dismissed
 	current_action = act
@@ -2077,8 +2283,8 @@ func _start_apology(partner: Node3D, act: Dictionary) -> void:
 			remember_social(partner, "rejection", 0.5, "self", "none")
 			inner_trigger("failure", partner, 0.4)
 	var g := Grammar.past(grammar)
-	var reply := ActionLibrary.random_line("apology_" + outcome, partner.rng).replace("(a)", g)
-	say(ActionLibrary.random_line("apology", rng))
+	var reply := ActionLibrary.random_line("apology_" + outcome, partner.rng, true).replace("(a)", g)
+	say(ActionLibrary.random_line("apology", rng, true), partner)
 	act["label"] = "Omlouvá se: " + partner.first_name()
 	_detail_dirty = true
 	partner._detail_dirty = true
@@ -2090,7 +2296,7 @@ func _start_apology(partner: Node3D, act: Dictionary) -> void:
 		if outcome == "spam":
 			partner.mood.add_moodlet("otravuje_" + String(name), "Otravuje s omluvami: " + first_name(), "nesvuj", -4.0, 120.0)
 			partner.relationships[sim_name] = clampf(rel_p - 1.0, -100.0, 100.0)
-		partner.say(reply)
+		partner.say(reply, self)
 		current_action = act
 		target = null
 		_begin_acting()
@@ -2126,7 +2332,7 @@ func _start_apology(partner: Node3D, act: Dictionary) -> void:
 				# Pyšného odmítnutí naštve – „tak si trhni“.
 				relationships[partner.sim_name] = clampf(float(relationships.get(partner.sim_name, 0.0)) - 3.0, -100.0, 100.0)
 	partner.join_social(self, partner_act)
-	partner.say(reply)
+	partner.say(reply, self)
 	var ok := outcome != "rejected"
 	_social_positive = ok
 	partner._social_positive = ok
@@ -2146,11 +2352,14 @@ func _social_outcome(partner: Node3D, delta: float, kind: String) -> void:
 		partner.mental.on_stressor("argue", partner.argue_stress_amount(), cfg)
 		mental.threat = clampf(mental.threat + vigilance.observe("argument", 0.75), 0.0, 1.0)
 		partner.mental.threat = clampf(partner.mental.threat + partner.vigilance.observe("argument", 0.75), 0.0, 1.0)
+		trauma_cue("shouting", 0.7, partner)
+		partner.trauma_cue("shouting", 0.7, self)
 	elif kind == "insult":
 		mental.on_stressor("insult", 3.0 * Traits.mult_param(trait_profile, "stress_gain"), cfg)
 		partner.mental.on_stressor("insulted", 16.0 * Traits.mult_param(partner.trait_profile, "stress_gain"), cfg)
 		partner.mental.threat = clampf(partner.mental.threat + partner.vigilance.observe("insulted"), 0.0, 1.0)
 		partner._on_rejection_cue("real", self)
+		partner.trauma_cue("insult", 0.8, self)
 	else:
 		vigilance.observe("safe_social")
 		partner.vigilance.observe("safe_social")
@@ -2263,7 +2472,7 @@ func _social_outcome(partner: Node3D, delta: float, kind: String) -> void:
 ## Násobič chuti na akci z rozšíření psychiky (utility AI). Neutrální postava → přesně 1,0.
 func psyche_action_weight(a: Dictionary) -> float:
 	if psy == null or (psy.is_neutral() and psy.voice.loops.is_empty() and psy.voice.hopelessness <= 0.0 and not psy.eating.active() \
-			and psy.betrayal.is_empty()):
+			and psy.betrayal.is_empty() and not psy.trauma.has_imprints() and psy.socdep.is_neutral()):
 		return 1.0
 	psy._mastery = mental.mastery
 	psy._support = mental.support
@@ -2376,6 +2585,9 @@ func _psyche_tick(dm: float) -> void:
 	_inner_tick(dm)
 	if not psy.betrayal.is_empty():
 		_betrayal_tick(dm)
+	if not psy.trauma.is_empty():
+		_trauma_tick(dm)
+	_socdep_tick(dm)
 	_eating_tick(dm)
 	if psy.is_neutral():
 		return
@@ -2441,7 +2653,8 @@ func psyche_gate(kind: String) -> float:
 		"help":
 			return maxf(maxf(maxf(maxf(psy.voice.help_need(), clampf(psy.subs.max_dependence() - 0.5, 0.0, 1.0) * _subs_k()),
 				psy.eating.help_need()), psy.psychosis.help_need() * psy.k()),
-				psy.betrayal.help_need(now()) * psy.k() if _clock != null else 0.0)
+				maxf(maxf(psy.betrayal.help_need(now()) * psy.k() if _clock != null else 0.0, psy.trauma.help_need() * psy.k()),
+					psy.socdep.help_need(psy.k())))
 		"ocd_ritual":
 			return psy.ocd.gate("ritual") * psy.k()
 		"ocd_resist":
@@ -2492,6 +2705,175 @@ func _inner_tick(dm: float) -> void:
 				+ "Linka první psychické pomoci 116 123 (nonstop, zdarma), findahelpline.com.")
 	if was_hopeless < v.HOPELESS_SHOW and v.hopelessness >= v.HOPELESS_SHOW:
 		remember("Bylo mi hodně těžko")
+
+
+# ---------------------------------------------------------------- trauma a spouštěče (TraumaMemory)
+
+const PlacesScript := preload("res://scripts/world/places.gd")
+## Místo, kde postava naposledy byla (pro spouštěč „place“ jen při VSTUPU, ne při setrvání). Neukládá se.
+var _trauma_place := ""
+
+
+## Klíč místa, kde postava právě je (Places): pevná zóna domu, postavená místnost nebo „away“ mimo parcelu.
+func place_key() -> String:
+	if bool(get("away")):
+		return "away"
+	if world != null and is_instance_valid(world) and world.has_method("place_key"):
+		return String(world.place_key(global_position))
+	return PlacesScript.zone_at(global_position, false)
+
+
+## Chuť jít k objektu v bodě p podle míst spojených se stopou (planner – výběr objektu). Bez stop = 1.
+func trauma_place_weight(p: Vector3) -> float:
+	if psy == null or psy.trauma.imprints.is_empty():
+		return 1.0
+	var kk: float = psy.k()
+	if kk <= 0.0 or psy.trauma.bound_places().is_empty():
+		return 1.0
+	return psy.trauma.place_weight(_place_of_point(p), kk)
+
+
+## Klíč místa bodu s malou cache (audit Gemini 5. 12.: planner se ptá na každý objekt daného druhu a místo na
+## zahradě stojí BFS parcely). Klíč cache = bod po 25 cm + revize parcely; po změně stavby se přepočítá.
+var _place_cache := {}
+
+
+func _place_of_point(p: Vector3) -> String:
+	if world == null or not is_instance_valid(world) or not world.has_method("place_key"):
+		return PlacesScript.zone_at(p, false)
+	var lot = world.get("lot")
+	var rev: int = int(lot.get("revision")) if lot != null and is_instance_valid(lot) and lot.get("revision") != null else 0
+	var ck := "%d:%d:%d" % [roundi(p.x * 4.0), roundi(p.z * 4.0), rev]
+	if _place_cache.has(ck):
+		return String(_place_cache[ck])
+	if _place_cache.size() >= 128:
+		_place_cache.clear()
+	var pk := String(world.place_key(p))
+	_place_cache[ck] = pk
+	return pk
+
+
+## Spouštěč traumatu (křik, urážka, rána, dopis s dluhem, výtka, zrada, blízkost člověka…). Vlna napětí
+## se projeví stresem, strachem a ostražitostí (napojí existující panické ataky); silná vlna přinese
+## vtíravou vzpomínku bez podrobností. Jen na autoritě; bez otisků nebo s vypnutými tématy nic nedělá.
+## Vrací reakci z TraumaMemory.on_cue (pro testy a volající jen ke čtení).
+func trauma_cue(kind: String, intensity: float, who: Node3D = null, place: String = "") -> Dictionary:
+	if psy == null or _clock == null or mental == null or not psy.trauma.has_imprints():
+		return {}
+	var kk: float = psy.k()
+	if kk <= 0.0:
+		return {}
+	var w: Node3D = who if who != null and is_instance_valid(who) else null
+	var safe: bool = mental.support >= 0.4 and mental.stress < 50.0
+	var r: Dictionary = psy.trauma.on_cue(kind, intensity, memory_key(w) if w != null else "", now(), kk, safe, place)
+	if r.is_empty():
+		return r
+	var s := float(r["strength"])
+	mental.on_stressor("trauma_cue", (3.0 + 14.0 * s) * Traits.mult_param(trait_profile, "stress_gain"), mental_cfg())
+	mental.threat = clampf(mental.threat + 0.2 * s, 0.0, 1.0)
+	if emotions != null:
+		emotions.shift("fear", 25.0 * s, String(w.sim_name) if w != null else "")
+		emotions.shift("safety", -12.0 * s)
+	if bool(r["flash"]):
+		var tw := _sim_by_uid(String(r["who"])) if String(r["who"]) != "" else null
+		_push_thought(psy.trauma.flash_text(String(r["id"]), String(r["who_name"]), now(),
+			String(r.get("place_name", "")) if bool(r.get("place", false)) else ""), "inner_trauma",
+			String(tw.grammar) if tw != null else "m")
+		if s >= 0.7:
+			say(["Promiň… potřebuju chvilku.", "Dej mi chvilku. Prosím.", "To nic, to přejde…"][absi(hash(str(int(now())) + sim_name)) % 3])
+	_detail_dirty = true
+	return r
+
+
+## Silná zátěž ve hře může zanechat stopu (otisk), obvykle až opakovaně nebo ve velkém stresu.
+## Vypnutá témata: nic nevzniká. Vrací "created" / "deepened" / "".
+func trauma_acquire(id: String, sev: float, who: Node3D = null) -> String:
+	if psy == null or _clock == null or mental == null or psy.k() <= 0.0:
+		return ""
+	var w: Node3D = who if who != null and is_instance_valid(who) else null
+	var pk := place_key()
+	_trauma_place = pk  # právě tu je – vstupem se to nepočítá (jinak by hned po události přišla druhá vlna)
+	var res: String = psy.trauma.acquire(id, sev, memory_key(w) if w != null else "", String(w.sim_name) if w != null else "",
+		clampf(mental.stress / 100.0, 0.0, 1.0), now(), pk)
+	if res == "created":
+		remember("Tohle (%s) se mě hluboko dotklo. Asi si to ponesu." % String(TraumaMemoryScript.EVENT_LABEL.get(id, "to, co se stalo")))
+	if res != "":
+		_detail_dirty = true
+	return res
+
+
+## Opora (svěření, deník, terapie): stopa se zpracovává; svěřit se člověku spojenému s otiskem se nepočítá.
+func _trauma_support(strength: float, partner: Node3D) -> void:
+	if psy == null or _clock == null or not psy.trauma.has_imprints():
+		return
+	if psy.trauma.on_support(strength, now(), memory_key(partner) if partner != null and is_instance_valid(partner) else ""):
+		if psy.k() > 0.0 and strength >= 0.5:
+			_push_thought(psy.trauma.grounding_thought(now()), "inner_relief")
+		_detail_dirty = true
+
+
+## Dechové cvičení: vlna napětí povolí (uzemnění).
+func _trauma_grounding() -> void:
+	if psy == null or _clock == null or not psy.trauma.has_imprints():
+		return
+	if psy.trauma.on_grounding(now()):
+		if psy.k() > 0.0:
+			_push_thought(psy.trauma.grounding_thought(now()), "inner_relief")
+		_detail_dirty = true
+
+
+## Vstup na místo spojené se stopou (spouštěč „place“): jen při změně místa a jen bdělé postavy na parcele.
+## Bez stop s místem nic nepočítá (žádné dotazy na parcelu). Vypnutá témata: trauma_cue nic neudělá.
+func _trauma_place_tick(tr) -> void:
+	var bound: Array = tr.bound_places()
+	if bound.is_empty():
+		_trauma_place = ""
+		return
+	if _is_sleeping() or bool(get("away")):
+		return
+	var pk := place_key()
+	if pk == _trauma_place:
+		return
+	_trauma_place = pk
+	if bound.has(pk):
+		trauma_cue("place", TraumaMemoryScript.PLACE_INTENSITY, null, pk)
+
+
+## Krok traumatu: čas (citlivost, napětí, vyhýbání), hodinově špatné sny ve spánku, vtíravé vzpomínky
+## v nečinnosti a v noci, blízkost člověka spojeného s otiskem a ticho v noci o samotě.
+func _trauma_tick(dm: float) -> void:
+	var tr = psy.trauma
+	var t := now()
+	tr.tick(t)
+	_trauma_place_tick(tr)
+	if int(t / 60.0) == int((t - dm) / 60.0) or not tr.has_imprints():
+		return
+	var kk: float = psy.k()
+	if kk <= 0.0:
+		return
+	if _is_sleeping():
+		if tr.nightmare(t, _clock.get_day(), kk):
+			_detail_dirty = true
+		return
+	var night: bool = _clock.is_night()
+	var tags: Array = current_action.get("tags", []) if state == State.ACTING else []
+	var idle := state == State.IDLE or tags.has("quiet") or tags.has("rest")
+	# Četnost vzpomínek řídí i nastavení „Rušivé myšlenky“ (vypnuto / jemně / normálně / silně; tlumený režim už v něm je).
+	var kt := clampf(float(mental_cfg().get("thought_rate", 1.0)), 0.0, 1.6)
+	var th: Dictionary = tr.intrusive_thought(t, idle or night, kt)
+	if not th.is_empty():
+		var tw := _sim_by_uid(String(th["who"])) if String(th["who"]) != "" else null
+		_push_thought(String(th["text"]), "inner_trauma", String(tw.grammar) if tw != null else "m")
+	if world == null:
+		return
+	for imp in tr.imprints.duplicate():
+		if String(imp["who"]) == "":
+			continue
+		var o := _sim_by_uid(String(imp["who"]))
+		if o != null and not bool(o.get("away")) and not o._is_sleeping() and o.global_position.distance_to(global_position) < 6.0:
+			trauma_cue("person", 0.6, o)
+	if night and _others_near(8.0) == 0 and tr.take_alone_night(_clock.get_day() if _clock.get_hour() >= 12 else _clock.get_day() - 1):
+		trauma_cue("night_alone", 0.7, null)
 
 
 # ---------------------------------------------------------------- následky zrady (BetrayalWound)
@@ -2837,6 +3219,110 @@ func _psyche_after_finish(_id: String, interrupted: bool, cop: String) -> void:
 		mood.add_moodlet("nd_cas", gendered("Zase jsem se zapomněl(a) v čase"), "nesvuj", -3.0 * kk, 120.0)
 
 
+# ---------------------------------------------------------------- sociální deprivace (8. 12. 2026)
+
+## Druh kontaktu pro SocialDeprivation podle dokončené sociální akce. "" = žádný kontakt (urážka, nátlak).
+## Nepovedený rozhovor je jen povrchní kontakt; kvalitní je jen ten, který dopadl dobře.
+static func socdep_kind(act: Dictionary, positive: bool) -> String:
+	var tags: Array = act.get("tags", [])
+	if not tags.has("social") or tags.has("mean") or tags.has("pressure"):
+		return ""
+	if not positive:
+		return "talk_bad"
+	var id := String(act.get("id", ""))
+	if id == "chat":
+		return "talk"
+	if tags.has("intimacy"):
+		return "intimacy"
+	if tags.has("romance"):
+		return "romance"
+	if tags.has("repair"):
+		return "repair"
+	if tags.has("support"):
+		return "support"
+	if tags.has("conflict"):
+		return "talk_bad"
+	return "talk"
+
+
+## Kontakt s lidmi → SocialDeprivation. Po dlouhé izolaci může být první kontakt nejistý (krátký moodlet),
+## ale počítá se a pomáhá; ze stupně ≥ 2 navíc „bylo to těžké, ale dobře mi to udělalo“ (1× za den).
+func socdep_contact(kind: String, _other: Node3D = null, q: float = 1.0) -> void:
+	if psy == null or _clock == null or mental == null:
+		return
+	var was_neutral: bool = psy.socdep.is_neutral()
+	var r: Dictionary = psy.socdep.on_contact(kind, q, now(), mental.mastery)
+	var kk: float = psy.k()
+	if kk > 0.0:
+		if bool(r.get("awkward", false)):
+			mood.add_moodlet("sd_nejiste", gendered("Odvykl(a) jsem lidem – bylo to nejisté"), "nesvuj", -2.0 * kk, 240.0)
+		if bool(r.get("relief", false)):
+			add_joy_moodlet("sd_ulevilo", "Bylo to těžké, ale dobře mi to udělalo", "spokojeny", 5.0 * kk, 720.0)
+	if not was_neutral or bool(r.get("awkward", false)) or bool(r.get("relief", false)):
+		_detail_dirty = true
+
+
+## Terapie (TherapyHooks): sezení a domácí úkol zmenší zrezivění a stažení; samotné sezení je i kontakt.
+func socdep_therapy(e: float, focus: bool) -> void:
+	if psy == null:
+		return
+	psy.socdep.on_therapy(e, focus)
+	_socdep_apply()
+	_detail_dirty = true
+
+
+## Přenese dopady stupně do MentalState (náročnost sociálních akcí, zranitelnost depresí). Volá se každý krok
+## i po načtení hry (stav deprivace se ukládá, odvozené hodnoty ne).
+func _socdep_apply() -> void:
+	if psy == null or mental == null:
+		return
+	var kk: float = psy.k()
+	mental.isolation_social_cost = psy.socdep.social_cost(kk)
+	mental.isolation_dep_vuln = psy.socdep.dep_vuln(kk)
+
+
+## Krok: zásobník kontaktu vyprchává, zátěž samoty roste/klesá, stupně s hysterezí. Hodinově okolnosti
+## (potřeba lidí z rysů, zranitelnost, studená válka, zamčené dveře, celý den sám v šeru) a povrchní
+## kontakt z přítomnosti lidí kolem (ne za zamčenými dveřmi, ne ve spánku). Žádné RNG.
+func _socdep_tick(dm: float) -> void:
+	var sd = psy.socdep
+	var t := now()
+	var kk: float = psy.k()
+	var sleeping := _is_sleeping()
+	if int(t / 60.0) != int((t - dm) / 60.0):
+		var cfg := mental_cfg()
+		var need_k := clampf(float(needs.decay_mult.get("social", 1.0)), 0.4, 1.8)
+		var m := 1.0
+		var locked := false
+		var d = world.get("dynamics") if world != null and is_instance_valid(world) else null
+		var pv = d.get("privacy") if d != null else null
+		if pv != null and pv.has_method("has_lock"):
+			locked = bool(pv.has_lock(String(name)))
+		if locked:
+			m *= 1.1
+		var cw = _cold_war()
+		if cw != null and world != null:
+			for o in world.get_sims():
+				if o != self and o.has_method("command") and int(cw.stage(sim_name, String(o.sim_name))) >= 2:
+					m *= 1.15
+					break
+		var near := 0 if (sleeping or locked or away) else _others_near(6.0)
+		if mood.has_moodlet("bez_svetla") and near == 0:
+			m *= 1.1
+		sd.set_context(need_k, mental.vulnerability(cfg), m)
+		if near > 0:
+			sd.on_contact("presence", 1.0, t)
+		if not sleeping and social_partner == null:
+			var th: String = sd.thought(t, kk)
+			if th != "":
+				_push_thought(th, "inner_isolation")
+	var work := away and state == State.ACTING and bool(current_action.get("career", false))
+	var ch: int = sd.tick(dm, {"k": kk, "sleeping": sleeping, "work": work, "support": mental.support})
+	_socdep_apply()
+	if ch != 0:
+		_detail_dirty = true
+
+
 ## Soukromé slovní řádky pro vlastníka (offline HUD). Žádná čísla ani diagnózy.
 func psyche_private_lines() -> PackedStringArray:
 	if psy == null:
@@ -2854,6 +3340,7 @@ func psyche_private_lines() -> PackedStringArray:
 	if _clock != null:
 		out.append_array(psy.subs.private_lines(now(), _subs_k()))
 		out.append_array(psy.betrayal.private_lines(psy.k(), now()))
+		out.append_array(psy.trauma.private_lines(psy.k(), now()))
 	if world != null and world.has_method("gossip_private_lines"):
 		out.append_array(world.gossip_private_lines(self))
 	return out
@@ -2863,6 +3350,7 @@ func psyche_private_lines() -> PackedStringArray:
 func restore_psyche(d: Variant) -> void:
 	if psy.from_dict(d):
 		sensory.channel_gain = psy.neuro.channel_gains(psy.k())
+	_socdep_apply()
 
 
 ## Chance of a perceived rejection after an objectively good conversation.
@@ -2871,7 +3359,7 @@ func restore_psyche(d: Variant) -> void:
 func perceived_rejection_chance() -> float:
 	var appraisal := vigilance.appraisal("unclear_reply", 0.7)
 	var base := clampf((appraisal - 0.34) * 0.30 + maxf(mental.aversive_arousal() - 50.0, 0.0) / 900.0, 0.0, 0.22)
-	return clampf(base + psy.accents.perceived_rejection_add(), 0.0, 0.3)
+	return clampf(base + psy.accents.perceived_rejection_add() + psy.socdep.perceived_add(psy.k()), 0.0, 0.3)
 
 
 ## Risk theme is opt-in and full mental-health presentation only.
@@ -2897,7 +3385,9 @@ func _on_rejection_cue(kind: String, other: Node3D, ambiguity := 0.0) -> Diction
 		mental.threat = clampf(mental.threat + vigilance.observe("unclear_reply", 0.5, ambiguity), 0.0, 1.0)
 	var regulation: float = mental.regulation(float(needs.values["energy"]), float(needs.values["hunger"]))
 	var response := rejection.on_cue(kind, importance, appraisal, mental.support, regulation)
-	var rm: float = psy.accents.rejection_mult()
+	var rm: float = psy.accents.rejection_mult() * psy.socdep.rejection_mult(psy.k())
+	# Odmítnutí (i domnělé) samotu prohlubuje; po dlouhé izolaci bolí víc (rejection_mult 1..1,45).
+	psy.socdep.on_rejection(0.5 if kind == "perceived" else 1.0, psy.k())
 	var gain: float = float(response.get("stress", 0.0)) * mental.stress_gain_factor() * rm
 	mental.stress = clampf(mental.stress + gain, 0.0, 100.0)
 	mental.arousal = clampf(mental.arousal + float(response.get("arousal", 0.0)), 0.0, 100.0)
@@ -3027,6 +3517,7 @@ func _witness_conflict(partner: Node3D, cfg: Dictionary, kind := "argue") -> voi
 			continue
 		if o.global_position.distance_to(global_position) < WITNESS_DIST * 0.7:
 			o.mental.on_stressor("witness_conflict", 3.0, cfg)
+			o.trauma_cue("shouting", 0.3 if kind == "insult" else 0.45, self)
 			# Svědek ví jen to, co viděl: hádku obou, nebo kdo koho urazil.
 			if kind == "insult":
 				o.remember_social(self, "conflict_seen", 0.5, "witnessed", "none", "", partner)
@@ -3097,6 +3588,9 @@ func _object_index(obj) -> int:
 ## Přepočítá replikované vlastnosti. Synchronizer posílá jen změny (ON_CHANGE).
 func _update_net(dm: float) -> void:
 	net_label = "Soukromá chvíle" if current_action.get("id", "") == "adult_consensual_sex" else display_action()
+	# Soukromé akce (terapie): ostatní vidí jen neutrální popisek – i cestou k nim, ne jen během nich.
+	if state != State.IDLE and current_action.has("public_label"):
+		net_label = String(current_action["public_label"])
 	# Tajná schůzka se ostatním hráčům ukazuje jako obyčejné povídání (jinak by ji prozradil HUD, ne svět).
 	if current_action.get("id", "") == "secret_date" and social_partner != null and is_instance_valid(social_partner):
 		net_label = "Povídá si: " + social_partner.first_name()
@@ -3113,6 +3607,8 @@ func _update_net(dm: float) -> void:
 		net_action = "private_moment|-1" if current_action["id"] == "adult_consensual_sex" else "%s|%d" % [current_action["id"], _object_index(target)]
 		if current_action["id"] == "secret_date":
 			net_action = "chat|-1"
+		elif current_action.has("public_id"):
+			net_action = "%s|-1" % String(current_action["public_id"])
 	else:
 		net_action = ""
 	_detail_timer -= dm
@@ -3138,9 +3634,21 @@ func _build_detail() -> Dictionary:
 			grudge[n] = true
 	var d := {"traits": trait_ids.duplicate(), "moodlets": ml, "rel": rel, "mem": mem,
 		"queue": player_queue.size(), "mind": mental.detail(mental_cfg()), "grudge": grudge}
+	# (a) Zúžené volby: jen stupně 0–3 podle druhu věty / osoby, jen vlastníkovi (net_detail je soukromý).
+	var sh := strain_hud()
+	if not sh.is_empty():
+		d["strain"] = sh
 	# Adaptivní hudba: soukromý tlak domácnosti (jen vlastník postavy, viz ScoreSnapshot).
 	if world != null and is_instance_valid(world) and world.has_method("score_snapshot"):
 		d["score"] = world.score_snapshot(self)
+	# C5-fin: soukromý řádek o oblečení (ráno v pyžamu, ruční převlečení) – jen slova, bez čísel.
+	var ol: String = outfit.private_line(_clock.get_day()) if _clock != null else ""
+	if ol != "":
+		d["outfit"] = ol
+	# Sociální deprivace: jen slova, jen vlastníkovi (net_detail jde jen jemu); vypnutá témata = nic.
+	var iso: String = psy.socdep.private_line(psy.k(), grammar) if psy != null else ""
+	if iso != "":
+		d["isolation"] = iso
 	return d
 
 
@@ -3234,7 +3742,7 @@ func _start_clear_air(partner: Node3D, act: Dictionary) -> void:
 	var block: String = cw.clear_air_block(sim_name, partner.sim_name, t)
 	if block != "":
 		cw.stats[block] += 1
-		say(ActionLibrary.random_line("clear_air", rng))
+		say(ActionLibrary.random_line("clear_air", rng, true), partner)
 		act["label"] = "Chce si to vyříkat: " + partner.first_name()
 		act["duration"] = 6.0
 		act["effects"] = {}
@@ -3251,7 +3759,7 @@ func _start_clear_air(partner: Node3D, act: Dictionary) -> void:
 		rel_avg, deescalation_chance(partner))
 	var outcome: String = cw.resolve_clear_air(sim_name, partner.sim_name, p, rng.randf(), t)
 	last_clear_air = {"target": partner.sim_name, "outcome": outcome, "p": p}
-	say(ActionLibrary.random_line("clear_air", rng))
+	say(ActionLibrary.random_line("clear_air", rng, true), partner)
 	match outcome:
 		"breakthrough":
 			act["label"] = "Vyříkává si to s: " + partner.first_name()
@@ -3330,6 +3838,19 @@ func romance_owned_by_player() -> bool:
 	return n != null and is_instance_valid(n) and n.has_method("owner_peer_of") and int(n.owner_peer_of(String(name))) != 0
 
 
+## Odpověď hráče na návrh (ProposalPolicy), kterou server přiložil k příkazu: platí jen pro tuto cílovou
+## postavu a jen dokud ji ovládá týž peer. Klient tyto klíče do akce dát nemůže – server akci staví
+## z ActionLibrary a klíče přidává až po odpovědi vlastníka cíle. Když je výsledek strukturálně daný (zadaný
+## cíl, dotírání), dialog se neotevírá a server pošle zápornou odpověď druhu; "auto" zůstává jen pro kompatibilitu.
+static func _consent_answer(partner: Node, act: Dictionary) -> String:
+	var by := String(act.get("consent_by", ""))
+	if by == "" or partner == null or by != String(partner.name):
+		return ""
+	if typeof(act.get("consent_peer", null)) != TYPE_INT or int(act["consent_peer"]) != _owner_peer(partner):
+		return ""
+	return String(act.get("consent_answer", ""))
+
+
 static func _owner_peer(s: Node) -> int:
 	if s == null or s.get("world") == null or not is_instance_valid(s.world):
 		return 0
@@ -3364,7 +3885,8 @@ func _start_ask_out(partner: Node3D, act: Dictionary) -> void:
 	var block: String = ro.ask_block(sim_name, partner.sim_name, t)
 	# Pojistka (audit Gemini): postava JINÉHO hráče v MP neodpovídá automaticky, ani když se vlastnictví
 	# změnilo mezi zadáním a provedením příkazu (server takový příkaz odmítá už při zadání).
-	if block == "" and partner.romance_owned_by_player() and _owner_peer(partner) != _owner_peer(self):
+	var consent := _consent_answer(partner, act)
+	if block == "" and consent == "" and partner.romance_owned_by_player() and _owner_peer(partner) != _owner_peer(self):
 		block = "not_now"
 	if block != "":
 		ro.stats["blocked"] += 1
@@ -3373,11 +3895,26 @@ func _start_ask_out(partner: Node3D, act: Dictionary) -> void:
 		return
 	var p: float = Romance.accept_p(float(partner.relationships.get(sim_name, 0.0)), partner.ledger.trust_in(sim_name),
 		float(partner.mood.value))
-	var outcome: String = ro.resolve_ask(sim_name, partner.sim_name, romance_profile(), partner.romance_profile(), p, rng.randf(), t)
+	# Hod se čerpá vždy (stejný průběh rng s odpovědí hráče i bez ní); odpověď hráče cílové postavy ho nahradí.
+	var roll := rng.randf()
+	var force_fit := false
+	match consent:
+		"yes":
+			p = 1.0
+			roll = 0.0
+			force_fit = true
+		"not_yet":
+			p = 0.0
+			roll = 0.0
+			force_fit = true
+		"no", "auto":
+			p = 0.0
+			roll = 0.999999
+	var outcome: String = ro.resolve_ask(sim_name, partner.sim_name, romance_profile(), partner.romance_profile(), p, roll, t, force_fit)
 	if not by_player:
 		ro.note_ai_ask(sim_name, t)  # odstup AI pozvánek; hráčův příkaz ho nespotřebuje
 	last_romance = {"action": "ask_out", "target": partner.sim_name, "outcome": outcome, "p": p}
-	say(ActionLibrary.random_line("ask_out", rng).replace("(a)", Grammar.past(grammar)))
+	say(ActionLibrary.random_line("ask_out", rng, true).replace("(a)", Grammar.past(grammar)), partner)
 	var partner_label := ""
 	match outcome:
 		"yes":
@@ -3454,7 +3991,7 @@ func _start_break_up(partner: Node3D, act: Dictionary) -> void:
 		reaction = "angry"
 	last_romance = {"action": "break_up", "target": partner.sim_name, "outcome": reaction, "hurt": hurt,
 		"commitment": c, "status_before": String(info["status_before"])}
-	say(ActionLibrary.random_line("break_up", rng).replace("(a)", Grammar.past(grammar)))
+	say(ActionLibrary.random_line("break_up", rng, true).replace("(a)", Grammar.past(grammar)), partner)
 	act["label"] = "Rozchází se s: " + partner.first_name()
 	if reaction == "angry":
 		act["effects"] = {"social": 4.0, "fun": -10.0}
@@ -3585,8 +4122,9 @@ func _start_hatchet(partner: Node3D, act: Dictionary) -> void:
 		return
 	var t := now()
 	var block: String = rv.hatchet_block(sim_name, partner.sim_name, t)
+	var consent := _consent_answer(partner, act)
 	# Pojistka: postava JINÉHO hráče v MP za něj AI nepřijme ani neodmítne (server to odmítá už při zadání).
-	if block == "" and partner.has_method("romance_owned_by_player") and partner.romance_owned_by_player() \
+	if block == "" and consent == "" and partner.has_method("romance_owned_by_player") and partner.romance_owned_by_player() \
 			and _owner_peer(partner) != _owner_peer(self):
 		block = "not_now"
 	if not by_player:
@@ -3598,9 +4136,17 @@ func _start_hatchet(partner: Node3D, act: Dictionary) -> void:
 	var hon := float(infidelity_profile("")["honesty"])
 	var p: float = Rivalry.hatchet_p(rv.heat(partner.sim_name, sim_name, t), Traits.sum_param(partner.trait_profile, "forgiveness"),
 		float(partner.relationships.get(sim_name, 0.0)), hon)
-	var outcome: String = rv.resolve_hatchet(sim_name, partner.sim_name, p, rng.randf(), t)
+	var roll := rng.randf()
+	match consent:
+		"accept":
+			p = 1.0
+			roll = 0.0
+		"refuse":
+			p = 0.0
+			roll = 0.999999
+	var outcome: String = rv.resolve_hatchet(sim_name, partner.sim_name, p, roll, t)
 	last_rivalry = {"action": "bury_hatchet", "target": String(partner.sim_name), "outcome": outcome, "p": p}
-	say(ActionLibrary.random_line("hatchet", rng).replace("(a)", Grammar.past(grammar)))
+	say(ActionLibrary.random_line("hatchet", rng, true).replace("(a)", Grammar.past(grammar)), partner)
 	var partner_act: Dictionary = act.duplicate(true)
 	if outcome == "accepted":
 		act["label"] = "Zakopává válečnou sekeru s: " + partner.first_name()
@@ -3739,18 +4285,32 @@ func _start_flirt(partner: Node3D, act: Dictionary) -> void:
 		return
 	var own: bool = ro != null and ro.together(sim_name, partner.sim_name)
 	# MP pojistka: postava JINÉHO hráče na flirt automaticky neodpovídá (server příkaz odmítá už při zadání).
-	if not own and partner.romance_owned_by_player() and _owner_peer(partner) != _owner_peer(self):
+	var consent := _consent_answer(partner, act)
+	if not own and consent == "" and partner.romance_owned_by_player() and _owner_peer(partner) != _owner_peer(self):
 		_infidelity_short_reply(partner, act, "flirt", "flirt_brushed_off", "Flirtuje: ", "blocked")
 		return
 	var fits_ba := Romance.fits(romance_profile(), partner.romance_profile())
 	var p := _infidelity_p(partner, ro)
-	var outcome: String = inf.resolve_flirt(sim_name, partner.sim_name, ro, fits_ba, p, rng.randf(), t)
+	var roll := rng.randf()
+	if not own:
+		match consent:
+			"reciprocate":
+				fits_ba = true
+				p = 1.0
+				roll = 0.0
+			"brush_off":
+				fits_ba = true
+				p = 0.0
+				roll = 0.999999
+			"uncomfortable":
+				fits_ba = false
+	var outcome: String = inf.resolve_flirt(sim_name, partner.sim_name, ro, fits_ba, p, roll, t)
 	if not by_player:
 		inf.note_ai(sim_name, "flirt", t)
 	var bt: Dictionary = Infidelity.betrayals(sim_name, partner.sim_name, ro)
 	last_infidelity = {"action": "flirt", "target": partner.sim_name, "outcome": outcome, "p": p,
 		"betrays": bt.duplicate()}
-	say(ActionLibrary.random_line("flirt", rng).replace("(a)", Grammar.past(grammar)))
+	say(ActionLibrary.random_line("flirt", rng, true).replace("(a)", Grammar.past(grammar)), partner)
 	var partner_label := ""
 	match outcome:
 		"own_partner":
@@ -3836,14 +4396,24 @@ func _start_secret_date(partner: Node3D, act: Dictionary) -> void:
 		_abort()
 		return
 	var block: String = inf.date_block(sim_name, partner.sim_name, ro, t)
-	if block == "" and partner.romance_owned_by_player() and _owner_peer(partner) != _owner_peer(self):
+	var consent := _consent_answer(partner, act)
+	if block == "" and consent == "" and partner.romance_owned_by_player() and _owner_peer(partner) != _owner_peer(self):
 		block = "not_now"
 	if block != "":
 		_infidelity_short_reply(partner, act, "secret_date", "secret_date_blocked", "Navrhuje schůzku: ", block)
 		return
 	var fits_ba := Romance.fits(romance_profile(), partner.romance_profile())
 	var p := _infidelity_p(partner, ro) * (0.4 + 0.6 * float(inf.spark(sim_name, partner.sim_name, t)))
-	var outcome: String = inf.resolve_date(sim_name, partner.sim_name, ro, fits_ba, p, rng.randf(), t)
+	var roll := rng.randf()
+	match consent:
+		"yes":
+			fits_ba = true
+			p = 1.0
+			roll = 0.0
+		"no":
+			p = 0.0
+			roll = 0.999999
+	var outcome: String = inf.resolve_date(sim_name, partner.sim_name, ro, fits_ba, p, roll, t)
 	if not by_player:
 		inf.note_ai(sim_name, "date", t)
 	var bt: Dictionary = Infidelity.betrayals(sim_name, partner.sim_name, ro)
@@ -3972,6 +4542,10 @@ func on_betrayal(cheater: Node3D, lover: Node3D, how: String) -> void:
 	_on_rejection_cue("real", cheater)
 	emotions.impulse("rejection_real", cheater.sim_name, clampf(sev, 0.2, 1.0))
 	_betrayal_open(cheater, lover, sev)
+	trauma_cue("betrayal", 0.8, cheater)
+	# Přistižení na vlastní oči může zanechat stopu – i s místem, kde se to stalo (5. 12. 2026).
+	if how == "caught":
+		trauma_acquire("rozchod", 0.75 * sev, cheater)
 	mood.remove_moodlet("rande_" + String(cheater.name))
 	mood.remove_moodlet("spolu_vazne_" + String(cheater.name))
 	mood.add_moodlet("zrada_" + String(cheater.name),
@@ -4032,7 +4606,7 @@ func _start_confront_cheating(partner: Node3D, act: Dictionary) -> void:
 	var outcome := String(res["outcome"])
 	last_infidelity = {"action": "confront_cheating", "target": partner.sim_name, "outcome": outcome,
 		"lover": String(res["lover"]), "evidence": float(res["evidence"])}
-	say(ActionLibrary.random_line("confront_cheating", rng).replace("(a)", Grammar.past(partner.grammar)))
+	say(ActionLibrary.random_line("confront_cheating", rng, true).replace("(a)", Grammar.past(partner.grammar)), partner)
 	partner.say(ActionLibrary.random_line("confront_" + outcome, partner.rng).replace("(a)", Grammar.past(partner.grammar)))
 	act["label"] = "Konfrontuje kvůli nevěře: " + partner.first_name()
 	var partner_act: Dictionary = act.duplicate(true)
@@ -4072,3 +4646,150 @@ func _start_confront_cheating(partner: Node3D, act: Dictionary) -> void:
 	current_action = act
 	social_partner = partner
 	_begin_acting()
+
+
+# ---------------------------------------------------------------- C5-fin: oblečení podle situace
+
+## První nastavení po vytvoření postavy (po obnově ze save se stav nepřepisuje).
+func _outfit_init() -> void:
+	outfit.ensure(OutfitSituation.base_from_look(look))
+	_outfit_apply()
+
+
+## Promítne aktivní sadu do replikované vlastnosti a vizuálu (vizuál ji drží i při živé úpravě vzhledu).
+func _outfit_apply() -> void:
+	net_outfit = outfit.active
+	if visual != null and is_instance_valid(visual) and visual.has_method("set_outfit"):
+		visual.set_outfit(outfit.active)
+
+
+## Šance, že postava dnes ráno zůstane v pyžamu: symptom deprese (ztráta energie, zátěž), ne povaha ani
+## identita. Bez tématu duševního zdraví (nastavení obsahu) vždy 0.
+func outfit_stuck_chance() -> float:
+	if mental == null or not bool(mental_cfg().get("conditions", true)):
+		return 0.0
+	var dep = mental.get("dep")
+	if dep == null:
+		return 0.0
+	var c: float = 0.9 * maxf(0.0, 0.85 - float(dep.vigour)) + 0.5 * maxf(0.0, float(dep.burden) - 0.45)
+	return clampf(c, 0.0, OutfitSituation.STUCK_MAX)
+
+
+## Deterministický „hod“ pro ranní převlékání (nebere čísla z RNG postavy – jinak by se posunuly všechny
+## pozdější náhodné volby a s nimi uložené referenční běhy simulace).
+func _outfit_roll(day: int) -> float:
+	# hash() řetězce nemá rovnoměrné nízké bity → promíchat přes PCG (rand_from_seed), stejné na všech strojích.
+	# Klíčem je trvalé uid postavy (veřejný snapshot), ne jméno uzlu – to se může lišit mezi savy a peery.
+	var key := String(look.get("uid", "")) if typeof(look.get("uid", "")) == TYPE_STRING and String(look.get("uid", "")) != "" else String(name)
+	return float(rand_from_seed(hash("%s:outfit:%d" % [key, day]))[0] & 0xFFFFFF) / 16777215.0
+
+
+func _outfit_on_action_start() -> void:
+	if _clock == null:
+		return
+	outfit.set_base(OutfitSituation.base_from_look(look))
+	var day: int = _clock.get_day()
+	var stuck_chance := 0.0
+	if outfit.active == "spani" and OutfitSituation.need_for(current_action) == "":
+		stuck_chance = outfit_stuck_chance()
+	var res: Dictionary = outfit.on_action_start(current_action, _clock.get_hour(), day, stuck_chance, _outfit_roll(day))
+	if bool(res.get("stuck", false)):
+		mood.add_moodlet("v_pyzamu", "Nemá sílu se převléknout", "sklesly", -2.0, 360.0)
+		_detail_dirty = true
+	if bool(res.get("changed", false)):
+		_outfit_apply()
+		_detail_dirty = true
+
+
+## Dokončené ruční převlečení (dress_*) nebo návrat k oblékání podle situace (dress_auto).
+func _outfit_manual_finished(id: String) -> void:
+	var day: int = _clock.get_day() if _clock != null else 0
+	var was_stuck: bool = outfit.is_stuck(day)
+	var before: String = outfit.active
+	if id == OutfitSituation.AUTO_ACTION:
+		outfit.clear_manual(_clock.get_hour() if _clock != null else 12)
+	else:
+		outfit.set_manual(String(OutfitSituation.MANUAL_ACTIONS.get(id, "")))
+		# Převléknout se z pyžama v den, kdy to nešlo, je malé vítězství (žádná odměna za „správné“ oblečení).
+		if was_stuck and outfit.active != "spani":
+			mood.add_moodlet("prevleceni", "Aspoň převlečení se dnes povedlo", "spokojeny", 2.0, 180.0)
+	if outfit.active != before:
+		_outfit_apply()
+	_detail_dirty = true
+
+
+## Editor (živá úprava postavy) změnil vzhled: možná i výchozí sadu oblečení.
+func outfit_look_changed() -> void:
+	outfit.set_base(OutfitSituation.base_from_look(look))
+	_outfit_apply()
+
+
+## Uložený stav převlékání (GameSave). Neplatná data → postava začne ve výchozí sadě; vrací, zda šlo načíst.
+func restore_outfit(d: Variant) -> bool:
+	var ok: bool = outfit.from_dict(d)
+	if not ok:
+		outfit = OutfitSituation.new()
+		outfit.ensure(OutfitSituation.base_from_look(look))
+	_outfit_apply()
+	return ok
+
+# ---------------------------------------------------------------- C7c: identita v řeči a aspirace
+
+func _apply_identity_names(ident) -> void:
+	var nm: Dictionary = IdentitySpeech.names_from_identity(ident)
+	if String(nm["first"]) != "":
+		given_name = String(nm["first"])
+	nickname = String(nm["nick"])
+
+
+## Jak tahle postava oslovuje postavu `other` ({} = neznámý adresát). Přezdívka jen při vztahu ≥ NICKNAME_CLOSENESS.
+func address_for(other) -> Dictionary:
+	if other == null or not is_instance_valid(other) or other == self:
+		return {}
+	var first: String = String(other.first_name()) if other.has_method("first_name") else ""
+	var nick_v = other.get("nickname")
+	var nick: String = String(nick_v) if typeof(nick_v) == TYPE_STRING else ""
+	var closeness := float(relationships.get(String(other.get("sim_name")), 0.0))
+	return IdentitySpeech.addressee(IdentitySpeech.address_name(first, nick, closeness), other.get("grammar"))
+
+
+## Násobič užitku z aspirací (UtilityPlanner). Bez aspirací 1,0.
+func aspiration_action_weight(a: Dictionary) -> float:
+	return AspirationGoals.action_weight(aspirations, a)
+
+
+## Ctižádost v práci pro CareerHooks.ai_choice (0..1).
+func aspiration_career_drive() -> float:
+	return AspirationGoals.career_drive(aspirations)
+
+
+func _aspiration_day(day: int) -> void:
+	var res: Dictionary = aspiration.on_day(aspirations, day)
+	if bool(res.get("drift", false)):
+		var ml: Array = AspirationGoals.DRIFT_MOODLET
+		mood.add_moodlet("aspirace_drift", "Kam to všechno vede?", String(ml[0]), float(ml[1]), float(ml[2]))
+		_detail_dirty = true
+
+
+func _aspiration_finished(id: String) -> void:
+	if aspirations.is_empty() or id == "" or _clock == null:
+		return
+	var a: Dictionary = ActionLibrary.get_action(id)
+	if a.is_empty():
+		return
+	var tags: Array = a.get("tags", [])
+	var positive: bool = _social_positive if tags.has("social") else true
+	var done: Array = aspiration.on_finish(aspirations, id, tags, positive, _clock.get_day())
+	for asp in done:
+		var ml: Array = AspirationGoals.FULFIL_MOODLET
+		add_joy_moodlet("aspirace_" + String(asp), "Žiju podle sebe: " + AspirationGoals.label(String(asp)), String(ml[0]), float(ml[1]), float(ml[2]))
+		mood.remove_moodlet("aspirace_drift")
+		_detail_dirty = true
+
+
+## Obnova denního stavu aspirací ze savu (strict); vadná data → false a čerstvý stav.
+func restore_aspiration(d) -> bool:
+	if aspiration.from_dict(d):
+		return true
+	aspiration = AspirationGoals.new()
+	return false

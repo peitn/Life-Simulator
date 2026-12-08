@@ -9,6 +9,7 @@ extends Node3D
 const Mood := preload("res://scripts/sim/mood.gd")
 const AssetLibrary := preload("res://scripts/assets/asset_library.gd")
 const CharacterAnims := preload("res://scripts/assets/character_anims.gd")
+const OutfitSchema := preload("res://scripts/character/character_schema.gd")
 const AppearanceResolver := preload("res://scripts/character/appearance_resolver.gd")
 const BodyMorphs := preload("res://scripts/character/body_morphs.gd")
 const ClothingVariants := preload("res://scripts/assets/clothing_variants.gd")
@@ -71,6 +72,10 @@ var bottom_color := Color(0.18, 0.23, 0.29)
 var female := false
 ## Výstup AppearanceResolveru pro aktuální snapshot (prázdné = výchozí vzhled).
 var look_params := {}
+## C5-fin: kategorie oblečení, kterou postava ve hře právě nosí ("" = clothing.active ze snapshotu).
+## Jen pohled – snapshot ani data postavy se nemění; apply_look() ji použije i při živé úpravě vzhledu.
+var outfit_override := ""
+var _last_snap: Dictionary = {}
 
 var _body_pivot: Node3D
 var _gem: MeshInstance3D
@@ -508,7 +513,8 @@ func apply_look(snap: Dictionary) -> void:
 	var prior_anatomy: String = _anatomy_view
 	if prior_anatomy != "off":
 		set_anatomy_view("off")
-	look_params = AppearanceResolver.resolve(snap)
+	_last_snap = snap
+	look_params = AppearanceResolver.resolve(with_outfit(snap, outfit_override))
 	skin_color = look_params["skin"]
 	hair_color = look_params["hair"]
 	body_color = look_params["top"]
@@ -2072,3 +2078,40 @@ func _exit_tree() -> void:
 		_lb_task = -1
 		_lb_job = {}
 		_lb_dirty = _lod_tier >= 2
+
+
+# ---------------------------------------------------------------- C5-fin: oblečení podle situace
+
+## Kopie snapshotu, ve které je clothing.active přepsané na `cat` (jen když je to platná kategorie a postava
+## tu sadu má). Snapshot se nemutuje; neplatná / prázdná kategorie = snapshot beze změny.
+static func with_outfit(snap: Dictionary, cat: String) -> Dictionary:
+	if cat == "" or not OutfitSchema.OUTFIT_CATEGORIES.has(cat):
+		return snap
+	var cl: Variant = snap.get("clothing", null)
+	if typeof(cl) != TYPE_DICTIONARY or typeof((cl as Dictionary).get(cat)) != TYPE_DICTIONARY:
+		return snap
+	if String((cl as Dictionary).get("active", "")) == cat:
+		return snap
+	var out := snap.duplicate(false)
+	var c2: Dictionary = (cl as Dictionary).duplicate(false)
+	c2["active"] = cat
+	out["clothing"] = c2
+	return out
+
+
+## Převlečení ve hře: přepne zobrazenou sadu (stejná cesta jako apply_look, takže async šatník, sprcha
+## i anatomický pohled fungují beze změny). Vrací true, když se zobrazená sada změnila.
+func set_outfit(cat: String) -> bool:
+	if cat != "" and not OutfitSchema.OUTFIT_CATEGORIES.has(cat):
+		return false
+	if cat == outfit_override:
+		return false
+	outfit_override = cat
+	if not _last_snap.is_empty():
+		apply_look(_last_snap)
+	return true
+
+
+## Kategorie, kterou postava právě vizuálně nosí (testy, HUD).
+func current_outfit() -> String:
+	return String(look_params.get("outfit_category", ""))

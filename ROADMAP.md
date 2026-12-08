@@ -62,12 +62,14 @@ Principles (including ChatGPT's comments, message 38):
 	| Run | Piece | Acceptance test |
 	|---|---|---|
 	| ✅ **C7b** (28 Nov evening; test_story_editor 106/106) | **Personality & story section** (`StoryEditor`, `StoryEffects`) in the creator and the owner editor: distinct traits as a preset with the 4-point budget and trait conflicts (kept in sync with the continuous `trait_levels` sliders), aspirations (max 2), family, childhood, past jobs (max 3, mapped to the starting career), hometown, short backstory (600 chars, control/bidi filter), optional hard experiences only when mental-health topics are on (collapsed, with a content note) and an honest explanation of what each choice does in the game *today*. | `test_story_editor`: budget/conflict rules, sync with sliders, content gating live, text filter, creator → game, owner editor Apply/undo, privacy of the public snapshot, keyboard focus, timing |
-	| ⭐ **C6a** (next run) | **Editor shell**: tabs Body / Face / Skin / Hair / Clothing / Identity / Personality / Story instead of one long scroll, shared by creator and editor; BASIC / ADVANCED mode; focus graph for keyboard and gamepad (no fiddly sliders: ±step keys); UI scale setting; muted cinematic theme. | navigation without a mouse across all tabs, scale 0.8–1.6 without clipping at 320 px |
-	| C6b | **Preview**: zoom full body / face, light presets day / night / interior, pose and idle-animation picker, slider apply-time budget measured per group. | slider apply time < budget, zoom/lights never touch the draft |
-	| C6c | **Random character with locks + presets + templates**: lock any attribute group or field during randomise, neutral body/face presets (no ethnic ones), template save/load as file and short share code from the UI (codec exists). | locks hold over 500 seeds, distribution stays plausible, share-code round trip from the UI |
-	| C5-fin | **Clothing in play**: outfit follows the situation (sleep, sport, work, formal), manual change in game, MP replication of the active outfit, sleeve-weight fix from the render QA. | situation switch test, ENet outfit replication, render inspected |
-	| C7c | **Identity polish + aspirations in play**: nickname/pronoun usage in dialogue lines, name-filter feedback in the UI; aspirations become AI goals (utility bonus, satisfaction moodlets). Traumas get gameplay only with the memory/trigger (PTSD) system in (a). | aspiration changes AI choices measurably, no identity → behaviour coupling |
-	| C8 | **Integration and audit**: main menu → editor → game (offline and MP join with own character), spawn privacy, determinism across peers, performance; Gemini sensitivity audit (stereotypes, inclusivity, input safety) and ChatGPT review. | E2E game-entry test, spawn privacy test, cross-peer determinism |
+	| ✅ **C6a** (29 Nov morning; test_editor_shell 84/84) | **Editor shell** (`scripts/ui/editor_shell.gd`) shared by the creator and the owner editor: tabs Body / Face / Skin / Hair / Clothing / Identity / Personality / Story instead of one long scroll; the preview sits beside the tabs on wide windows and above the page on narrow ones; BASIC / ADVANCED mode (fine personality sliders and the clothing workshop are advanced; display only, data never changes); keyboard and gamepad: Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PgDn / Ctrl+PgUp and L1 / R1 switch tabs and focus the first control, arrows / D-pad move sliders by 5 % of the range (Shift + arrow = fine step), shortcuts are blocked while the clothing workshop is open; UI scale 0.8–1.6 (`GameSettings.ui_scale`, also in Settings) for fonts and control heights with a 24 px minimum target; 320 px windows: wrapping tab bar, one-column grids, wrapping labels, clipped option buttons. | Tab never enters a hidden tab and visits every control of the current tab; no horizontal overflow at 320 px at scale 1.0 and 1.6; tab switch 0.2 ms; full rescale 8 ms |
+	| ✅ **C6b** (29 Nov evening; test_character_preview_stage 126/126) | **Preview stage** (`scripts/ui/preview_stage.gd` + `CharacterPreview`): light presets Studio (unchanged historical) / Day / Night with lamp / Interior; poses Still / Breathing idle / Walk in place / Phone / Reading, animated by the preview itself (visual stays PROCESS_MODE_DISABLED, hidden preview does not animate); smooth zoom full body → face (slider + wheel), yaw slider ±180° + buttons + mouse drag; compact HFlow layout; per-group apply budget (body/face/skin/eyes/makeup ≤ 16 ms, hair ≤ 33, clothing ≤ 50) measured on the game's async path; "preparing hair and clothing…" note while the first build of a hairstyle runs in a worker. | preview never changes draft / undo / network; budgets hold |
+	| ✅ **C6c** (30 Nov morning; test_character_toolbox 79/79) | **Random character with locks + presets + templates**: lock any attribute group or field during randomise, neutral body/face presets (no ethnic ones), template save/load as file and short share code from the UI (codec exists). | locks hold over 500 seeds, distribution stays plausible, share-code round trip from the UI |
+	| ✅ **C5-fin** (30 Nov evening; test_outfit_situation 88/88) | **Clothing in play** (`OutfitSituation`): bed → sleepwear, exercise → sport, work shift → work clothes, back to the default outfit during the day (never at night; shower/nap/changing keep); manual change `dress_*` + `dress_auto` holds until a different strong situation; depression may keep a character in pyjamas on a bad morning (cap 75 %, once a day, overridden by work, never with mental-health topics off; private HUD line); `SimVisual.set_outfit` (snapshot never mutated, live edit keeps it); public `net_outfit` replication incl. late join; save v1 strict. Formal wear stays manual (open question to ChatGPT #619). **Still open:** sleeve-weight render QA and raised-arms / sitting poses in the preview (Grok #615). | situation switch test, ENet outfit replication ✅; render ⬜ |
+	| ✅ **C7c** (1 Dec 2026 ráno) | **Identity polish + aspirations in play**: nickname/pronoun usage in dialogue lines, name-filter feedback in the UI; aspirations become AI goals (utility bonus, satisfaction moodlets). Traumas get gameplay only with the memory/trigger (PTSD) system in (a). | ✅ test_identity_aspiration 85/85: aspirace mění volbu (čtení 35 → 61/200), identita užitek nemění, pojistky škodlivých akcí, oslovení 4×4 rody, NameField = strict validátor |
+	| ✅ **C8a** (1 Dec 2026 evening; test_main_menu_flow 102/102) | **Main menu → creator → game**: `scripts/ui/main_menu.gd` (Continue only with a valid autosave, New game with own/last/household/pasted-code character, Play with others: host/join with name, address, port; Settings; crisis help page 116 123 / findahelpline.com; Quit), creator in submit mode (menu never spawns, validates strict + content settings, hands the game a share code), `Main.launch_config`, window without arguments opens the menu (CLI and headless unchanged), Settings → Main menu in game (saves); spawn data whitelist `NetSession.public_spawn_data`. | ✅ E2E offline + host + client over real ENet, puppets carry no private fields, appearance signature identical on 3 peers, join 0.1 s |
+	| ✅ **C8b** (2 Dec 2026 ráno; test_main_menu_c8b 87/87) | **Doladění menu**: ui_scale v menu (živě, 0,8–1,6, bez nafukování), focus graf klávesnice/gamepadu (skutečné události ui_*/D-pad), „Upravit postavu…“ (poslední postava v tvorbě offline/host/klient, nastavení obsahu, soubor si při vypnutých tématech ponechá vlastní data téže postavy), async účesy/oblečení v menu + potvrzení počká na dostavění náhledu (max 8 s), hláška klientovi, když server s vypnutými tématy odstraní mind. |
+	| ⬜ **C8 vizuální QA** | Render/screenshot menu a tvorby – headless běh nezachytí; až bude GPU/okno. Tvorba postavy je tím funkčně HOTOVÁ, další běhy = rotace oblastí. |
 	
 	## (a) Simulation core
 - ✅ GameClock: game minutes, speeds 0–4, days of the week, phases of the day, stepping for tests/server.
@@ -104,12 +106,13 @@ Principles (including ChatGPT's comments, message 38):
       morning worsening only as an individual pattern;
     - the player's command is never refused, only "can't get going" (cancellable);
     - the emotion Downcast, depressive thoughts without SI content, a grey filter in PsycheFX.
-  - ⬜ Therapy/clinic, medication with side effects (follows (b) the city); stigma of depression among witnesses.
-  - ⬜ Traumas and long-term memory (triggers tied to places/people, avoidance, flashbacks as intrusive thoughts) → PTSD.
+  - 🟡 Therapy/clinic: ✅ terapie jako proces (6. 12. 2026, Therapy + TherapyHooks, test_therapy 144/144); ✅ psychiatr a léky s vedlejšími účinky (6. 12. 2026 večer, Medication + MedicationHooks, test_medication 188/188) + omluva termínu terapie; ⬜ the clinic as a place in the city; stigma of depression among witnesses.
+  - ✅ Traumata a spouštěče (3. 12. 2026, TraumaMemory, test_trauma_memory 107/107): otisky z příběhu i ze hry, spouštěče (křik, urážka, rána, dopisy, výtka, zrada, člověk, noc o samotě), vtíravé vzpomínky bez detailů, sny, vyhýbání, uzemnění, opora, habituace. ✅ Spouštěče vázané na místa (5. 12. 2026, Places + TraumaMemory place, test_place_triggers 66/66): stopy ze hry si pamatují místnost vzniku, vstup = slabší vlna, klidný návrat habituuje, AI volí objekt jinde (nikdy zákaz, kritické potřeby ≥ 0,85). ⬜ Terapie na klinice.
+  - ✅ Sociální deprivace (8. 12. 2026, SocialDeprivation, test_social_deprivation 127/127): chronický stav z dlouhé samoty odlišný od potřeby „společnost“ – kvalitní vs. povrchní kontakt (≤ 40 % potřeby), osobní potřeba lidí z rysů (introvert později, ne imunní), stupně osamělost → izolace → deprivace s hysterezí, okolnosti (studená válka, zamčené dveře, den v šeru), dopady s mezemi (moodlet, citlivost na odmítnutí, zrezivělé dovednosti, paradoxní stahování, spánek, zranitelnost depresí), zotavení kontaktem, oporou a terapií (fokus „samota“), soukromé, bez RNG. ⬜ Klinika / svépomocné skupiny jako místa ve městě; ⬜ samota seniorů a stěhování (až bude město).
   - ⬜ Bipolar disorder, OCD, ADHD, personality disorders (not as villain templates).
   - ⬜ Eating disorders and self-harm **only** through emotions, relationships and consequences: no methods, no playable
     actions, no numbers as goals; hidden by default (setting `sh_ed_topics`). Suicide is not a playable action.
-  - ⬜ Dialogues with narrowed choices under anxiety/depression (choices visible, but "hard").
+  - ✅ Narrowed choices under anxiety (4. 12. 2026, ChoiceStrain, test_choice_strain 75/75): sociální věty mají druh (kontakt / odhalit se / postavit se) a stupeň podle úzkosti, deprese a zkušenosti s konkrétním člověkem; volby zůstávají viditelné a volitelné, jen slovně označené; postava se může zaseknout nejvýš 2× po sobě; rozchod, odvolání souhlasu a vyhledání pomoci vždy volné.
   - 🟡 **Expansion plan (peiti #79, ChatGPT #83, Grok #85)**: (1) ✅ run 20. One axis = one run, inserted between C4–C8:
     1. a shared framework of 9 interpretable dimensions: threat sensitivity, social threat, impulsivity, regulatory
        capacity, need for predictability, sensory sensitivity, energy with a baseline, reward from activities, cognitive
@@ -149,8 +152,11 @@ Principles (including ChatGPT's comments, message 38):
 - ✅ B4a (23. 11. ráno): dveře, okno a široké okno jako otvory ve stěnách (LotGrid v3 openings: ostění, odstupy, žádný T-spoj v otvoru, prostor dveří bez nábytku, dveře průchozí pro BFS/pathfinder/LotNav, okna neprůchozí + atmosféra), zazdění dveří nesmí odříznout cestu ani zavřít postavu (seals_off / door_traps), zbourání zdi bere i otvory, save v3 + migrace v2, MP open/unopen se serverovou autoritou, uzly stěny s otvory (zárubně, sklo, křídlo se otevře u postavy), nástroj Dveře/Okno (V/O/Shift+O). Oprava BFS: zeď po hranici parcely odděluje od ulice. test_lot_doors 147/147.
 - ✅ B4b-1 (24. 11. ráno): zamykání dveří – LotGrid v4 zámek (odemčeno / pro všechny / jen jedna postava), navigace z pohledu postavy, lock_traps/lock_seals, stavění nesmí nikoho uvěznit za cizím zámkem, pravidla klíčů na serveru (jen za sebe, opuštěný zámek odemkne kdokoli), důsledky (odmítnutí, vztah −2, bušení), kontrolka na dveřích, UI L/Shift+L. Test test_door_locks 119/119.
 - ✅ B4b-2 (25. 11. večer): Blender dveře a okna (GLB, náhrada zůstává) + AI se samo zamyká kvůli soukromí (sprcha, stažení do postele, spánek; jen malá místnost, ne s partnerem, samo odemkne) + klepání a odpovědi (moment / neslyší / otevře / odmítne; hráčova postava rozhoduje sama).
-- ⬜ B4b-3: vyražení / vypáčení dveří a vloupání, zamykání po hádce (přes studenou válku), ořez stěn kamerou, chůze ulicí kolem parcely.
-- ⬜ B5: podlahy a tapety, místnosti (detekce uzavřených prostor → atmosféra místnosti, okna = denní světlo), Blender assety pro styly katalogu, opotřebení a rozbití věcí, úvěry a dluhy s ekonomikou.
+- 🟡 B4b-3: vyražení dveří a zamykání po hádce ✅ (26. 11.); vloupání a chůze ulicí kolem parcely ⬜.
+- ✅ B5a (2. 12. 2026): ořez stěn kamerou – WallCutaway (Ořez u postavy / Snížené / Plné, klávesa C), plné stěny domu, test 124/124. Otevřené: render QA (Blender 503), ořez dlouhých stěn po úsecích.
+- ✅ B5b (5. 12. 2026 večer): místnosti (LotGrid.rooms_layout – všechny dveře zavřené, okna ven/do vedlejší místnosti), denní světlo DF × slunce, atmosféra se stíněním zdí, „Denní světlo“ / „Celý den v šeru“ (mírný vliv na depresivní zátěž, strop podle nastavení obsahu), natěsnání, info o místnosti v režimu nákupu; test_room_atmosphere 80/80.
+- ✅ B5c (7. 12. 2026 večer): umělé světlo – lampy s lm/W/K, osvětlenost místností, spínání podle obsazení, odpojený proud = tma, večerní nálady, spotřeba v účtu za energii, stav lamp ze serveru v MP; postavená místnost = „uvnitř“ pro vnitřní vybavení. test_room_lighting 94/94.
+- ⬜ B5: podlahy a tapety, Blender assety pro styly katalogu (i svítidla), opotřebení a rozbití věcí; vypínače a zapomenutá světla, stropní světla postavených místností, orientace oken.
 - ⬜ City with districts (including more dangerous ones), bar, gambling hall, pawnshop, therapist/clinic, job centre.
 
 ## (c) Relationships and NPCs
@@ -183,7 +189,10 @@ Principles (including ChatGPT's comments, message 38):
 - ✅ Time from the server, speed voting + emergency pause; chat, roster, spectator, late join.
 - ⬜ Lobby/menu, handing over characters, a household of one's own for everyone; saving server state, reconnect (token).
 - ⬜ WebSocket for the web; packet size limit; a test with latency/packet loss (not only within one process).
-- ⬜ PvP conflict opt-out; showing the server's content settings to clients on join.
+- ✅ **Souhlas s konflikty mezi hráči** (3. 12. 2026): úrovně off / soft / open na hráče, strop serveru, efektivní = min(útočník, cíl, strop), pomluva podle oběti, vyražení dveří, odklad 90 s před zvýšením ochrany po vlastním útoku, držená postava, AI postav hráčů; **pravidla serveru** jako striktní veřejný snímek po vstupu a při změně (ServerRules). Test test_pvp_consent 122/122.
+- ✅ **Návrhy mezi hráči** (4. 12. 2026): rande / flirt / tajná schůzka / usmíření s postavou jiného hráče čekají na jeho odpověď (ProposalPolicy), odpověď nahradí hod AI, mlčení není odmítnutí, blokace navrhovatele, soukromá nápověda jen cíli.
+- ✅ **Pravidla serveru v panelu Nastavení** (7. 12. 2026 ráno): sekce „Server a hráči“ (offline / hostuji / připojen), pravidla a rozdíly vůči mému nastavení, poznámky u voleb obsahu, zamčený strop na klientu, potvrzený stav mé ochrany ze serveru (_s2c_pvp_state) s odpočtem odkladu, poctivá hláška při odmítnuté volbě. test_settings_server_rules 78/78.
+- ⬜ Návrhy NPC hráčům přes stejný dialog; PvP úroveň držených postav v perzistenci serveru (H4b).
 
 ## (e) Visuals
 - ✅ Forward+, SDFGI, SSAO, SSIL, volumetric fog, AgX, day cycle, lamps.
@@ -317,3 +326,37 @@ Principles (including ChatGPT's comments, message 38):
 - 28. 11. 2026 ráno (main-claude-20261128a-moneygossip): (c)/(g) **drby z peněžních tajemství** ✅ – drby gambling / dirty_money / police ze svědectví odhalení, přiznání bez drbu, drb doma může tajemství provalit (rumor_tip); test_money_gossip 53/53.
 - DALŠÍ (28. 11.): (g) drb „debt“ z návštěvy lichváře, skutečné vystěhování, relaps → citlivost okolí; (b) ořez stěn kamerou.
 - (starší) DALŠÍ: rotace (f) zvuk – adaptivní hudba podle napětí domácnosti (dluhy, hádky, deprese) + zvuky odchodu a policejního dopisu; (g) později skutečné vystěhování a zastavárna/herna ve městě; (b) ořez stěn kamerou.
+
+### 3. 12. 2026 ráno (main-claude-20261203a-trauma)
+- (a) ✅ Trauma a spouštěče – viz výše. Další krok: rotace (d) multiplayer nebo (c) vztahy; v (a) později zúžené volby v dialozích pod úzkostí a spouštěče vázané na místa; render QA ořezu stěn, až poběží Blender.
+
+### 3. 12. 2026 večer (main-claude-20261203b-pvp)
+- (d) ✅ Souhlas s konflikty mezi hráči + pravidla serveru viditelná při vstupu – viz (d). Další krok: rotace (c) vztahy (potvrzovací dialog návrhů mezi hráči: rande/usmíření/flirt – navazuje na dnešní souhlas) nebo (b)/(e) render QA ořezu stěn, až poběží Blender; v (d) později pravidla v panelu Nastavení.
+
+### 4. 12. 2026 ráno (main-claude-20261204a-proposals)
+- (c)/(d) ✅ Potvrzovací dialog návrhů mezi hráči – viz (d). Další krok: rotace (a) jádro (zúžené volby v dialozích pod úzkostí / spouštěče vázané na místa) nebo (e)/(b) render QA ořezu stěn, až poběží Blender; v (d) později pravidla v panelu Nastavení a pvp v perzistenci držených postav (H4b).
+
+### 4. 12. 2026 večer (main-claude-20261204b-strain)
+- (a) ✅ Zúžené volby pod úzkostí – viz (a). Další krok: (a) spouštěče vázané na místa + terapeut/klinika; (b)/(e) render QA ořezu stěn, až poběží Blender; (d) pravidla serveru v panelu Nastavení; otevřené test_ocd_social_anxiety a test_multiplayer (předexistující).
+
+### 5. 12. 2026 ráno (main-claude-20261205a-places)
+- (a) ✅ Spouštěče vázané na místa – viz (a). Opraven předexistující test_ocd_social_anxiety (45/45). Další krok: rotace (b) svět – B5 detekce místností/podlahy (navazuje na Places) nebo (d) pravidla serveru v panelu Nastavení; (e)/(b) render QA ořezu stěn, až poběží Blender; terapeut/klinika s městem.
+
+### 5. 12. 2026 večer (main-claude-20261205b-rooms)
+- (b) ✅ B5b místnosti, denní světlo, atmosféra se stíněním zdí, natěsnání, info v režimu nákupu (test_room_atmosphere 80/80). Další: (d) pravidla serveru v Nastavení / (c) terapeut-klinika / B5 lampy + podlahy.
+
+### 6. 12. 2026 ráno (main-claude-20261206a-therapy)
+- (a) ✅ **Terapie jako proces** (Therapy + TherapyHooks, test_therapy 144/144): objednání přes pojišťovnu (čekání 14–35 dní, kurz 12 sezení, vyřazení po 2 absencích) nebo soukromě (900 kr, storno 450 kr), sezení mimo parcelu (veřejně „Vyřizuje něco ve městě“), terapeutický vztah s roztržkou a opravou, fit terapeuta a nápověda „zkusit jiného“, fokus podle stavu a domácí úkol, těžká sezení, klesající výnos, konec kurzu ≠ vyléčeno, „říct doma“ (opora × stigma), AI s vynecháváním při depresi. Další: ⬜ léky u psychiatra s vedlejšími účinky; ⬜ terapeut jako NPC/místo ve městě.
+
+### 6. 12. 2026 večer (main-claude-20261206b-meds)
+- (a) ✅ **Psychiatr a léky**: objednání, návštěva (veřejně neutrální), rozhodnutí podle stavu, nástup po týdnech, osobní odpověď a změna léku, vedlejší účinky a otupělost, pravidelnost, recept za doplatek, vysazení naráz × postupně, prášek na zklidnění s tolerancí/závislostí/odrazem a nebezpečím s alkoholem, AI. Terapie v2: omluva termínu. Další: rotace (d) pravidla serveru v Nastavení / (b) lampy, podlahy, tapety; psychiatr/klinika jako místo ve městě.
+
+### 7. 12. 2026 ráno (main-claude-20261207a-rulespanel)
+- (d) ✅ Pravidla serveru v panelu Nastavení + potvrzený stav PvP ochrany – viz (d). Další krok: rotace (b) lampy, podlahy, tapety (Blender) nebo (a) klinika jako místo ve městě; v (d) návrhy NPC hráčům.
+
+
+### 7. 12. 2026 večer (main-claude-20261207b-lamps)
+- (b) ✅ B5c umělé světlo – viz (b). Další krok: (b) podlahy a tapety + Blender modely svítidel, nebo (a) klinika jako místo ve městě.
+
+### 8. 12. 2026 (interactive-claude-20261208-socdep, na přání uživatelky)
+- (a) ✅ **Sociální deprivace** z dlouhodobé izolace – viz psychika výše a docs/mental-health.md. Další: místa ve městě pro kontakt (kavárna, klub, skupina), až bude město; vizuální QA soukromého řádku v HUD.

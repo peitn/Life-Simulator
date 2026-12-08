@@ -336,7 +336,8 @@ const PSYCHOSIS_SLIDERS := {
 ## Téma obsedantní pochybnosti (v14).
 const OCD_THEMES := {"checking": "Kontrolování (sporák, dveře)", "contamination": "Čistota a znečištění",
 	"order": "Pořádek a souměrnost"}
-## Traumata v příběhu postavy (dopady přibudou se systémem paměti a spouštěčů – PTSD).
+## Traumata v příběhu postavy. Dopady ve hře: scripts/sim/trauma_memory.gd (spouštěče, vlna napětí, vtíravé
+## vzpomínky bez podrobností, špatné sny, vyhýbání, zotavení); každé id zde musí mít profil v TraumaMemory.PROFILES.
 const TRAUMAS := {
 	"ztrata_blizkeho": {"label": "Ztráta blízkého člověka", "content": "mental_health"},
 	"rozchod": {"label": "Bolestný rozchod nebo zrada", "content": "mental_health"},

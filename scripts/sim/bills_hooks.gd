@@ -12,6 +12,7 @@ const Traits := preload("res://scripts/sim/traits.gd")
 const ActionLibrary := preload("res://scripts/sim/action_library.gd")
 const SimAgent := preload("res://scripts/sim/sim_agent.gd")
 const BuyCatalog := preload("res://scripts/world/buy_catalog.gd")
+const CareerEconomy := preload("res://scripts/sim/career_economy.gd")
 
 const TICK := 10.0
 ## Denní finanční stres při osobním tlaku 1.0 (× citlivost na stres podle povahy).
@@ -128,17 +129,47 @@ static func tick(world) -> void:
 	_money_friction(world, b, live, now, day)
 
 
+## Propojení kariér s ekonomikou (CareerEconomy) zapnuté? Jen skutečný svět s příznakem main.career_economy_enabled.
+static func linked(world) -> bool:
+	return world != null and is_instance_valid(world) and world.get("career_economy_enabled") == true
+
+
+## Vstupy pro CareerEconomy: dospělí (jména), rozpočet parcely, kariéry.
+static func _econ_ctx(world, live: Array) -> Dictionary:
+	var adults: Array = []
+	for s in live:
+		if _adult(s):
+			adults.append(String(s.sim_name))
+	var lot = world.get("lot")
+	var d = world.get("dynamics")
+	return {"adults": adults, "funds": int(lot.funds) if lot != null else 0, "career": d.get("career") if d != null else null}
+
+
+## Jediný finanční tlak postavy: bez propojení personal_strain (dluh), s propojením dluh ⊕ výhled z kariér.
+static func pressure_of(world, b, n: String, day: int, ctx: Dictionary = {}) -> float:
+	if not linked(world):
+		return float(b.personal_strain(n, day))
+	if ctx.is_empty():
+		ctx = _econ_ctx(world, _live(world))
+	return CareerEconomy.pressure(n, day, int(ctx["funds"]), b, ctx["career"], ctx["adults"])
+
+
 static func _daily_psych(world, b, live: Array, day: int) -> void:
+	var on := linked(world)
+	var ctx: Dictionary = _econ_ctx(world, live) if on else {}
 	for s in live:
 		if not _adult(s):
 			continue
-		var ps: float = b.personal_strain(String(s.sim_name), day)
+		var ps: float = pressure_of(world, b, String(s.sim_name), day, ctx) if on else b.personal_strain(String(s.sim_name), day)
 		s.mood.remove_moodlet("penize")
 		if ps < STRAIN_MIN:
 			continue
+		# Jeden kanál: stejný stresor „life“ a stejný moodlet „penize“ (CareerEconomy jen mění číslo tlaku).
 		_stress(s, ps * STRAIN_STRESS)
 		var label := "Peníze nám tečou mezi prsty"
-		if ps >= 0.7:
+		if on and b.personal_strain(String(s.sim_name), day) < STRAIN_MIN:
+			label = "Bojím se, jak s penězi vyjdeme" if ps >= 0.3 else "Peníze: musíme šetřit"
+		elif ps >= 0.7:
 			label = "Topíme se v dluzích"
 		elif ps >= 0.4:
 			label = "Dluhy mi nedají spát"
@@ -186,11 +217,15 @@ static func _apply_event(world, b, ev: Dictionary, now: float, day: int) -> void
 				world.score_letter(_adults_home(world))
 			for x in _adults_home(world):
 				_bad(x, "upominka", "Přišla upomínka s penále", "nesvuj", -4.0, 720.0)
+				if x.has_method("trauma_cue"):
+					x.trauma_cue("debt_letter", 0.5)
 		"power_cut":
 			for x in _live(world):
 				if _adult(x):
 					_bad(x, "bez_proudu", "Odpojili nám proud", "nastvany", -10.0, 2880.0)
 					_stress(x, 6.0)
+					if x.has_method("trauma_cue"):
+						x.trauma_cue("power_cut", 0.6)
 				if x.state == SimAgent.State.ACTING and Bills.POWERED_TAGS.has(_tag_of(x)):
 					x.command({"id": "cancel"}, null)
 					x.say("Co to… Vypadl proud? Ne, odpojili nás.")
@@ -202,6 +237,9 @@ static func _apply_event(world, b, ev: Dictionary, now: float, day: int) -> void
 					_bad(x, "vystehovani", "Přišla výzva k vystěhování", "smutny", -14.0, 4320.0)
 					_stress(x, 10.0)
 					x.remember("Dostali jsme výzvu k vystěhování.")
+					if x.has_method("trauma_cue"):
+						x.trauma_cue("debt_letter", 1.0)
+						x.trauma_acquire("chudoba", 0.7)
 		"pantry_empty":
 			for x in _adults_home(world):
 				_bad(x, "prazdna_lednice", "Ve večerce už na sekeru nedají", "nesvuj", -5.0, 1440.0)
@@ -453,4 +491,8 @@ static func private_lines(world, s) -> PackedStringArray:
 	var b = bills_of(world)
 	if b == null or s == null or not _adult(s):
 		return PackedStringArray()
-	return b.private_lines(String(s.sim_name), _now(world))
+	var out: PackedStringArray = b.private_lines(String(s.sim_name), _now(world))
+	if linked(world) and b.last_day != Bills.DAY_MIN:
+		var ctx := _econ_ctx(world, _live(world))
+		out.append(CareerEconomy.outlook_line(String(s.sim_name), Bills.day_of(_now(world)), int(ctx["funds"]), b, ctx["career"], ctx["adults"]))
+	return out

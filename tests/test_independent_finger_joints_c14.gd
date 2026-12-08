@@ -94,7 +94,7 @@ func _run() -> void:
     check(singles.size()==10 and joints.size()==20,
         "10 legacy sliders +20 new independent UI controls exist")
     var details:VBoxContainer=preview.get_node_or_null(
-        "IndividualFingerControls/IndividualFingerJointControls")
+        "DetailTools/IndividualFingerControls/IndividualFingerJointControls")
     check(details!=null and not details.visible,
         "advanced controls are initially folded to avoid UI overload")
     preview._toggle_finger_controls()

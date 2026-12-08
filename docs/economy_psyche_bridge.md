@@ -21,6 +21,11 @@ Nepřidává žádný nový model psychiky ani žádný globální stav.
   branami `psyche_gate`, hádky). Most je nemění a nic nevynucuje, ale stres je jejich existující vstup, takže nepřímý vliv na chování nelze
   vyloučit. Tento nepřímý efekt tu **nebyl měřen** (viz bod 7).
 
+> **Herní účty (28. 11. 2026):** když jsou zapnuté herní účty (`main.bills_enabled`, výchozí ve hře v okně i na serveru),
+> most se **ztlumí** (`HouseholdDynamics.economy_psyche_muted`): běží dál jako pískoviště (stav, save, `view`), ale stres
+> a moodlet `financni_starost` neaplikuje – finanční stres ve hře počítá jediný kanál `BillsHooks` (+ výhled z kariér,
+> [career-economy.md](career-economy.md)). V laboratoři a izolovaných testech (účty vypnuté) se nic nemění.
+
 ## 2. Jak zapnout
 
 Výchozí stav je vypnuto: bez instance mostu je hra bit-for-bit shodná (ověřeno hashem z kódu před mostem, viz testy).

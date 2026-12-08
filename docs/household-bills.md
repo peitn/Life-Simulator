@@ -44,6 +44,7 @@ Appliance use is measured from what characters actually do (`note_usage` every 1
 ## Psychology and relationships
 
 - Daily financial stress (`mental.on_stressor("life")`) and a "money" moodlet scaled by personal strain: household strain (overdue debt vs. weekly costs, power cut, eviction notice, empty pantry, debt collection) plus the character's own loans.
+- **Career link (28 Nov 2026, `main.career_economy_enabled`, on in the real game and on a server, off in isolated tests):** the same single channel uses `pressure = debt ⊕ outlook`, where the outlook (`scripts/sim/career_economy.gd`) adds how long the budget lasts on current career income + benefit, unpaid sick days, warnings and unemployment. Still one stressor and one `penize` moodlet; `personal_strain` itself (input of hustle/gambling) is unchanged. See [career-economy.md](career-economy.md).
 - **Arguments about money:** under household strain ≥ 0.25, adults near each other can get a "money" friction (same pipeline as noise/bathroom/dishes: complaint, grudge, stress; one per pair per day).
 - Discovery of a hidden debt: relationship −6 (partner −12), grudge, memory, and a cold-war note for the partner. Confession: −2 / −4.
 

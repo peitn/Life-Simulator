@@ -177,6 +177,19 @@ func _persistence() -> void:
 	check(rv2._ai_recent("Ana Malá", "slander", Rivalry.AI_SLANDER_EVERY, 200.0), "odstup AI přežije uložení")
 	check(int(rv2.stats["slanders"]) == 1 and int(rv2.stats["refused"]) == 1, "statistiky přežijí uložení")
 	check(Rivalry.validate_snapshot(rv2.to_dict()), "po načtení je snapshot zase striktně platný")
+	# C7c (1. 12.): čas úklidu a pauzy napětí z blízkosti se ukládají – jinak se hra s reloadem rozcházela s kontrolou.
+	var rg = Rivalry.new()
+	rg.feel("Ana Malá", "Bára Velká", "status", 0.6, 100.0)
+	rg._last_gc = 1500.0
+	rg._near["Ana Malá>Bára Velká"] = 1490.0
+	var gd: Dictionary = rg.to_dict()
+	var rg2 = Rivalry.new()
+	rg2.from_dict(JSON.parse_string(JSON.stringify(gd)))
+	check(Rivalry.validate_snapshot(gd) and rg2._last_gc == 1500.0 and float(rg2._near.get("Ana Malá>Bára Velká", -1.0)) == 1490.0, "čas úklidu a pauzy „sok nablízku“ přežijí uložení (determinismus po reloadu)")
+	var legacy: Dictionary = gd.duplicate(true)
+	legacy.erase("last_gc")
+	legacy.erase("near")
+	check(Rivalry.validate_snapshot(legacy) and not Rivalry.validate_snapshot(_mo(gd, {"near": {"A": 1.0}}, true)) and not Rivalry.validate_snapshot(_mo(gd, {"last_gc": NAN}, true)), "starší save bez nových klíčů projde, vadné nové klíče ne")
 
 	var bad := [
 		[null, "null"], [[], "pole"], [{"version": 1}, "chybí klíče"],
@@ -459,7 +472,14 @@ func _scene() -> void:
 	var old_players: Dictionary = net.players
 	net.mode = 1
 	net.players = {1: old_players.get(1, {}).merged({"sim": String(petr.name), "cmd": _AllowAll.new()}), 7: {"sim": String(eliska.name), "cmd": _AllowAll.new()}}
-	check(net.handle_command(1, String(petr.name), "bury_hatchet", String(eliska.name)) != "", "usmíření s postavou jiného hráče → odmítnuto (AI by odpovídala za něj)")
+	# (c) 4. 12. 2026: usmíření s postavou JINÉHO hráče už server neodmítá – návrh čeká na jejího hráče
+	# (ProposalPolicy); AI za ni neodpoví a do fronty Petra nic nejde, dokud hráč neodpoví.
+	var q0: int = petr.player_queue.size()
+	var hres: String = net.handle_command(1, String(petr.name), "bury_hatchet", String(eliska.name))
+	var hpend: int = net.proposal_policy.pending_count(String(eliska.name))
+	check((hres == "" and hpend == 1) or (hres != "" and hpend == 0), "usmíření s postavou jiného hráče → návrh pro jejího hráče, nebo odmítnuto bez rivality (%s, %d)" % [hres, hpend])
+	check(petr.player_queue.size() == q0, "AI za hráče neodpověděla – Petr nic nezačal")
+	net.proposal_policy.drop_sim(String(eliska.name))
 	check(net.handle_command(1, String(eliska.name), "slander_rival", String(wanda.name)) != "", "cizí postavou pomlouvat nejde")
 	net.mode = old_mode
 	net.players = old_players

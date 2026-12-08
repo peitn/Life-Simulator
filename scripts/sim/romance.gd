@@ -209,7 +209,9 @@ func ask_block(a: String, b: String, now: float) -> String:
 
 ## Výsledek pozvání `a` → `b`: "yes" / "not_yet" / "no" / "taken" / "pushy" (nebo blokace z ask_block,
 ## pak se nic nemění). p z accept_p, roll 0..1 dodá volající. Mění jen stav dvojice.
-func resolve_ask(a: String, b: String, pa: Dictionary, pb: Dictionary, p: float, roll: float, now: float) -> String:
+## force_fit: odpověď dal sám hráč cílové postavy (ProposalPolicy) – přitažlivost profilu ho nepřebíjí;
+## dospělost a ostatní strukturální výsledky (pushy, taken) platí dál.
+func resolve_ask(a: String, b: String, pa: Dictionary, pb: Dictionary, p: float, roll: float, now: float, force_fit: bool = false) -> String:
 	var block := ask_block(a, b, now)
 	if block != "":
 		stats["blocked"] += 1
@@ -224,7 +226,9 @@ func resolve_ask(a: String, b: String, pa: Dictionary, pb: Dictionary, p: float,
 		outcome = "pushy"
 	elif partner_of(b) != "":
 		outcome = "taken"
-	elif not fits(pa, pb):
+	elif int(pa.get("age", 0)) < 18 or int(pb.get("age", 0)) < 18:
+		outcome = "no"
+	elif not force_fit and not fits(pa, pb):
 		outcome = "no"
 	else:
 		p = clampf(p, 0.0, 1.0)

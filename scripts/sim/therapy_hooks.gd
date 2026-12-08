@@ -113,10 +113,12 @@ static func focus_of(s) -> String:
 		"depression": (float(s.mental.dep.burden) - 0.2) * 1.4,
 		"anxiety": float(s.mental.vulnerability(s.mental_cfg())) * (0.4 + float(s.mental.stress) / 100.0),
 		"addiction": (float(s.psy.subs.max_dependence()) - 0.3) * 1.2 if s.content_allowed("addiction") else 0.0,
+		# Sociální deprivace (stupeň ≥ 2): help_need 0,2..0,7 → fokus „samota a odtržení od lidí“.
+		"isolation": float(s.psy.socdep.help_need(1.0)) + (0.1 if int(s.psy.socdep.stage) >= 2 else 0.0) if s.psy.get("socdep") != null else 0.0,
 	}
 	var best := "general"
 	var bv := 0.15
-	for k in ["trauma", "betrayal", "depression", "anxiety", "addiction"]:
+	for k in ["trauma", "betrayal", "depression", "anxiety", "addiction", "isolation"]:
 		if float(cand[k]) > bv:
 			bv = float(cand[k])
 			best = k
@@ -253,6 +255,12 @@ static func _apply_homework(world, s, focus: String, now: float) -> void:
 		"addiction":
 			s.mental.apply_coping("journal", k, ctx)
 			_cut_cravings(s, 0.5 * CRAVING_CUT * k)
+		"isolation":
+			# Ozvat se někomu: povrchní, ale skutečný kontakt + menší zrezivění (malý krok, ne náhrada vztahů).
+			if s.has_method("socdep_contact"):
+				s.socdep_contact("text", null, clampf(k, 0.0, 1.0))
+			if s.has_method("socdep_therapy"):
+				s.socdep_therapy(0.3 * k, true)
 		_:
 			s.mental.apply_coping("journal", k, ctx)
 	s.mental.mastery = clampf(float(s.mental.mastery) + 0.01 * k, 0.0, 1.0)
@@ -307,6 +315,12 @@ static func _apply_session(world, s, ev: Dictionary, now: float) -> void:
 	dep.burden = float(dep.burden) - step * e
 	dep.pessimism = clampf(float(dep.pessimism) - PESSIMISM_STEP * e, 0.0, 1.0)
 	dep.on_connection(clampf(0.3 + 0.5 * float(ev.get("alliance", 0.3)), 0.0, 1.0) * clampf(k, 0.0, 1.0), now)
+	# Sociální deprivace: sezení je i lidský kontakt (terapeutický vztah); fokus „isolation“ cílí na stažení
+	# a zrezivělé dovednosti. Samotu samu léčí hlavně kontakt s lidmi, terapie vztahy nenahrazuje.
+	if s.has_method("socdep_contact"):
+		s.socdep_contact("therapy", null, clampf(0.3 + 0.5 * float(ev.get("alliance", 0.3)), 0.0, 1.0))
+	if e > 0.0 and s.has_method("socdep_therapy"):
+		s.socdep_therapy(e, focus == "isolation")
 	if e > 0.0:
 		if s.has_method("_trauma_support"):
 			s._trauma_support(clampf(0.35 + 0.65 * e, 0.0, 1.0) * (1.0 if focus == "trauma" else 0.5), null)

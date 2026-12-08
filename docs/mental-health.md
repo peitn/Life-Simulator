@@ -694,3 +694,312 @@ self-harm and suicide remain non-playable.
 - **Recovery is never closed:** confiding in someone else, journalling, therapy and an accepted (or partly accepted) apology all help. Forgiving does not erase the scar, but time eventually does.
 - **Content settings:** with mental-health topics off, every multiplier is exactly 1 and there are no lines, moodlets or thoughts. Time still heals in the background.
 - **Privacy and authority:** computed only on the server. The owner sees words (moodlet labels, private lines), never numbers or uids. Nothing is replicated publicly; a real ENet test confirms that another player receives nothing.
+
+## Trauma and triggers (3 December 2026)
+
+Until now the "difficult experiences" chosen in the character creator (`mind.traumas`) were story text only.
+`scripts/sim/trauma_memory.gd` (`TraumaMemory`, owned by `PsycheExt` as `psy.trauma`, saved under the
+`trauma` key) gives them a body in play. It is inspired by post-traumatic stress, but it is not a diagnosis and
+the game never shows a label.
+
+**Imprints.** Each experience is an imprint with a profile of cues. Imprints come from the character's story
+(up to three, sensitivity `0.3 + 0.35 × vulnerability`, partly processed) or arise in play from repeated or
+severe strain: a door forced open while the character is inside, being fired, an eviction notice. Strain
+accumulates per kind (`pending`, decays over ~30 days); usually one event is not enough, but a severe event
+under very high stress can leave an imprint in a vulnerable character. Vulnerability is
+`0.2 + 0.5 × anxiety + 0.3 × depression` predisposition. Imprints from play can be tied to a person.
+
+| Experience | Cues |
+|---|---|
+| loss of someone close | quiet nights alone, betrayal |
+| painful break-up or betrayal | betrayal, sharp arguments, humiliation |
+| bullying | insults, shouting |
+| serious accident | loud bangs, a door forced open |
+| sudden job loss | reprimands at work, money letters |
+| long-term poverty or debt enforcement | reminders, debt letters, power cut-off |
+| domestic violence in the family | shouting, a door forced open, bangs, insults |
+| a door forced open (play only) | forced doors, bangs, shouting, the person who did it |
+
+**Cues and reactions.** `SimAgent.trauma_cue(kind, intensity, who)` is called by the authority from existing
+events: arguments (both sides, and witnesses), insults, betrayal, forced doors (people inside and witnesses),
+bill events, reprimands and dismissal, the proximity of a linked person (hourly) and a quiet night alone. The
+strength depends on intensity, sensitivity, processing and avoidance. A wave raises stress, fear and threat (the
+existing panic system picks that up) and the shared arousal (decays over hours). A strong wave brings an
+intrusive memory written as a feeling, never as a detail ("Křik za stěnou a najednou je to zase tehdy doma.");
+very strong waves make the character ask for a moment. How often intrusive memories come follows the
+existing "intrusive thoughts" setting. When strain turns into an imprint, the character's memory names what
+caused it (for example a forced door). A full reaction of the same imprint happens at most every
+90 minutes, an intrusive memory at most every two hours.
+
+**Sleep and avoidance.** Bad dreams come at most once a night, decided by a hash of the day (deterministic);
+they worsen sleep and leave a mood entry. Avoidance grows from lived arousal without processing (the integral
+of arousal over time), makes reactions stronger and slows processing — short-term relief that keeps fear
+alive. Behaviour changes only through bounded multipliers (0.4–2.5): arousal pulls towards breathing, confiding
+and journaling but also towards numbing (drinking, scrolling, hiding); avoidance lowers outings after an
+accident, flirting after a betrayal, ordinary social contact after loss or bullying, and contact with a linked
+person (never below 0.1). A strong unprocessed imprint opens the autonomous "seek help" gate.
+
+**Recovery is always open.** Sensitivity always decays (180-day time constant, up to 2.5× faster with
+processing; long-term avoidance without processing slows the decay by at most 60 % but never stops it);
+imprints from play dissolve completely. A test checks that two weeks of active coping (a few therapy sessions,
+confiding, weak cues in safety) reduce a strong imprint by roughly three quarters, far more than time alone. Breathing exercise grounds a wave; confiding (not to the
+linked person), journaling and professional help process it; a weak cue in a safe context (support ≥ 0.4,
+stress < 50) habituates, while a strong cue without safety slightly sensitises.
+
+**Content settings and privacy.** Full / muted / off scale everything by 1 / 0.5 / 0; off means exact neutral
+multipliers, no reactions, no new imprints and no lines (time still heals). Nothing is replicated: the owner's
+local HUD gets words only, never numbers. The character creator's Story section now explains honestly what each
+experience can do in play and what can remind the character of it. A debug print of the state reveals only
+counts.
+
+Tests: `tests/test_trauma_memory.tscn` (see testing.md).
+
+
+## Narrowed choices under anxiety (`ChoiceStrain`, 4 Dec 2026)
+
+Inspired by Disco Elysium and Celeste: anxiety, social fear, depression and a history with a specific person make
+some sentences harder to say than others. Calling a friend is possible; telling your partner "we need to talk"
+or asking for help may not be. The game shows this without taking choices away.
+
+**Kinds of sentences** (`scripts/sim/choice_strain.gd`):
+
+| Kind | Player commands | Mostly driven by |
+|---|---|---|
+| contact | chat | social difficulty, some arousal |
+| expose (open up) | confide, ask out, flirt, apologise, bury the hatchet, show intimate interest, confess debts / gambling losses / hustling | social difficulty, depression burden ("I'm not worth it"), arousal |
+| assert (stand up) | clear the air, confront about cheating or gossip, deny gossip, reproach | bodily arousal (pounding heart), social difficulty |
+
+A specific person adds load on top (soft-or): a trauma imprint linked to that person (sensitivity × avoidance) or
+a betrayal wound (felt pain, or 60 % of the scar). So a sentence to the person who hurt the character can be hard
+even when the character is otherwise calm.
+
+**Tiers** (strain 0..1 → 0 free / 1 uneasy / 2 hard / 3 barely possible) are shown to the owner as words only
+(*uneasy*, *hard – may freeze*, *can barely get it out*). Tier 3 is greyed out but stays selectable. When anything
+is hard, the command menu offers *Breathe first* at the top.
+
+**Freezing ("the words won't come")**, decided only by the authority (offline / server):
+
+- chance 0 / 12 / 30 / 50 % by tier – never a certainty;
+- every further attempt with the same person and kind within 2 game hours halves the chance, and after two freezes
+  the third attempt always goes through – the path is never closed;
+- a freeze is a short cancellable moment (publicly just "stops and says nothing"), a small stress bump, a short
+  mood penalty and a private thought without self-blame that points forward ("Next time I'll say it – one sentence
+  is enough");
+- getting a hard sentence out (tier 2+) is exposure: a small mastery gain and a good moodlet, at most once per
+  2 hours per person and kind (no farming by spamming the command);
+- preparation helps: finishing breathing, a walk or journaling lowers strain by 0.15 for 45 game minutes.
+
+**Always free** – never marked, never frozen: seeking professional help, **withdrawing consent to intimacy**,
+**breaking up** (leaving a relationship, even a toxic one, must always work on the first try), answers to
+another player's proposal, anything usable during a panic attack, calming someone in an attack, solo coping.
+Manipulative or hurtful actions (insults, guilt trips, blackmail, slander) are outside the module entirely –
+anxiety neither protects nor helps them.
+
+**Content settings:** mental health *off* → nothing is marked or frozen; *muted* → strain × 0.5 and words only,
+no freezing; *full* → words and freezing.
+
+**Multiplayer and privacy:** tiers are computed on the server and sent only to the owning player inside the
+private detail, as integers 0–3 (no anxiety values, no experience ids, no uids). Other players only see the
+public "stops and says nothing" moment. A calm character draws no random numbers, so existing simulations are
+bit-identical.
+
+Known limit: the attempt log is runtime state and is not saved; after loading a game the normal chance applies
+again (nobody gets locked out, the halving just starts over).
+
+Tests: `tests/test_choice_strain.tscn` (see testing.md).
+
+## Daylight and depressive burden (5 December 2026)
+
+Rooms now have daylight (see `docs/world-building.md`, B5b). Awake characters in daylight get a small *Denní světlo* moodlet and a slight reduction of depressive burden (never below baseline); three or more daytime hours in a dark room (e.g. a windowless bathroom) give *Celý den v šeru* and a slight increase, stopped at the content-settings cap. Characters already in a depressive episode respond 1.5× in both directions (a seasonal pattern). The effect is deliberately small and slow, the way out is always available (go outside, a brighter room), the streak resets every night, and it cannot be farmed: the moodlet does not stack and relief stops at baseline.
+
+## Place-bound triggers (5 December 2026)
+
+Some experiences are remembered with a *place*: the room where a door was forced open, the bedroom where a character
+caught their partner. `scripts/world/places.gd` (`Places`, pure functions) turns a world point into a stable place key
+and a Czech name: fixed zones of the starter house (bathroom, kitchen, living room, bedroom, front room), the annex of
+the eight-person household (corridor and four rooms, only when it is built), garden, street, `away` (off the lot) and
+rooms built by the player (walls + a door, `LotGrid.enclosing_door`) as `built:<door id>`. The open-plan house uses
+furniture corners as zones; this is enough for memory, not for physics.
+
+`TraumaMemory` (see above) now stores `place`/`place_name` on an imprint:
+
+- Only imprints that arise **in play** and only for profiles marked `place_bound` (forced door, betrayal caught in
+  the act, domestic violence, accident, bullying). Debt letters or being fired are not tied to a room. Street and off-lot
+  places are never remembered.
+- **Story imprints get no place.** The game does not infer from a backstory that "home" or "the bedroom" is dangerous.
+  A story imprint that is later hit by an in-play event at a place receives that place.
+- An imprint keeps the place where it **arose**; a repeat elsewhere deepens it but does not move the avoidance.
+- Catching a partner in the act (`on_betrayal` with `caught`) now also adds load to the `rozchod` imprint, with the
+  place where it happened.
+
+Effects (all bounded multipliers, never a ban, nothing at all with mental-health topics off):
+
+- New cue `place`: **entering** the remembered place (not staying there) gives a weaker wave than the original stimulus
+  (intensity 0.55 × place weight 0.8), with the usual 90-minute gap, stress, fear and possibly an intrusive line such as
+  "Tady se to stalo. Tělo si to pamatuje líp než hlava." – feelings and body, no details of the event.
+- Returning calmly and with support (low stress, support ≥ 0.4) gives weak reactions that **habituate**: processing
+  grows and waves weaken. This is the in-game path of gradual exposure; avoidance keeps fear alive.
+- **Avoidance in the planner:** for object actions the AI prefers the same kind of object in another place
+  (`trauma_place_weight`, 0.35–1 depending on sensitivity, processing and avoidance). If it is the only object, the
+  character still goes there. When the action addresses a critical need (hunger, exhaustion, hygiene) the place weight
+  is floored at 0.85 – the body comes first.
+- The owner's private panel names the place in words: "Na místo, kde se to stalo (ložnice), se chodí těžko…".
+  No numbers, nothing replicated; public spawn data contains no place data.
+
+Saving: the two keys are optional (saves from 4 Dec load unchanged), validated strictly (known key or `built:<int>`,
+never `away`, name length); the stored name is ignored and re-derived from the key; a place on a profile that is
+not place-bound (e.g. after a profile change in an update) is dropped on load instead of rejecting the snapshot.
+Known limitation: `built:<id>` keys could alias a new door if the whole lot is reset to a fresh grid (door ids restart).
+
+## Therapy as a process (6 Dec 2026)
+
+`scripts/sim/therapy.gd` (pure data, stored with the household) and `scripts/sim/therapy_hooks.gd` (effects on the
+character) turn the old one-off "seek help" action into a course of psychotherapy with its own logistics and uncertainty.
+
+- **Two routes.** Through public insurance: free, a waiting time of 14–35 days, a session every 14 days, a covered
+  course of 12 sessions, removal after two missed sessions in a row. Privately: 2–5 days, 900 kr per session from the
+  household budget (a neutral `cash_out` entry without a name), a 450 kr fee for a missed session. Booking is a phone
+  call on weekdays 8:00–18:00.
+- **Sessions happen off the lot** like a work shift (90 minutes). Leaving is possible from 45 minutes before to 20
+  minutes after the appointment. Other players only see "Vyřizuje něco ve městě" (running an errand in town); the
+  public label and action id are masked while walking out too.
+- **Therapeutic alliance** grows with attendance and with how well the therapist fits (a deterministic value per
+  person × therapist × course). A rupture lowers it; coming back next time repairs it and makes it stronger. A poor fit
+  shows a hint that trying another therapist is fine (quitting and booking again gives a different therapist).
+- **Therapist specialties.** Each therapist has one focus (anxiety, trauma, depression, addiction, betrayal, general);
+  a session whose focus matches it is 10 % more useful. No therapist is best for everyone.
+- **Focus and homework.** Each session takes its focus from the character's real state (trauma, betrayal, depression,
+  anxiety, addiction, or general) and sets homework to do at home (grounding, a small daily activity, an unsent
+  letter, a craving log, writing). Done homework makes the next session a little more useful.
+- **Effects** are modest and cumulative and go through existing systems: support and sense of control (the
+  `seek_help` coping with habituation), lower trigger sensitivity, lower depressive burden and pessimism, processing of
+  trauma and betrayal imprints, less hopelessness and rumination, help with psychotic experiences, support for eating
+  distress (no numbers), fewer cravings. Later sessions in a course consolidate rather than remove more (diminishing
+  returns), sensitivity and burden never drop below a floor, and a hard session (trauma or betrayal work) can feel worse
+  for a few hours. A completed course lowers the depressive "scar" (relapse risk) in proportion to real progress; the
+  end of a covered course is not presented as being cured.
+- **Telling the household** is an optional action. Each adult who hears it reacts according to their stigma trait,
+  the relationship and their stress: support ("To je dobře, že na sebe myslíš") or dismissal ("Na cvokaře?"). Stigma
+  is a character's reaction, never the game's verdict.
+- **Agency.** The player's command is never blocked by depression. The AI books only with a real need (help gate,
+  depressive burden, anxiety under stress), at most one decision a day, and may skip an appointment when depression
+  and fear of stigma win (never always). The way back is always open: quitting, removal or completion can be followed
+  by a new booking.
+- **Settings.** Mental-health topics off: no therapy actions, no effects, no HUD lines. Muted: half-strength effects.
+- **Privacy.** Everything about therapy stays on the authority and in the owner's private HUD lines; nothing enters the
+  public snapshot. The server validates every therapy command (`main.therapy_command_block`).
+- Tests: `tests/test_therapy.tscn` (144 checks). Medication: see the next section. Not yet: the therapist as
+  a place or NPC in the city.
+
+	
+	## Psychiatrist and medication (6 Dec 2026, evening)
+	
+	`scripts/sim/medication.gd` (pure data, stored with the household) and `scripts/sim/medication_hooks.gd` (effects)
+	add the second common route to help next to therapy. It is a game abstraction: there are no real drug names and no
+	doses anywhere, and every number is game balance, not clinical data.
+	
+	- **Booking and visits.** By phone on weekdays 8–18: public insurance (free, 10–42 days of waiting) or private
+	  (2–7 days, 1,500 per visit, booked neutrally in the household ledger). The visit is an off-lot action shown to others
+	  only as "running an errand in town".
+	- **The psychiatrist decides from the character's actual state.** Low need and no psychotic experiences: no
+	  medication, therapy recommended (worded as an assessment, not a rejection). Otherwise an antidepressant (depression or
+	  anxiety) or an antipsychotic (psychotic experiences). A short "calming" prescription is added only for acute anxiety
+	  and never when there is a risk of dependence (substances, alcohol tolerance or gambling).
+	- **It takes time and it is personal.** The antidepressant starts working after one to four weeks (energy and sleep
+	  improve a few days before mood); about two thirds respond to the first medication. A medication that does not work
+	  is common, and the HUD says so: it can be changed at the next check-up. Check-ups after 21 days, then every 42 / 28
+	  days; the doctor switches the medication for persistent side effects or no effect after six weeks of regular use,
+	  or talks about regularity when doses are being skipped.
+	- **Side effects** (nausea, worse sleep, restlessness at the start; sedation or restlessness on the antipsychotic) are
+	  strongest early and usually fade within two weeks; for about 30 % they persist. About a quarter feel "behind glass"
+	  on the antidepressant – less sadness but also less joy – which the HUD suggests telling the doctor.
+	- **Regularity matters.** One dose a day; regularity is a running average over days. A prescription is 30 days of
+	  supply for a co-payment; with no money it is not picked up and the medication runs out.
+	- **Stopping.** Four days without a dose, running out, or stopping on purpose after three or more weeks causes
+	  discontinuation symptoms for 5–10 days (dizziness, irritability). Stopping abruptly soon after feeling better slightly
+	  raises the risk of depression returning; the HUD explains that doctors advise keeping it a few months and tapering.
+	  Tapering after a phone call with the doctor takes two weeks and has no symptoms.
+	- **Calming tablets** bring fast relief (and drowsiness) but at most twice a day, four hours apart, for 14 days with one
+	  renewal. Tolerance reduces the relief; with addiction topics enabled, regular use builds dependence, the doctor refuses
+	  a renewal, and when the prescription ends anxiety rebounds for a few days. Taking one after drinking is shown as a
+	  dangerous combination: heavy sedation, a clear warning, and worried housemates. There is no overdose or death mechanic
+	  and nothing rewards the combination.
+	- **Floors.** The medication never pushes anxiety sensitivity below 70 % of the character's baseline or depressive
+	  burden below 0.05 – it does not delete a vulnerability.
+	- **AI.** Characters take their dose with a probability lowered by the depressive barrier, side effects and fear of
+	  stigma; some stop "because I'm better" or because of side effects; they book a psychiatrist when the need is high.
+	- **Settings and privacy.** Mental-health topics off: nothing is offered or computed, and switching them off mid-course
+	  freezes the medication bookkeeping (no missed doses or forced stops). Muted: weaker effects. Everything stays on the
+	  authority and in the owner's private HUD lines; publicly a dose is just "taking a pill".
+	- **Therapy v2:** an appointment can be cancelled by phone at least 24 hours ahead (once per covered course, any
+	  number of times privately) without counting as an absence or a fee. AI characters who would probably skip now
+	  sometimes cancel instead. Saves from v1 migrate automatically.
+	- Tests: `tests/test_medication.tscn` (188 checks).
+	
+## Social deprivation (`SocialDeprivation`, 8 Dec 2026)
+
+`scripts/sim/social_deprivation.gd` (`psy.socdep`, part of `PsycheExt`) models **chronic** social deprivation. It is
+deliberately separate from the immediate `social` need: the need is hunger for people over hours and one chat fills
+it; deprivation builds up over *days* without good-quality contact and goes away just as slowly. Before this change the
+game only had the acute need, the "Osamělý" moodlet, the `loneliness` emotion and a small isolation term inside
+`Depression` (all kept unchanged).
+
+- **Contact reservoirs.** Quality contact (`deep`, τ 36 h): a good conversation (1.0), confiding and being heard (1.3),
+  a shared moment on the sofa or cooking together (0.8), support during a crisis (0.8), a date / flirt that went well
+  (0.8), intimacy (0.9), making up (0.6), a therapy session (0.5). Superficial contact (`sup`, τ 12 h): texting a
+  friend (0.35), colleagues during a work shift (0.12 per hour), just having awake people around (0.05 per hour – not
+  through a locked door, not while asleep or away), a conversation that went badly (0.15). Insults and pressure tactics
+  count as nothing. **Superficial contact can cover at most 40 % of the need** – living with people you never really
+  talk to is still lonely, only more slowly.
+- **Satiation** `s = (deep + min(sup, 0.4·T)) / T`, `T = 0.8 × personal need for people`. The personal need is the
+  trait-based decay of the social need (loner 0.55 … sociable 1.45, other accents in between, clamped 0.4–1.8): an
+  introvert needs less contact and becomes lonely later, but complete isolation still leads all the way to deprivation
+  (no immunity).
+- **Loneliness load** (0–1) grows while `s < 1`, faster with vulnerability (anxiety/depression predispositions and
+  temperament) and under aggravating circumstances checked every game hour: a heated cold war with someone in the
+  household (×1.15), being locked in one's room (×1.1), a whole day alone in a dim room (B5b "Celý den v šeru", ×1.1).
+  Asleep it grows at 30 %. While `s > 1` it falls, faster with support, slower with rusty social skills. Recovery is
+  slower than onset (about 4 days of regular contact from deprivation back to none).
+- **Stages with hysteresis:** 0 none · 1 loneliness (load ≥ 0.35 held for 6 h) · 2 social isolation (≥ 0.6 for
+  12 h) · 3 social deprivation (≥ 0.8 for 24 h); a stage drops only below 0.25 / 0.48 / 0.68. With complete isolation
+  an average character is lonely after ~1.4 game days, isolated after ~3 and deprived after ~5 (the same game time
+  compression as depressive episodes).
+- **Rusty social skills** (`rust` 0–1) grow in stage ≥ 2 and drop with every quality contact (more with a sense of
+  mastery) and with therapy.
+
+**Effects** (all bounded, all × content mode; stage 0 is exactly neutral):
+
+| Effect | Where | Bound |
+| --- | --- | --- |
+| Chronic loneliness moodlet ("Chybí mi blízkost" / "Dlouho jsem s nikým pořádně nemluvil(a)" / "Odtržený/á od lidí") | `Mood` | −3 / −6 / −10 |
+| Uncertainty in conversations (rust + stage) | `MentalState.social_difficulty` → planner, `ChoiceStrain` | ≤ +0.2 |
+| Fewer smooth conversations (rusty skills; partner half) | `talk_success_chance` | ≤ −0.08 |
+| Rejection hurts more; more good chats misread as rejection | `_on_rejection_cue`, `perceived_rejection_chance` | ×1–1.45; ≤ +0.05 (cap 0.3 kept) |
+| Paradoxical withdrawal: longing for people in stage 1, avoidance in 2–3; texting, seeking help, hiding and screens more appealing; a close, safe person preferred | `PsycheExt.action_weight` / `target_weight` | 0.6–1.6; 0.75–1.2 |
+| Worse sleep | sleep quality | ≥ ×0.92 |
+| Higher vulnerability to depression | `MentalState.dep_vulnerability` | ≤ +0.14 |
+| AI opens the "seek help" route, therapy focus "samota a odtržení od lidí" | `psyche_gate("help")`, `TherapyHooks.focus_of` | ≤ 0.7 |
+| Private thoughts in stage ≥ 2 (some of them point the way out) | thought stream (respects the intrusive-thoughts setting) | 1 per 5 h |
+
+**Recovery is always possible.** First contacts after a long isolation can feel awkward (a short −2 moodlet
+"Odvykl(a) jsem lidem – bylo to nejisté") but they always count; from stage 2 a good contact also gives "Bylo to těžké,
+ale dobře mi to udělalo" (+5, once a day). Even from the maximum (load 1, rust 1) regular contact leads back to
+stage 0 (tested). Therapy sessions count as human contact and reduce rust and withdrawal; the new focus `isolation`
+(homework: get in touch with someone you have not talked to for a long time) helps more, but therapy does not replace
+relationships – the loneliness load itself mostly heals through people. Nothing is ever refused: player commands go
+through unchanged, seeking help and contacting others are always available, and no effect leads to self-harm,
+dangerous, illegal or violent actions.
+
+**Content settings.** Off: no effects and no texts, the load does not grow (it may still recover). Muted: every effect
+at half strength and a soft private line without the names of the states.
+
+**Privacy.** The state is private. The owner sees one sentence in words (no numbers) in the private detail
+(`net_detail["isolation"]`, which the server sends only to the owning player; the HUD shows it as a string of at most
+400 characters). Nothing goes to the public snapshot, spawn data, public labels or other players.
+
+**Determinism and saves.** The module uses no RNG (thoughts are chosen deterministically), so a character without
+deprivation behaves bit-for-bit as before. The state is saved as a strict `psyche_ext.socdep` snapshot (exact keys,
+types and ranges, version 1); saves from before 8 December 2026 load with a clean state. Derived values in
+`MentalState` (`isolation_social_cost`, `isolation_dep_vuln`) are recomputed right after loading.
+
+Tests: `tests/test_social_deprivation.tscn`.

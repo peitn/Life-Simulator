@@ -229,6 +229,10 @@ static func score_action(sim, a: Dictionary, hour: int) -> float:
 	# Rozšíření psychiky (neuro profil a další osy): omezený spojitý násobič, neutrální postava = 1,0.
 	if sim.has_method("psyche_action_weight"):
 		mult *= sim.psyche_action_weight(a)
+	# C7c: životní aspirace – omezený posun volby 0,8–1,4 (AspirationGoals); škodlivé akce nikdy nezvýhodní,
+	# hledání pomoci nikdy neztlumí. Vstupem jsou jen id aspirací, ne identita postavy.
+	if sim.has_method("aspiration_action_weight"):
+		mult *= sim.aspiration_action_weight(a)
 	return gain * mult
 
 
@@ -305,7 +309,30 @@ static func _infidelity_of(sim):
 	return sim._infidelity() if sim.has_method("_infidelity") else null
 
 
+## Řeší akce kritickou potřebu? (hlad < HUNGER_CRITICAL, energie < ENERGY_CRITICAL, hygiena < HYGIENE_INTERRUPT_AT)
+static func _critical_need_action(sim, a: Dictionary) -> bool:
+	var eff := expected_effects(a)
+	var v: Dictionary = sim.needs.values
+	return (eff.has("hunger") and float(eff["hunger"]) > 0.0 and float(v.get("hunger", 100.0)) < HUNGER_CRITICAL) \
+		or (eff.has("energy") and float(eff["energy"]) > 0.0 and float(v.get("energy", 100.0)) < ENERGY_CRITICAL) \
+		or (eff.has("hygiene") and float(eff["hygiene"]) > 0.0 and float(v.get("hygiene", 100.0)) < HYGIENE_INTERRUPT_AT)
+
+
 ## Vrátí {"action": Dictionary, "target": Node3D|null, "score": float} nebo {}.
+const ServerRulesScript := preload("res://scripts/net/server_rules.gd")
+
+
+## (d) Autonomní AI postavy HRÁČE nezahájí záměrný konflikt s postavou JINÉHO hráče nad úroveň, kterou
+## přijímají oba a dovolí server (world.pvp_check). NPC a nekonfliktní akce: vždy true (bez volání světa).
+static func _pvp_ok(sim, other, a: Dictionary) -> bool:
+	if ServerRulesScript.action_tier(String(a.get("id", ""))) == ServerRulesScript.TIER_NONE:
+		return true
+	var w = sim.get("world")
+	if w == null or not is_instance_valid(w) or not w.has_method("pvp_check"):
+		return true
+	return String(w.pvp_check(sim, other, String(a["id"])).get("block", "")) == ""
+
+
 static func choose(sim, objects: Array, sims: Array, rng: RandomNumberGenerator, hour: int) -> Dictionary:
 	# Emergency prevention: choose a free shower while there is still enough
 	# time to walk there. This does NOT force a player-controlled NPC.
@@ -330,6 +357,9 @@ static func choose(sim, objects: Array, sims: Array, rng: RandomNumberGenerator,
 					continue
 				var friendship: float = float(sim.relationships.get(other.sim_name, 0.0))
 				if a.has("pressure_kind") and sim.ledger.grudge(other.sim_name) < 12.0:
+					continue
+				# (d) Až po levných filtrech (audit Gemini: méně dotazů na svět ve smyčce kandidátů).
+				if not _pvp_ok(sim, other, a):
 					continue
 				if a["id"] == "confront_gossip":
 					var sc := confront_score(sim, other, base)
@@ -417,16 +447,25 @@ static func choose(sim, objects: Array, sims: Array, rng: RandomNumberGenerator,
 				if s > 0.0:
 					cands.append({"action": a, "target": other, "score": s})
 		else:
+			# Objekt: nejbližší, ale místu spojenému se stopou (trauma_place_weight 0,35..1) se postava spíš vyhne –
+			# vybere stejný objekt jinde, a když jiný není, jde i tam (jen s menší chutí, nikdy zákaz).
 			var best_obj: Node3D = null
-			var best_d := INF
+			var best_s := -1.0
+			var place_aware: bool = sim.has_method("trauma_place_weight")
+			# Kritická potřeba (hlad, vyčerpání, hygiena), kterou akce řeší: vyhýbání místu skoro nebrzdí (≥ 0,85) –
+			# tělo má přednost a stopa nesmí vést k tomu, že postava nespí ani nejí (audit Gemini 5. 12.).
+			var place_floor := 0.85 if _critical_need_action(sim, a) else 0.0
 			for o in objects:
 				if o.object_tag == obj_tag and o.is_available(sim):
 					var d: float = sim.global_position.distance_to(o.global_position)
-					if d < best_d:
-						best_d = d
+					var so: float = base / (1.0 + d / DISTANCE_SCALE)
+					if place_aware:
+						so *= maxf(float(sim.trauma_place_weight(o.global_position)), place_floor)
+					if so > best_s:
+						best_s = so
 						best_obj = o
 			if best_obj != null:
-				cands.append({"action": a, "target": best_obj, "score": base / (1.0 + best_d / DISTANCE_SCALE)})
+				cands.append({"action": a, "target": best_obj, "score": best_s})
 	if cands.is_empty():
 		return {}
 	cands.sort_custom(func(x, y): return x["score"] > y["score"])

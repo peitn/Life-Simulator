@@ -1,4 +1,5 @@
 extends CanvasLayer
+const NetRules := preload("res://scripts/net/server_rules.gd")
 ## HUD: čas a rychlost, panel vybrané postavy (potřeby, nálada, pocity, vztahy, paměť),
 ## nabídka příkazů pro ovládanou postavu, chat a seznam hráčů v multiplayeru.
 ## Data postavy bere z `hud_info()` – funguje stejně pro SimAgent (server/offline)
@@ -10,6 +11,8 @@ const CharacterCreatorPanel := preload("res://scripts/ui/character_creator_panel
 const Mood := preload("res://scripts/sim/mood.gd")
 const Traits := preload("res://scripts/sim/traits.gd")
 const ActionLibrary := preload("res://scripts/sim/action_library.gd")
+const ChoiceStrain := preload("res://scripts/sim/choice_strain.gd")
+const ProposalPolicyHud := preload("res://scripts/net/proposal_policy.gd")
 const EmotionalState := preload("res://scripts/sim/emotional_state.gd")
 const THOUGHT_SHOW_MINUTES := 240.0
 
@@ -130,7 +133,7 @@ func _ready() -> void:
 			if key == "audio_enabled":
 				_refresh_audio_toggle())
 	var help := Label.new()
-	help.text = "Myš: kliknout na nábytek/postavu · levé táhnout = posun · pravé táhnout = otočení · kolečko = zoom\nMezerník pauza · 1–4 rychlost · Tab postava · F zaměřit · WASD/QE kamera · Enter chat"
+	help.text = "Myš: kliknout na nábytek/postavu · levé táhnout = posun · pravé táhnout = otočení · kolečko = zoom\nMezerník pauza · 1–4 rychlost · Tab postava · F zaměřit · WASD/QE kamera · Enter chat · C stěny (ořez/snížené/plné)"
 	help.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	help.add_theme_font_size_override("font_size", 12)
 	help.modulate = Color(1, 1, 1, 0.7)
@@ -320,6 +323,8 @@ func _ready() -> void:
 		main.net.notice.connect(show_notice)
 		if main.net.has_signal("slander_inbox_changed"):
 			main.net.slander_inbox_changed.connect(_on_slander_inbox)
+		if main.net.has_signal("proposal_inbox_changed"):
+			main.net.proposal_inbox_changed.connect(_on_proposal_inbox)
 		main.net.disconnected.connect(_on_net_disconnected)
 	get_viewport().size_changed.connect(_fit_controls_panel)
 	_fit_controls_panel()
@@ -614,6 +619,53 @@ func _on_slander_inbox(_items: Array) -> void:
 	_cmd_refresh = 0.0
 
 
+## Změnil se seznam návrhů od jiných hráčů → příkazy se přestaví a hráč dostane krátké upozornění.
+func _on_proposal_inbox(packet: Dictionary) -> void:
+	_cmd_refresh = 0.0
+	var n := (packet.get("items", []) as Array).size()
+	if n > _proposal_seen:
+		show_notice("Máš návrh od jiného hráče – odpověď najdeš nahoře v příkazech.")
+	_proposal_seen = n
+
+
+const PROPOSAL_HEAD := {
+	"ask_out": "%s tě zve na rande",
+	"flirt": "%s s tebou flirtuje",
+	"secret_date": "%s navrhuje tajnou schůzku",
+	"bury_hatchet": "%s chce zakopat válečnou sekeru",
+}
+const PROPOSAL_CHOICE_LABEL := {
+	"yes": "ano", "not_yet": "ještě ne", "no": "ne",
+	"reciprocate": "opětovat", "brush_off": "odbýt", "uncomfortable": "je mi to nepříjemné",
+	"accept": "přijmout", "refuse": "odmítnout",
+	"mute": "odmítnout a už nic nenavrhovat",
+}
+const PROPOSAL_POSITIVE := ["yes", "not_yet", "reciprocate", "accept"]
+var _proposal_seen := 0
+
+
+## Řádky příkazů pro návrhy od jiných hráčů: [[text, meta], …]. Druh, jehož obsah má hráč u sebe vypnutý,
+## nabídne jen odmítnutí (server to dovolit může – rozhoduje ale ten, koho se to týká).
+static func proposal_rows(packet: Dictionary, gs: Node) -> Array:
+	var out: Array = []
+	for it in packet.get("items", []):
+		var kind := String(it[1])
+		if not ProposalPolicyHud.CHOICES.has(kind):
+			continue
+		var allowed := _cmd_allowed(ActionLibrary.get_action(kind), gs)
+		# Vypnuté téma (Grok #639): obsah návrhu se neukazuje ani nápověda – jen neutrální řádek s odmítnutím.
+		var head: String = (String(PROPOSAL_HEAD.get(kind, "%s ti něco navrhuje")) if allowed else "%s ti něco navrhuje (téma máš vypnuté)") % String(it[2])
+		if allowed and String(it[3]) != "":
+			head += " (" + String(it[3]) + ")"
+		for c in ProposalPolicyHud.CHOICES[kind]:
+			if not allowed and String(c) in PROPOSAL_POSITIVE:
+				continue
+			out.append([head + " – " + String(PROPOSAL_CHOICE_LABEL.get(c, c)), ["__proposal", int(it[0]), String(c)]])
+	for m in packet.get("muted", []):
+		out.append(["Znovu přijímat návrhy od: " + String(m[1]), ["__unmute", String(m[0]), ""]])
+	return out
+
+
 func show_notice(text: String) -> void:
 	_notice_label.text = text
 	_notice_left = NOTICE_TIME
@@ -662,10 +714,14 @@ func _rebuild_commands(sim) -> void:
 			_add_cmd("Řeči od %s o %s – věřit tomu" % [it[1], it[2]], ["__verdict", it[0], "believe"])
 			_add_cmd("Řeči od %s o %s – nevěřit" % [it[1], it[2]], ["__verdict", it[0], "dismiss"])
 			_add_cmd("Řeči od %s o %s – nevěřit a říct to: %s" % [it[1], it[2], it[2]], ["__verdict", it[0], "tell"])
+		# Návrhy od jiných hráčů (rande, flirt, tajná schůzka, usmíření): odpovídáš ty, ne AI (ProposalPolicy).
+		for row in proposal_rows(main.net.proposal_inbox, get_node_or_null("/root/GameSettings")):
+			_add_cmd(String(row[0]), row[1])
 	var gs := get_node_or_null("/root/GameSettings")
 	# V multiplayeru o dostupnosti rozhoduje server; klient skrývá jen podle svého nastavení
 	# (kdyby se lišilo, server příkaz odmítne s vysvětlením).
-	var mind: Dictionary = sim.hud_info().get("mind", {})
+	var info: Dictionary = sim.hud_info()
+	var mind: Dictionary = info.get("mind", {})
 	var hard := int(mind.get("aversive_arousal", mind.get("arousal", 0))) > 50
 	# V depresi jsou náročnější akce „těžké“ – zůstávají dostupné, jen to hráč vidí.
 	var heavy := int(mind.get("low", 0)) > 45
@@ -675,7 +731,8 @@ func _rebuild_commands(sim) -> void:
 		for a in ActionLibrary.ACTIONS:
 			if a.get("object", "") == o.object_tag and _cmd_allowed(a, gs):
 				_add_cmd("%s – %s%s" % [o.display_name, a["label"], heavy_hint(a, heavy)], [a["id"], i])
-	var social_hint := "  (náročné – úzkost)" if hard else ""
+	# Starší server bez stupňů (ChoiceStrain) – původní hrubá nápověda u povídání.
+	var social_hint := "  (náročné – úzkost)" if hard and not info.has("strain") else ""
 	for other in main.get_sims():
 		if other == sim:
 			continue
@@ -738,10 +795,48 @@ func _rebuild_commands(sim) -> void:
 			if (bool(a.get("hustle", false)) or bool(a.get("hustle_exit", false))) and main.has_method("hustle_command_block") \
 					and main._gossip_authority() and main.hustle_command_block(sim, String(a["id"])) != "":
 				continue
+			# (a) Terapie: objednat / jít na sezení / úkol jen když dávají smysl; klientovi rozhodne server.
+			if bool(a.get("therapy", false)) and main.has_method("therapy_command_block") and main._gossip_authority() \
+					and main.therapy_command_block(sim, String(a["id"])) != "":
+				continue
+			# C5-fin: převlečení do toho, co už má postava na sobě, se nenabízí (veřejná kategorie net_outfit).
+			if String(a["id"]).begins_with("dress_") and String(a["id"]) == "dress_" + String(sim.get("net_outfit")):
+				continue
 			if a.has("psyche_gate") and String(a["id"]) != "seek_help" \
 					and (not sim.has_method("psyche_gate") or float(sim.psyche_gate(String(a["psyche_gate"]))) <= 0.0):
 				continue
 			_add_cmd(a["label"] + heavy_hint(a, heavy), [a["id"], ""])
+	_apply_strain_hints(info)
+
+
+## (a) Zúžené volby: těžké věty zůstávají v nabídce a jdou vybrat, jen dostanou slovní označení (stupně
+## 0–3 posílá autorita jen vlastníkovi). Stupeň 3 se navíc ztlumí barvou. Když je něco těžké, nahoře se
+## nabídne příprava – dechové cvičení (na chvíli uleví).
+func _apply_strain_hints(info: Dictionary) -> void:
+	apply_strain_hints(_cmd_list, info, get_node_or_null("/root/GameSettings"))
+
+
+## Statická část (testovatelná bez HUD ve stromu): `list` = seznam příkazů, `gs` = GameSettings nebo null.
+static func apply_strain_hints(list: ItemList, info: Dictionary, gs: Node) -> void:
+	var st = info.get("strain", null)
+	if typeof(st) != TYPE_DICTIONARY or list == null:
+		return
+	for i in list.item_count:
+		var meta = list.get_item_metadata(i)
+		if typeof(meta) != TYPE_ARRAY or meta.size() < 2 or typeof(meta[0]) != TYPE_STRING or String(meta[0]).begins_with("__"):
+			continue
+		var who: String = String(meta[1]) if typeof(meta[1]) == TYPE_STRING else ""
+		var tier := ChoiceStrain.hud_tier(st, String(meta[0]), who)
+		if tier <= 0:
+			continue
+		list.set_item_text(i, list.get_item_text(i) + ChoiceStrain.hint(tier))
+		list.set_item_tooltip(i, "Teď je to těžké. Volba platí – postava se může zaseknout, ale další pokus bývá snazší.")
+		if tier >= 3:
+			list.set_item_custom_fg_color(i, Color(0.64, 0.62, 0.68))
+	if ChoiceStrain.any_hard(st) and _cmd_allowed(ActionLibrary.get_action("breathe"), gs):
+		var idx := list.add_item("Nejdřív se nadechnout (dechové cvičení) – pak to půjde líp")
+		list.set_item_metadata(idx, ["breathe", ""])
+		list.move_item(idx, mini(1, idx))
 
 
 ## Nápověda u náročných akcí v depresi (bez čísel – jen „teď je to těžké“).
@@ -804,6 +899,12 @@ func _on_cmd_activated(idx: int) -> void:
 	var meta: Array = _cmd_list.get_item_metadata(idx)
 	if meta.size() == 3 and String(meta[0]) == "__verdict":
 		main.net.request_slander_verdict(int(meta[1]), String(meta[2]))
+		_cmd_refresh = 0.0
+	elif meta.size() == 3 and String(meta[0]) == "__proposal":
+		main.net.request_proposal_answer(int(meta[1]), String(meta[2]))
+		_cmd_refresh = 0.0
+	elif meta.size() == 3 and String(meta[0]) == "__unmute":
+		main.net.request_proposal_unmute(String(meta[1]))
 		_cmd_refresh = 0.0
 	else:
 		main.net.request_command(String(sim.name), meta[0], meta[1])
@@ -920,6 +1021,13 @@ func _process(delta: float) -> void:
 	# Rozšíření psychiky: jen slova, jen offline vlastník (hud_info je nepřenáší po síti).
 	for line in info.get("psyche_lines", PackedStringArray()):
 		_mind_label.text += "\n" + String(line)
+	# C5-fin: soukromý řádek o oblečení (ráno v pyžamu / ruční převlečení).
+	if String(info.get("outfit", "")) != "":
+		_mind_label.text += "\n" + String(info["outfit"])
+	# Sociální deprivace: soukromá slova jen vlastníkovi (net_detail). Na klientu ze sítě – jen String s délkou.
+	var iso = info.get("isolation", "")
+	if typeof(iso) == TYPE_STRING and String(iso) != "":
+		_mind_label.text += "\n" + String(iso).left(400)
 	_render_thoughts(mind)
 	if _emotion_button.visible:
 		_render_emotion_details(info)
@@ -962,8 +1070,12 @@ func _render_roster() -> void:
 		var p: Dictionary = net.roster[pid]
 		var sim_txt := String(p.get("sim", ""))
 		var s = main.find_sim(sim_txt)
-		lines.append("  %s → %s (hlas: %s)" % [p.get("name", "?"),
-			s.sim_name if s != null else "divák", main.clock.SPEED_NAMES[clampi(int(p.get("vote", 1)), 0, 4)]])
+		# (d) U každého hráče, jaké konflikty od jiných hráčů přijímá (jen známé hodnoty – nic z paketu se nevypisuje).
+		var pv := String(NetRules.PVP_SHORT.get(String(p.get("pvp", "")), "?")) if typeof(p.get("pvp", "")) == TYPE_STRING else "?"
+		lines.append("  %s → %s (hlas: %s; %s)" % [p.get("name", "?"),
+			s.sim_name if s != null else "divák", main.clock.SPEED_NAMES[clampi(int(p.get("vote", 1)), 0, 4)], pv])
+	if typeof(net.get("server_rules")) == TYPE_DICTIONARY and not net.server_rules.is_empty():
+		lines.append("Server: konflikty mezi hráči nejvýš %s" % String(NetRules.PVP_SHORT.get(String(net.server_rules.get("pvp_max", "")), "?")))
 	_roster_label.text = "\n".join(lines)
 
 

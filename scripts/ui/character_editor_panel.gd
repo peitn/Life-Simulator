@@ -13,6 +13,8 @@ const Preview := preload("res://scripts/ui/character_preview.gd")
 const Wardrobe := preload("res://scripts/assets/subculture_wardrobe.gd")
 const Schema := preload("res://scripts/character/character_schema.gd")
 const StoryEditor := preload("res://scripts/ui/story_editor.gd")
+const EditorShell := preload("res://scripts/ui/editor_shell.gd")
+const Toolbox := preload("res://scripts/ui/character_toolbox.gd")
 
 var _clothing_studio: Control
 var main: Node
@@ -37,7 +39,8 @@ var _network_read := false
 var _host_session := false
 var _read_token := ""
 var _read_net: Node
-var _body_scroll: ScrollContainer
+var _body_scroll: Control
+var _shell: VBoxContainer
 var _title: Label
 var _help: Label
 var _apply_button: Button
@@ -47,6 +50,7 @@ var _apply_deadline_ms := 0
 var _await_readback := false
 var _canonical_revision := -1
 var _reopen_required := false
+var _toolbox: VBoxContainer
 
 func _ready() -> void:
     name = "CharacterEditorPanel"
@@ -76,31 +80,40 @@ func _ready() -> void:
     help.text = "Změny zůstávají v návrhu až do Použít. Jméno/rod a síťové úpravy jsou uzamčené; soukromou sexualitu lze nastavit offline."
     help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     layout.add_child(help)
-    var body_scroll := ScrollContainer.new()
-    _body_scroll = body_scroll
-    body_scroll.name = "EditorBody"
-    body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    # On narrow windows a long garment/label must scroll instead of widening
-    # the entire modal and pushing Apply/Cancel offscreen.
-    body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-    body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    layout.add_child(body_scroll)
-    var body := VBoxContainer.new()
-    body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    body_scroll.add_child(body)
+    # C6c: náhoda/šablony. Identita a jméno jsou v úpravě chráněné (zůstávají při náhodě i při načtení šablony).
+    _toolbox = Toolbox.new()
+    _toolbox.protected_groups = ["identity"]
+    _toolbox.draft_source = func(): return _session.draft()
+    _toolbox.can_edit = _draft_mutable
+    _toolbox.draft_requested.connect(_on_toolbox_draft)
+    layout.add_child(_toolbox)
+    # C6a: sdílený shell se záložkami (stejný jako v tvorbě postavy). _body_scroll ukazuje na shell,
+    # aby síťové hradlo (skrytí během čekání na server) fungovalo beze změny.
+    _shell = EditorShell.new()
+    _shell.name = "EditorBody"
+    _body_scroll = _shell
+    layout.add_child(_shell)
     _visual_preview = Preview.new()
-    body.add_child(_visual_preview)
+    _shell.preview_slot().add_child(_visual_preview)
+    _shell.add_to_tab("body", _toolbox.make_preset_row("body"))
+    _shell.add_to_tab("face", _toolbox.make_preset_row("face"))
+    var hosts := {}
+    for entry in [["body", "body"], ["face", "face"], ["eyes", "face"], ["skin", "skin"], ["makeup", "skin"], ["hair", "hair"]]:
+        var host := VBoxContainer.new()
+        host.name = "AppearanceHost_" + String(entry[0])
+        hosts[String(entry[0])] = host
+        _shell.add_to_tab(String(entry[1]), host)
     _appearance = AppearanceEditor.new()
+    _appearance.group_hosts = hosts
     _appearance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _appearance.appearance_changed.connect(_on_appearance_changed)
-    body.add_child(_appearance)
-    body.add_child(HSeparator.new())
+    _shell.add_to_tab("body", _appearance)
     _voice = VoiceEditor.new()
     _voice.voice_changed.connect(_on_voice_changed)
-    body.add_child(_voice)
-    body.add_child(HSeparator.new())
+    _shell.add_to_tab("identity", _voice)
     var row := VBoxContainer.new()
-    body.add_child(row)
+    row.name = "ClothingBasics"
+    _shell.add_to_tab("clothing", row)
     var label := Label.new()
     label.text = "Styl oblečení:"
     row.add_child(label)
@@ -145,21 +158,23 @@ func _ready() -> void:
     studio_button.name = "OpenClothingStudio"
     studio_button.text = "Dílna oblečení — vytvořit vlastní kus"
     studio_button.pressed.connect(_open_clothing_studio)
-    row.add_child(studio_button)
+    _shell.add_to_tab("clothing", studio_button, true)
     _sliders = SliderEditor.new()
     _sliders.custom_minimum_size = Vector2(0, 420)
     _sliders.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _sliders.character_changed.connect(_on_slider_changed)
-    body.add_child(_sliders)
+    var pers_host := VBoxContainer.new()
+    pers_host.name = "PersonalityPresets"
+    _shell.add_to_tab("personality", pers_host)
+    _shell.add_to_tab("personality", _sliders, true)
     # C7b: Povaha a příběh (soukromé; v síti jen vlastník přes ověřené Apply, server validuje strict).
-    body.add_child(HSeparator.new())
     _story = StoryEditor.new()
+    _story.personality_host = pers_host
     _story.story_changed.connect(_on_story_changed)
-    body.add_child(_story)
+    _shell.add_to_tab("story", _story)
     _sexuality_section = VBoxContainer.new()
     _sexuality_section.name = "PrivateSexuality"
-    body.add_child(HSeparator.new())
-    body.add_child(_sexuality_section)
+    _shell.add_to_tab("identity", _sexuality_section)
     var stitle := Label.new()
     stitle.text = "Sexualita a přitažlivost (soukromé údaje)"
     stitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -233,7 +248,8 @@ func _ready() -> void:
         _sexuality_controls[String(entry[0]) + "_label"] = value_label
     _preview = Label.new()
     _preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    body.add_child(_preview)
+    _preview.name = "DraftSummary"
+    _shell.preview_slot().add_child(_preview)
     _status = Label.new()
     _status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     layout.add_child(_status)
@@ -245,6 +261,8 @@ func _ready() -> void:
     layout.add_child(buttons)
     get_viewport().size_changed.connect(_update_action_columns)
     _update_action_columns()
+    for root in [title, help, _toolbox, _status, buttons]:
+        _shell.register_scale_root(root)
     _undo_button = Button.new()
     _undo_button.text = "Zpět"
     _undo_button.pressed.connect(_on_undo)
@@ -457,6 +475,7 @@ func _refresh() -> void:
     # Same central H2B gate as every other draft control (in-flight Apply/readback,
     # conflict, owner change or a switched network mode all lock the voice sliders).
     _voice.set_editable(_draft_mutable())
+    _toolbox.set_editable(_draft_mutable())
     var sexual: Dictionary = data.get("identity", {})
     for key in ["asexual", "aromantic"]:
         (_sexuality_controls[key] as CheckBox).set_pressed_no_signal(bool(sexual.get(key, false)))
@@ -702,6 +721,15 @@ func _on_style_selected(index: int) -> void:
     _status.text = "Styl je zatím pouze v návrhu."
     _refresh()
 
+## C6c: náhoda / předvolba / šablona = jeden krok Zpět. Stejné hradlo jako ostatní prvky; server při Apply
+## celý koncept znovu validuje (strict + nastavení obsahu), identitu toolbox nemění.
+func _on_toolbox_draft(data: Dictionary, description: String) -> void:
+    if not _draft_mutable():
+        return
+    if _session.replace_draft(data, description):
+        _refresh()
+
+
 func _on_undo() -> void:
     if not _draft_mutable():
         return
@@ -805,6 +833,7 @@ func _open_clothing_studio() -> void:
     studio.design_applied.connect(_on_custom_garment.bind(slot))
     add_child(studio)
     _clothing_studio = studio
+    _shell.blocking_overlay = studio
 
 func _on_custom_garment(recipe: Dictionary, slot: String) -> void:
     if not _draft_mutable(): return

@@ -4,12 +4,14 @@ extends RefCounted
 ## Zásady (C7b, 28. 11. 2026):
 ##  - Popis vychází z dat, která simulace skutečně čte (Traits.DEFS, Career.PAST_WORK), takže se
 ##    změnou vyvážení rysů se změní i text – nic se nepíše „od oka“ podruhé.
-##  - Co zatím žádný mechanický dopad nemá (aspirace, rodina, dětství, traumata), to UI řekne otevřeně.
+##  - Co zatím žádný mechanický dopad nemá (rodina, dětství), to UI řekne otevřeně. Traumata mají od 3. 12. 2026
+##    dopad přes TraumaMemory (spouštěče, napětí, vyhýbání, zotavení) – popis spouštěčů bere z jejích profilů.
 ##    Žádné sliby, žádné „bonusy“ za bolest.
 ##  - Texty jsou rodově neutrální (žádné „ho/mu/jeho“, žádný minulý čas s rodovou koncovkou):
 ##    povaha ani příběh se nikdy neváže na pohlaví, identitu nebo tělo.
 ##  - Traumata a těžké zkušenosti: jen pojmenování a dopad na příběh/vztahy, žádné detaily, žádné metody.
 
+const TraumaMemory := preload("res://scripts/sim/trauma_memory.gd")
 const Traits := preload("res://scripts/sim/traits.gd")
 const Career := preload("res://scripts/sim/career.gd")
 const Schema := preload("res://scripts/character/character_schema.gd")
@@ -57,7 +59,7 @@ const ASPIRATION_TEXT := {
 
 const NOTE_ASPIRATION := "Ve hře zatím: součást příběhu postavy. Jako cíle, které ovlivní rozhodování, přibudou v kroku C7c."
 const NOTE_STORY_ONLY := "Ve hře zatím: jen součást příběhu postavy (bez mechanického dopadu)."
-const NOTE_TRAUMA := "Ve hře zatím: jen součást příběhu, vidíš ji jen ty – ostatní hráči ne. Až přibude systém vzpomínek a spouštěčů, může se tahle zkušenost v některých situacích ozvat; vždy se dá zpracovat a nikdy není bonusem ani trestem."
+const NOTE_TRAUMA := "Ve hře: vidíš ji jen ty – ostatní hráči ne. Podobné situace ji mohou připomenout: přijde vlna napětí, vtíravá vzpomínka bez podrobností nebo horší spánek a postava se jim může začít vyhýbat (vyhýbání strach udržuje). Pomáhá dechové cvičení, svěření, deník a odborná pomoc; stopa časem vždy slábne, dá se zpracovat a nikdy není bonusem ani trestem. S vypnutými tématy duševního zdraví se neprojevuje."
 const TRAUMA_INTRO := "Volitelné. Nevyplněno = žádné. Těžké zkušenosti se tu jen pojmenují – bez podrobností. Dají se kdykoli změnit nebo odebrat."
 const TRAUMA_OFF := "Témata duševního zdraví jsou v Nastavení vypnutá, proto se těžké zkušenosti nenabízejí (a postava žádné nemá)."
 const TRAIT_BUDGET_TEXT := "Rozpočet: %d / %d bodů · výrazných rysů %d (%d–%d). Negativní rysy nic nestojí – dělají z postav lidi."
@@ -185,7 +187,10 @@ static func past_work_text(id: String) -> String:
 
 static func trauma_text(id: String) -> String:
 	var label := String(Schema.TRAUMAS.get(id, {}).get("label", id))
-	return "%s. %s" % [label, NOTE_TRAUMA]
+	var cues := TraumaMemory.cue_summary(id)
+	if cues == "":
+		return "%s. %s" % [label, NOTE_TRAUMA]
+	return "%s. Co ji může připomenout: %s. %s" % [label, cues, NOTE_TRAUMA]
 
 
 static func _points(n: int) -> String:

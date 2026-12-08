@@ -138,7 +138,7 @@ func _run()->void:
     var preview:=Preview.new()
     add_child(preview)
     await get_tree().process_frame
-    check(preview.has_node("IndividualFingerControls/ActualFingerSkeletonButton"),
+    check(preview.has_node("DetailTools/IndividualFingerControls/ActualFingerSkeletonButton"),
         "player can toggle skeletal finger mode from real editor")
     preview._toggle_real_finger_skeleton()
     check(preview.visual.finger_skeletal_view(),"preview button activates real 28-bone rig")

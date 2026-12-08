@@ -36,7 +36,8 @@ const ENERGY_BASE := 350
 const ENERGY_PER_HOUR := 30
 ## Strop jedné energetické faktury (proti absurdním číslům při chybě v měření).
 const ENERGY_MAX := 6000
-const USAGE := {"tv": 1.0, "stove": 1.5, "treadmill": 1.0, "shower": 1.2}
+## "light" = koupené lampy (B5c, RoomLighting.usage_minutes už minuty přepočítá podle příkonu).
+const USAGE := {"tv": 1.0, "stove": 1.5, "treadmill": 1.0, "shower": 1.2, "light": 1.0}
 const GROCERY_PER_ADULT_DAY := 85
 ## Splatnost týdenních faktur (dní po vystavení).
 const DUE_DAYS := 5

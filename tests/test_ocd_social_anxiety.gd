@@ -171,7 +171,12 @@ func _test_world() -> void:
 	check(a_far > a_near + 10.0, "před setkáním s cizím víc napětí než s blízkým", "%.1f vs %.1f" % [a_far, a_near])
 	var w_far: float = petr.psyche_target_weight(eli, ActionLibrary.get_action("chat"))
 	var w_near: float = petr.psyche_target_weight(jana, ActionLibrary.get_action("chat"))
-	check(w_far < w_near and w_far >= 0.7, "méně blízcí jsou náročnější partneři (nikdy zákaz)")
+	# Složka sociální úzkosti má podlahu 0,7; sociální paměť (dřívější událost s Eli v tomto testu) je samostatný
+	# omezený násobič, proto se podlaha ověřuje po jejím vydělení (oprava předexistujícího selhání 5. 12. 2026).
+	var mem_far: float = petr.psy.memory.target_weight(petr.memory_key(eli), "chat")
+	var mem_near: float = petr.psy.memory.target_weight(petr.memory_key(jana), "chat")
+	check(w_far / mem_far < w_near / mem_near and w_far / mem_far >= 0.7 - 1e-6 and w_far > 0.0, "méně blízcí jsou náročnější partneři (nikdy zákaz)",
+		"%.3f vs %.3f (paměť %.3f / %.3f)" % [w_far, w_near, mem_far, mem_near])
 	var m0: float = petr.mental.mastery
 	petr.mental.arousal = 60.0
 	var th: String = petr.mental.on_social_completed(true, 60.0, eli.sim_name, eli.grammar, petr.now(), petr.mental_cfg())

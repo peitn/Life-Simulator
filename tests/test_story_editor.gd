@@ -398,14 +398,14 @@ func _creator_flow(settings) -> void:
 	cp.call("_refresh")
 	var levels_before: Dictionary = session.draft()["personality"].get("trait_levels", {})
 	check(not levels_before.is_empty(), "koncept má spojité úrovně rysů")
-	(story.find_child("TraitPreset_cynik", true, false) as CheckBox).button_pressed = true
+	(cp.find_child("TraitPreset_cynik", true, false) as CheckBox).button_pressed = true
 	var d1: Dictionary = session.draft()
 	check((d1["personality"]["traits"] as Array).has("cynik"), "rys z předvolby je v konceptu")
 	if not (levels_before as Dictionary).is_empty():
 		check(float(d1["personality"]["trait_levels"]["cynik"]) >= SE.LEVEL_ON, "a posuvník rysu se srovnal")
 		var sl = cp.get("_sliders")
 		check(float(sl.character.personality["trait_levels"]["cynik"]) >= SE.LEVEL_ON, "panel posuvníků ukazuje novou úroveň")
-	(story.find_child("Aspiration_napravit", true, false) as CheckBox).button_pressed = true
+	(cp.find_child("Aspiration_napravit", true, false) as CheckBox).button_pressed = true
 	(story.find_child("PastWork_it", true, false) as CheckBox).button_pressed = true
 	var town: LineEdit = story.get_node("Hometown")
 	town.text = ""
@@ -505,11 +505,11 @@ func _editor_flow(settings) -> void:
 	var asp_id := "pratele"
 	if (original["personality"].get("aspirations", []) as Array).has(asp_id):
 		asp_id = "tvorba"
-	var cb: CheckBox = story.find_child("Aspiration_" + asp_id, true, false)
+	var cb: CheckBox = editor.find_child("Aspiration_" + asp_id, true, false)
 	if cb.disabled:
 		# plné aspirace – nejdřív jednu odebrat
 		for id in original["personality"]["aspirations"]:
-			(story.find_child("Aspiration_" + String(id), true, false) as CheckBox).button_pressed = false
+			(editor.find_child("Aspiration_" + String(id), true, false) as CheckBox).button_pressed = false
 			break
 	cb.button_pressed = true
 	check(session.is_dirty() and (session.draft()["personality"]["aspirations"] as Array).has(asp_id), "změna aspirace je v konceptu")
@@ -522,7 +522,7 @@ func _editor_flow(settings) -> void:
 			target = String(id)
 			break
 	if target != "":
-		(story.find_child("TraitPreset_" + target, true, false) as CheckBox).button_pressed = true
+		(editor.find_child("TraitPreset_" + target, true, false) as CheckBox).button_pressed = true
 		if not levels.is_empty():
 			var sl = editor.get("_sliders")
 			check(float(sl.character.personality["trait_levels"][target]) >= SE.LEVEL_ON, "editor: posuvník rysu se srovnal s předvolbou")
@@ -532,7 +532,7 @@ func _editor_flow(settings) -> void:
 	shortcut.keycode = KEY_Z
 	editor._unhandled_key_input(shortcut)
 	if target != "":
-		check(not (session.draft()["personality"]["traits"] as Array).has(target) and not (story.find_child("TraitPreset_" + target, true, false) as CheckBox).button_pressed, "Ctrl+Z vrátí rys v konceptu i v UI")
+		check(not (session.draft()["personality"]["traits"] as Array).has(target) and not (editor.find_child("TraitPreset_" + target, true, false) as CheckBox).button_pressed, "Ctrl+Z vrátí rys v konceptu i v UI")
 	shortcut.keycode = KEY_Y
 	editor._unhandled_key_input(shortcut)
 	editor.call("_on_apply")

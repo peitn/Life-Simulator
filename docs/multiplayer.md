@@ -7,7 +7,8 @@ Godot 4 high-level multiplayer over **ENet** with an **authoritative server**. T
 
 | Mode | Launch | Description |
 |---|---|---|
-| Offline | *(default)* | Local simulation. The player controls the whole household. |
+| Main menu | *(window, no arguments)* | Choose Continue / New game / Play with others; the menu builds the launch configuration (see [character-creator.md](character-creator.md#c8a--main-menu-and-game-entry-1-dec-2026)). |
+| Offline | *(menu, or `--no-menu`)* | Local simulation. The player controls the whole household. |
 | Host | `--host [port]` | Listen server that simulates and plays at the same time (peer 1). |
 | Dedicated | `--server [port]` | Headless server with no local player. Models and audio are not loaded. |
 | Client | `--join <address[:port]>` | Only displays. Characters are `SimPuppet`s fed by the server. |
@@ -192,3 +193,122 @@ Career commands (`work_shift`, `work_hard`, `work_slack`, `work_scheme`, `call_i
 
 ### Bills and debt (25 November 2026)
 Money commands (`pay_bills`, `loan_bank`, `loan_shark`, `repay_loans`, `apply_benefits`, `confess_debt`) carry `money: true` and are validated by the server via `main.bills_command_block` using server-side state only (job from `Career`, age from the character record, funds from the lot); the result is re-validated when the action finishes. Bills and loans are not replicated – only the budget in the public lot snapshot changes. A secret loan-shark loan is written to the budget ledger as an anonymous `cash_in`. Appliance blocks during a power cut are enforced in the server-side `SimAgent`.
+	
+	### Active outfit (C5-fin, 30 Nov 2026)
+	
+	The outfit a character wears is server state (`SimAgent.outfit`). Only the category name is public: it is
+	replicated as `net_outfit` through the existing `MultiplayerSynchronizer` (spawn + on change), so late joiners see
+	it immediately. The client puppet ignores any value that is not one of the five schema categories. Manual
+	changes are ordinary commands (`dress_*`, no target) and go through `NetSession.handle_command`, which already
+	checks ownership, rate limits and the empty target. Whether the character is "stuck in pyjamas" or changed
+	manually is private and travels only in the owner's detail.
+	
+
+## Spawn data whitelist (C8a)
+
+`MultiplayerSpawner` replays the spawn data to every peer, including late joiners, so the server sends only
+`NetSession.PUBLIC_SPAWN_KEYS`: name, grammatical gender, public prominent traits (known ids, no duplicates, at most
+`MAX_TRAITS`), the public appearance snapshot (validated again with `public_only`), position, seed, node name and the
+network incarnation token. Private character data stay on the server and reach only the owner through the private
+state RPC. `tests/test_main_menu_flow.tscn` checks this on real ENet peers and compares the rendered appearance of the
+same character on the server and two clients.
+
+## Content-settings mismatch between client and server (C8b)
+
+A server validates every own character strictly with **its own** content settings. If the server has
+mental-health topics off and a client sends a character with predispositions or traumas, the character is still
+accepted, but the validator drops the whole private `mind` group (warning path `mind`). The server then sends
+only that client a plain notice that these parts are not used on this server (`NetSession.MIND_STRIPPED_NOTICE`,
+counted in `stats.characters_mind_stripped`). Other players never see the notice. A client with topics hidden
+joining a server with full topics is accepted without any notice. Rejections read the validation result
+defensively (missing keys or a non-dictionary `data` reject the character instead of erroring).
+
+	
+	## Player-vs-player consent and visible server rules (3 December 2026)
+	
+	**Server rules on join.** Right after the welcome the server sends each client a public snapshot of its rules
+	(`ServerRules.snapshot`, `scripts/net/server_rules.gd`): `{v, mental_health, addiction, sh_ed_topics,
+	adult_intimacy, pvp_max}`. The client accepts it only with the exact key set, types and allowed values
+	(`ServerRules.validate`) and drops anything else (`stats.rules_rejected`). When the host changes a content setting or
+	the PvP cap, the new snapshot goes to everyone (`NetSession.broadcast_server_rules`). The client shows one notice
+	that states plainly what its own settings still control (intrusive thoughts and distortion effects on its own
+	screen) and what they do not (other players' characters and NPCs may still experience topics the server allows),
+	what the server has switched off, and the effective PvP level. The snapshot is information only; the server keeps
+	deciding everything (`handle_command`, character validation).
+	
+	**PvP levels.** Each player chooses which *deliberate* conflicts their character accepts from characters of *other
+	players* (`GameSettings.pvp_pref`, default `soft`):
+	
+	| Level | Allows |
+	|---|---|
+	| `off` | nothing below |
+	| `soft` | reproach, stonewalling, confronting gossip, confronting infidelity |
+	| `open` | also insults, guilt-tripping, blame-shifting, emotional blackmail, slandering a rival, forcing a door a player's character locked |
+	
+	Breaking up, clearing the air, apologising, burying the hatchet, withdrawing consent and denying gossip are always
+	allowed. The host also sets a server cap (`GameSettings.server_pvp_max`, default `open`). The effective level
+	between two players is `min(actor, target, server cap)`, so a protected player cannot attack others either. Reasons
+	are checked in a fixed order (server, own choice, target) and explained to the actor in plain Czech. Slander is
+	judged by its **victim** (the rival chosen by the server), not by the listener. NPCs are unaffected in both
+	directions, and an argument that emerges from a conversation is simulation, not a deliberate attack.
+	
+	**Abuse guards.** Lowering protection (more conflicts) applies at once. Raising protection is delayed until
+	`RETREAT_LOCK_SECONDS` (90 s) after the player's own last deliberate conflict with another player, so nobody can
+	insult someone and hide straight away; every further attack restarts the delay. Choices arrive through a
+	rate-limited RPC (`_c2s_pvp_pref`) and are validated on the server; the roster carries every player's level. A held
+	character of a disconnected player keeps that player's last level, so dropping the connection neither shields an
+	attacker nor exposes a protected player.
+	
+	**AI.** The utility planner skips deliberate conflicts by a player's character against another player's character
+	above the agreed level (`UtilityPlanner._pvp_ok` → `main.pvp_check`), after its cheaper filters; non-conflict
+	actions never query the world.
+	
+	**Known limits.** If a client changes its choice faster than the rate limit allows, the last change can be dropped;
+	the roster then shows the level the server really uses. The settings menu does not yet show the server's snapshot
+	in its own panel; it reaches the player as a notice and in the HUD roster. After a server restart (H4b), held characters
+return with the default level, because the persisted session format does not store it yet.
+	
+## Proposals between players (4 Dec 2026)
+
+Romantic proposals and reconciliation offers towards another player's character (`ask_out`, `flirt`,
+`secret_date`, `bury_hatchet`) are no longer rejected: `handle_command` opens a proposal in `ProposalPolicy` and the
+target's owner answers through `_c2s_proposal_answer(pid, choice)` (or `request_proposal_answer` on the host).
+The server validates the types, the choice for the kind and that the sender currently controls the target
+character, checks the conditions again, and only then queues the action on the asker's character with server-added
+consent keys. The list goes only to the target's owner (`_s2c_proposal_pending`, deduplicated by hash, local on the
+listen host) and is sanitised on the client (`ProposalPolicy.sanitize_packet`). Limits: one open proposal per asker,
+three per target, 128 per server, 60 s expiry, 90 s pair pause after a refusal or expiry, per-target block list
+(32) with unblock through `_c2s_proposal_unmute`. Proposals are runtime state, like rate limits. Details and design
+reasons: [relationships.md](relationships.md#proposals-between-players-4-december-2026).
+
+## Server rules in the Settings panel (7 Dec 2026)
+
+The Settings panel (Esc) now has a **Server and players** section driven by `NetSession.rules_view()`:
+- **Offline:** the content options apply to the local game; the server conflict cap is kept for when you host.
+- **Hosting (listen server):** the content options apply to the whole world and every player; changes are sent to
+  clients at once (unchanged `broadcast_server_rules`). The number of connected players is shown.
+- **Client:** the server's rules (`ServerRules.describe`), the differences against the local settings in both
+  directions, and a note under each world-content option that on this server it only controls what *you* see
+  (thoughts, distortion); the server conflict cap is locked ("set by the host"), and `_apply` ignores it as a safeguard.
+
+**Confirmed protection state.** The server now tells each player – and only that player – the state of their own
+player-vs-player protection: `ServerRules.pvp_state` `{v, mode, pending, secs}` sent by `_s2c_pvp_state` (local on
+the listen host) on join, on every accepted or unchanged choice, when raising protection is delayed after one's own
+attack, when another attack extends that delay, and when the delay runs out. `pending` can only be *more* protection
+(lowering always applies at once). The client validates strictly (`validate_pvp_state`: exact keys and types, `pending`
+only of a lower rank than `mode`, `secs` 1–600 only while something is pending) and counts rejects in
+`stats.pvp_state_rejected`. The panel shows the confirmed level, the effective level under the server cap and a
+countdown of the delay (recomputed locally from the receive time; the server stays the authority). Nothing about
+other players is sent; their levels stay in the public roster as before.
+
+**Honest feedback on rejected choices.** If the server's rate limit (3 changes, then 0.2/s) drops a choice, no new
+state arrives. For `PREF_CONFIRM_SECONDS` (3 s) after sending, the panel says it is waiting for confirmation (so a
+slower connection is not reported as a rejection); after that it says the choice does not apply on the server and
+suggests trying again shortly.
+
+Tests: `tests/test_settings_server_rules.tscn` (78 checks) – see [testing.md](testing.md).
+
+
+## Lamp state (B5c, 7 Dec 2026)
+
+The server decides which bought lamps are lit (occupied rooms after dusk) and whether the household has power. `NetSession.broadcast_lamps` sends `_s2c_lamps(PackedInt32Array uids, bool power_off)` to all connected players when the state changes and to a player right after the lot snapshot on join. `main.lamps_apply_remote` accepts only an array of at most 64 unique positive integers and a bool; anything else is ignored. The packet only changes visuals; mood effects and the energy bill stay on the server. A power cut is visible to everyone on the lot (a dark house is visible in reality too); the debt behind it is not sent. Tests: `tests/test_room_lighting.tscn`.

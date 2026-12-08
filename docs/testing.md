@@ -308,6 +308,9 @@ correctly despawned. Note: `MultiplayerSynchronizer.get_visibility_for()` only r
 - Výzkumný běh „Údolí“ (100 agentů × 180 dní, 13 bloků po ≤ 8 obyvatelích, ~2 h na rameno): `python3 tools/lab/make_valley.py --seed 20310 --n 100 --out tools/lab/experiments` (data a scénář), `python3 tools/lab/run_valley.py <godot> <runs> --arms events,control --seeds 20310`, `python3 tools/lab/analyze_valley.py <runs> docs/lab/research_run_v1`. Výkon: `godot --headless --path . res://tools/lab/perf_probe.tscn -- --scenario=<json> --minutes=720`. Viz docs/lab/RESEARCH_RUN_v1.md.
 - Dokumentace: docs/lab/M0_NAVRH.md (inventura), EVIDENCE.md (vědecké podklady), EXPERIMENT_social_support_v1.md.
 
+## Kariéry × ekonomika (docs/career-economy.md)
+- `tests/test_career_economy.tscn` (54 kontrol, headless ~10 s): příjem z kariéry zvedá rozpočet a snižuje tlak, vyhazov / nemocenská / výtky tlak zvyšují, dluh ⊕ výhled je sub-aditivní, jeden stresor a jeden moodlet `penize` (přesná denní dávka), ztlumený most fiktivní ekonomiky při účtech (se stubem jako kontrolou), fuzz 600 stavů (0..1, strop výhledu), determinismus a čistota, save/load bez nové sekce, výchozí vypnuto v izolovaných testech, HUD bez čísel, hustle/hazard výhled nečtou.
+
 ## Ekonomika E1 (scripts/sim/economy, docs/economy.md)
 - `tests/test_economy_core.tscn` – kniha (dvojitý zápis, bez záporných zůstatků, hash řetězec a detekce manipulace), daně a zaokrouhlení, mzdy/povinnosti, půjčky (celočíselný úrok, default = jen skóre), vynucování, `financial_pressure`, Gini/chudoba, round trip (headless, ~1 s).
 - `tests/test_economy_sim.tscn` – zachování peněz 365 dní × 8–20 agentů × více seedů, determinismus (stejný seed = stejný hash, jiný seed jiný), obnova z JSONu, demo CSV (headless, ~8 s).
@@ -542,3 +545,201 @@ relationships, disk save/load and the disabled system.
 `tests/test_story_editor.tscn` (106 checks): trait budget and conflict rules, compared exhaustively with the button state and the strict validator on 2,000 random trait sets; sync with continuous trait levels in the rule and in the slider panel; capped sets; the `apply_changes` whitelist (identity, predispositions and unknown fields cannot pass); the live text filter plus 300 fuzzed strings; explanations for every trait, aspiration and past job (matching `Career.track_from_story`) and gender-neutral wording of texts and UI labels; keyboard focus, Tab in the backstory, screen-reader descriptions, forcing disabled buttons, content settings full/muted/off including live changes, locked editing; creator → game (undo/redo, persistence, starting career, public snapshot without story/aspirations/traumas, forged trauma dropped when topics are off); owner editor with Ctrl+Z/Y and Apply; timing (section load ~0.1 ms, one backstory keystroke ~10 ms per frame including the preview).
 
 Note: `godot_check` only checks a fixed list of 60 scripts; new scripts are additionally compiled with `GDScript.reload()`. In Godot 4.7 `LineEdit.insert_text_at_caret()` does not emit `text_changed`, so tests emit it to simulate typing.
+
+`tests/test_editor_shell.tscn` (84 checks): `GameSettings.ui_scale` / `editor_advanced` validation; the shell alone (8 tabs in order, one visible page, wrap-around, basic/advanced visibility and notes, 5 % keyboard step, font and control-height scaling at 0.8 / 1.6 / 1.0 with exact restore, late-added controls rescale, settings changes apply live); the real creator (every control in its tab, preview outside the tabs, Personality tab has its own explanation, basic mode hides advanced controls without touching the draft or undo history, every tab has something to focus); keyboard and gamepad (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn / PgUp, L1 / R1, plain PgDn does not switch, Tab cycle in every tab never leaks into a hidden tab and visits every control, arrow moves a slider by 5 % into the draft, Ctrl+Z / Ctrl+Y, the clothing workshop blocks shortcuts); 320 px at scale 1.0 and 1.6 (no horizontal overflow in any tab, also with advanced sliders) and back to the wide layout; timing (tab switch < 8 ms, full rescale < 60 ms); the real owner editor through the HUD (tab mapping, arrow edit + Ctrl+Enter applies to the live character, 320 px, Esc). Note: the headless window is 64 × 64, so tests set 320 px and 1600 px explicitly.
+
+
+### Character toolbox: random, presets, templates (C6c)
+
+`tests/test_character_toolbox.tscn`: presets change only their own fields and have no gendered or ethnic names; locks hold over 500 seeds and every result passes the strict validator; plausible distribution (height mean/sd, hairstyles, uniform skin tone) and height independent of gender identity; `mind` is never randomised; canonical output; look-only templates contain no private data or uid; whole-character templates include `mind` only with the explicit option and never when topics are off; tampered/oversized codes rejected, 300 fuzzed codes never crash, bidi/control characters and out-of-range values repaired; file names stripped of paths; UI in the creator (random + undo, presets in tabs, code and file round trips, content setting, disabled gate, 320 px) and in the owner editor (identity protected, Apply); preview detail tools collapse on narrow windows.
+
+### Character preview stage (C6b)
+
+`tests/test_character_preview_stage.tscn` (126 checks): light presets and their exact parameters, the default studio setup unchanged, smooth monotonic zoom with the legacy framing at zoom 0, wheel and drag input, yaw slider sync and wrapping, NaN rejection, poses really moving bones over time (and not while hidden), props per pose, pose surviving a slider change, the preview visual staying `PROCESS_MODE_DISABLED`, per-group apply-time budgets on the game's async hair/clothing path, the stage controls collapsing below 520 px (the player's own toggle wins), and the creator draft and undo history staying bit-identical after every preview change. `tests/test_character_preview.tscn` also checks that the editor still fits 1280×900 and 360×800 with the new controls.
+	
+	### Outfit by situation (C5-fin, 30 Nov 2026)
+	
+	`tests/test_outfit_situation.tscn` (88 checks): situation rules (sleep / exercise / shift / day return / night
+	unchanged / shower), manual choice and its end, default outfit changed by the editor, depression "stuck in
+	pyjamas" (cap, once per day, overridden by work, cleared when the topics are switched off, player command always
+	succeeds), snapshot v1 strict + JSON + 300-case fuzz, decision cost (≈ 3 µs), `SimVisual` five outfits with their
+	own garments (≈ 3 ms warm), snapshot never mutated, live edit keeps the override; offline world through the real
+	`_begin_acting` / `command` → `sim_tick` → `_finish`, owner HUD line, save/load from disk; real ENet (dedicated
+	server + 2 clients): replication to puppets, `dress_sport` over RPC, another player's character refused, a target
+	refused, invalid category ignored on the client, late join.
+
+### Identity in speech and aspirations (C7c, 1 Dec 2026)
+
+`tests/test_identity_aspiration.tscn` (85 checks): pronoun tables; IdentitySpeech endings and pronouns for 4 × 4 speaker/listener genders, literal nickname insertion, token removal without a listener; no addressee-token line is ever drawn without a listener and the RNG is drawn once either way; every addressee line resolves cleanly; NameField agrees with the strict server validator in 11 cases and its suggestion always passes strict validation; aspiration multipliers are exactly 1.0 without aspirations, stay within 0.8–1.4 for all 45 combinations × 81 actions, never boost harmful actions and never dampen help-seeking; daily fulfilment, drift, strict snapshot + JSON + 17 invalid snapshots + fuzz 300; career drive; offline world: multi-word first name, nickname by closeness, measurable change of the planner's choice (reading 35 → 61 of 200 with *Career*), gender/name do not change utility, fulfilment moodlet via real action completion, save/load from disk.
+
+The same run fixed a pre-existing save/reload determinism bug found by `test_household_resume`: `Rivalry` did not save the time of its last clean-up (`last_gc`) or the rival-nearby pauses (`near`), so after a cold reload the clean-up ran at once and the household drifted away from the never-saved control. Both are now saved as optional keys of snapshot v1 (older saves still load); `test_rivalry` 154/154 and `test_household_resume` 10/10 (30 days with six reloads identical to the control). `tools/diag_c7c_resume.tscn` compares hourly snapshots of a reloaded run against a control and prints the first divergence.
+
+
+### `test_main_menu_flow` (C8a, 1 Dec 2026) – 102 checks
+Main menu without a window redirect in headless runs, pages, crisis help, address and share-code validation, New game →
+creator in submit mode → launch configuration, last character (and a damaged file), pasted code with line breaks,
+content settings off, online configuration, spawn-data whitelist, offline launch through `Main.launch_config` with own
+character, save + Continue + overwrite confirmation (double click ignored), host and client launched from the menu over
+real ENet, server-assigned UID, puppets without private fields, private details only for the owner, identical public
+snapshot and appearance signature on three peers (non-trivial: two different characters differ).
+
+### `test_main_menu_c8b` (C8b, 2 Dec 2026) – 87 checks
+Menu UI scale (1.0 / 1.4 / 0.8, limits, NaN, no inflation on repeated changes, creator not scaled twice); focus graph
+driven by real `ui_down` / `ui_accept` / `ui_cancel` actions and D-pad joypad events (wrap, page entry, back to the page
+button, SpinBox line edit, Tab order, disabled controls skipped, build time); Edit character offline and as host,
+content settings off, overwrite confirmation, invalid address; confirmation waiting for the preview (disabled button,
+no double submit, edit cancels, completes when the build finishes, time limit, cancel while waiting); a real threaded
+hairstyle build in the creator (selection time and wait measured); the last-character file keeps the player's own
+mind data for the same character when topics are off, a new character inherits nothing; ENet: server with topics off
+accepts a character with traumas, strips them and notifies only that client; a client with hidden topics joins a full
+server without a notice.
+Known: `test_main_menu_flow`'s "creator opens within 6 s" uses the synchronous headless asset path (5.3–5.9 s alone,
+8.7 s when two test batches run in parallel) – run it on its own.
+
+## Wall cutaway (B5a, 2 Dec 2026)
+
+`tests/test_wall_cutaway.tscn` (124 checks): the pure occlusion rule (wall between camera and focus, lateral band
+and exit hysteresis, hidden floor depth, symmetry over 400 random cases), synthetic walls (smooth monotonic height
+animation, originals switch to shadows-only, the clone spans exactly 0–0.5 m, dark cap, header and window glass
+above the cut disappear, rotated non-box pieces, collision unchanged), hold time and invalid input, lifecycle
+(re-registration, restore, freed walls, freeing the cutaway), performance (200 walls, under 1 ms per frame in
+headless runs), and the real main scene (house walls registered at full height, front wall and front door cut
+from the garden while the back wall stays, a player-built wall with a door re-registered after rebuild and
+removed after demolition, characters at work are not a focus, key C and settings, the eight-bed annex).
+`tools/cutaway_export.tscn` exports the visible geometry after the cutaway for an external render.
+
+## Trauma and triggers (3 Dec 2026)
+
+`tests/test_trauma_memory.tscn` (107 checks; includes an agency check: active coping reduces a strong imprint
+within two weeks): configuration from the story and live editor edits, cues (strength
+by intensity, muted and off modes, the 90-minute gap, the linked person), accumulated strain and imprint caps,
+recovery (time always heals, support, grounding, safe habituation vs. sensitisation, avoidance growing from lived
+arousal and amplifying reactions), deterministic bad dreams once per night, intrusive memories every two hours at
+most, bounded multipliers over all 81 actions, strict snapshot with JSON round trip, 19 malformed variants and a
+300-case fuzz, `PsycheExt` with old saves, text checks (no violent detail, no numbers), performance, and the
+real world: argument, insult, witness, bill reminder, eviction notice, dismissal, forced entry, proximity, the
+breathing exercise through the real `_finish`, 24 simulated hours, the off mode, `GameSave` capture/apply and a
+public spawn without any trace of it.
+
+## PvP consent and server rules (3 Dec 2026)
+
+`tests/test_pvp_consent.tscn` (122 checks; incl. protected players keeping the always-allowed actions): action tiers and list consistency with `ActionLibrary`, the full
+`ServerRules.block` matrix (81 combinations) with the fixed reason order and texts, the public rules snapshot
+(strict validation, 13 malformed variants, 300-case fuzz), differences and the join notice, `GameSettings` values,
+the planner filter, offline unchanged; real ENet (dedicated server + 2 clients): rules on join and on change,
+roster levels, rejection through the real command RPC with an explanation, mild vs. harsh, the server cap, own
+protection, the 90 s delay driven by `_process`, NPCs unaffected, slander judged by the victim, forcing a locked
+door, forged choices and the RPC rate limit, a held character of a disconnected player; listen host: own level from
+Settings, content changes broadcast to clients, the cap applies to the host too; `pvp_check` cost (~14 µs).
+`tests/test_multiplayer.tscn` now sets both players to `open` before its player-vs-player insult check.
+
+## Proposals between players (4 Dec 2026)
+
+`tests/test_proposals.tscn` (165 checks): `ProposalPolicy` units (types, choices per kind, ownership, double answer,
+deep copy of data, per-asker / per-target / server limits, pair pause after refusal and expiry but not after
+acceptance or withdrawal, TTL and clock rewind, mute/unmute and its cap, dropping a leaving character, client packet
+sanitisation incl. bidi and control characters), a 600-step resolve fuzz and 300 random packets,
+`SimAgent._consent_answer` guards, `Romance.resolve_ask(force_fit)` incl. the 18+ guard, HUD rows (local content
+off → a neutral line with declining choices only, no content or hint), mutual proposals in the same instant; real ENet (dedicated server + 2 clients): no answer → the AI does not decide,
+forged consent keys do not help, flirt reciprocated / uncomfortable, reconciliation refused, date *not yet* then
+*yes*, forged answers over RPC (foreign peer, string/float pid, wrong kind, wrong type), expiry without penalty,
+withdrawal via *cancel*, target leaving, mute and unmute (incl. the asker trying to lift it), an accepted proposal
+the target cannot carry out right now (both players told), an answer from a peer that no longer controls the
+target; listen host as the target of a secret date with the private infidelity hint, and a structurally decided
+date to a taken character without any dialog. `tests/test_rivalry.tscn` now expects a proposal instead of a
+rejection for reconciliation with another player's character.
+
+
+### Narrowed choices under anxiety (4 Dec 2026, evening)
+
+`tests/test_choice_strain.tscn` (75 checks): kinds of sentences and the always-free list (seek help, withdraw
+consent, break up, answers to proposals, panic-usable actions, manipulative actions outside the module; every
+mapped action exists in `ActionLibrary`), strain ranges and monotonicity, muted/off scaling, preparation relief,
+person-bound load, a 3000-input fuzz (NaN, INF, wrong types), tier edges and freeze chances (cap 50 %, halving,
+guaranteed pass after two freezes), the attempt log (window, rewind, caps, reward once per window), a 20,000-series
+Monte Carlo (never more than two freezes in a row, ~50 % first-attempt freeze at tier 3), texts (no digits, no
+self-blame, Czech forms for all four grammatical genders), HUD hints (words, greyed tier 3, everything still
+selectable, *Breathe first* row, malformed server data), and the live world: calm character draws no RNG, anxious
+character freezes at most twice, determinism, mastery without farming, exempt actions under maximum anxiety,
+trauma and betrayal tied to one person, private detail contains only integers, breathing via the real `_finish`,
+a real `command()`, content modes muted/off, performance (`strain_hud` ~0.2 ms, freeze decision ~0.1 ms) and a
+24-hour simulation without NaN.
+
+## Rooms and daylight (B5b, 5 Dec 2026)
+
+`tests/test_room_atmosphere.tscn` (80 checks): sun curve and region classification (open-plan house, bathroom, annex, outside, away, NaN), daylight factor, the pure hourly effect (sleep/night/away do nothing, the dark streak resets at night but not during a nap, moodlet from the third dark hour with bounded strength, burden relief never below baseline, 1.5× in a depressive episode), crowding (three people under 3 m² each, two under 1.5 m² each), `LotGrid.rooms_layout` with two adjoining rooms (doors do not merge rooms, windows outside = full, into the other room = half, removing walls merges/opens rooms), wall-aware appeal, identical rooms on authority and client (`public_snapshot`) and after save/load, cache kept when only money changes, world integration (`room_light` off by default in headless tests, bathroom at noon, garden, night, away, burden cap, crowding, back house wall blocks garden appeal, `room_info` text, cleanup, real `_lot_appeal_tick`) and performance (full flood fill on 80 × 80 cells ≈ 10 ms, hourly tick ≈ 0.1 ms).
+
+## Place-bound triggers (5 Dec 2026)
+
+`tests/test_place_triggers.tscn` (66 checks): zones for every piece of starter furniture, annex only when built,
+NaN/INF, `away`, key validation and labels (no digits in names); imprint remembers the place only for place-bound
+profiles and only in play; story imprints have none; `place` cue only on entering, weaker than the original stimulus,
+gap, muted/off modes; safe calm returns habituate (processing up, waves down); avoidance bounded 0.35..1 and relaxed by
+processing; place of origin kept; pending load carries the place; strict snapshot (round trip through JSON, saves
+without places, 7 invalid variants, sanitised non-place-bound place, stored name ignored, 400-variant fuzz); texts
+(no template markers, no violent details, no numbers); performance (`zone_at` ≈ 0.5 µs, `place_weight` ≈ 1 µs);
+real world: `trauma_acquire` in the bedroom, real `_trauma_tick` entry/stay/away, `Planner.choose` picks the other bed,
+a character without an imprint still picks the nearest bed, critical exhaustion floors avoidance, the only bed is still
+used, a room built with real `lot_apply_action` is `built:<oid>` and the SimAgent place cache refreshes after the door is
+bricked up, catching a partner in the bedroom, topics off, GameSave round trip, public spawn data, 12 h simulation.
+
+## Therapy as a process (6 Dec 2026)
+`tests/test_therapy.tscn` – 144 checks: action catalogue and texts; booking (waiting times, office hours, weekday slots,
+therapist rotation, fit distribution); session window and neutral payment; alliance, rupture and repair, hard
+sessions, homework bonus, cut-short sessions; completion (12 covered sessions / by agreement privately); missed
+sessions (fee, removal, no backlog after a long gap); AI (one decision per appointment, daily roll, lazy RNG so calm
+characters keep their random stream, skip rate rises with depression but is never certain); HUD lines; strict snapshot
+with JSON round trip and 18 mutations; real world: server rejects nonsense, booking, leaving for a session with masked
+public label/action, direct effects with floors, diminishing returns, partial-course ending, muted vs full topics,
+homework, telling the household (support or stigma), missed session in the tick, private lines only for the owner,
+topics off, the AI books under real need, save/load, performance.
+
+	
+	## Psychiatrist and medication (6 Dec 2026, evening)
+	`tests/test_medication.tscn` – 188 checks: action catalogue and private public labels; booking (waits, office hours,
+	weekday slots); visit decisions (no medication, antidepressant, antipsychotic, calming bridge and its refusal with an
+	addiction risk, co-payment, cut-short visit); onset (energy before mood), response distribution, side effects fading or
+	persisting, emotional blunting; regularity, abrupt stop with discontinuation symptoms, running out, tapering without
+	symptoms, switching at a check-up; calming tablets (daily limit, gap across midnight, tolerance, dependence only with
+	addiction topics, rebound, one renewal); missed check-ups; AI decisions and their distributions; therapy cancellation
+	(notice, office hours, once per covered course, AI uses it instead of skipping, v1 → v2 migration); strict snapshot and
+	a 400-case fuzz. Scene with a real world: server validation, masked off-lot visit, neutral ledger, daily dose and its
+	effect on depression over a month, alcohol combination, abrupt stop, owner-only HUD lines, topics off (also mid-course),
+	AI booking, save/load, performance.
+	
+
+## Server rules in the Settings panel (7 Dec 2026)
+`tests/test_settings_server_rules.tscn` – 78 checks: `pvp_state` construction and normalisation (never a pending
+*lower* protection), 18 hand-made forged packets and a 3,000-case fuzz of `validate_pvp_state` (accepted packets keep
+the invariants and are fixed points), the scope matrix (offline / host / client / dedicated) and its notes,
+`panel_lines` (offline, waiting for rules, differences in both directions, server cap, countdown, last second,
+"waiting for confirmation" vs. "does not apply", Czech plural forms, incomplete or forged views), the offline panel and
+its refresh cost. Real ENet listen host + client: the panel finds the game's `NetSession` (and explicit `bind_net`),
+player counts on both sides, the locked cap on the client, live update of an open panel when the host changes a
+rule, the confirmed state through join, lowering, a delay after an attack, its extension by another attack, its
+expiry, the server rate limit and the honest warning, cancelling a delay, five forged packets and forgetting the state
+on disconnect.
+
+
+## Artificial light (B5c, 7 Dec 2026)
+
+`tests/test_room_lighting.tscn` (94 checks): catalogue consistency and light parameters, colour from temperature, fittings in built rooms with wall shielding, illuminance of built and fixed regions (with and without power, zero/NaN area), merged rooms after demolishing a wall, switching by occupancy (day, night, empty, sleeping, no power), the pure evening effect (dark streak, power cut, bare bulb, warm lamp, cool LED, over-lit, default house neutral, NaN state), running cost and the energy bill, `DayNight.apply_lamps` (per-lamp state, power cut, freed lights), world integration (`_lamp_tick`, `room_atmosphere_hour`, `room_info`, room_light switch off), strict validation of the server's lamp packet, and a real ENet server/client run (lamp on/off and power cut replicated, late join, no resend without change, a client cannot send lamp state to the server). Built rooms now count as indoors for indoor items (checked in the same test).
+
+## Social deprivation (8 Dec 2026)
+
+`tests/test_social_deprivation.tscn` (127 checks): onset from complete isolation (loneliness → isolation →
+deprivation in the expected windows), one chat a day keeps a character well, sparse and superficial-only contact
+(capped at 40 % of the need), work shifts, dwell before a stage rises and hysteresis on the way down, aggravating
+circumstances, vulnerability, sleep, rejection; personality (sociable earlier, loner later but not immune, a loner is
+fine with a chat every two days); recovery (awkward first contact, relief, rust, support, therapy with and without the
+`isolation` focus, recovery slower than onset, way back even from the maximum); bounds of every effect for all stages ×
+rust × content modes, paradoxical withdrawal with texting / seeking help still appealing, insults unchanged, private
+lines and moodlets without numbers or template markers in all grammatical genders, deterministic thoughts without
+harmful content; content modes (off = nothing, muted = half); strict snapshot, PsycheExt migration of older saves,
+3000-case fuzz; a real world (moodlet, private detail and HUD, AI weights and planner ratio chat : text, conversation
+chance, rejection, help gate, depression vulnerability, therapy focus, player command not blocked, contact through
+`socdep_contact`, shared moments, therapy and a real conversation through `_finish`, off / muted in the world); five
+game days alone vs. in a pair; GameSave to disk and back bit-for-bit with derived effects restored and deterministic
+continuation, an old save without the key; no extra RNG draws; real ENet (dedicated server + 2 clients: the owner sees
+the private line, another player learns nothing, public spawn data clean, topics off on the server removes the line);
+performance (module step and action weight in microseconds).

@@ -242,6 +242,11 @@ func _run() -> void:
 	check(await wait_until(func(): return my_server_sim.current_action.get("id", "") != "watch_tv", 2.0), "zrušení akce přes síť")
 
 	section("Konflikt mezi hráči (urážka)")
+	# (d) Od 3. 12. 2026 je tvrdý konflikt mezi hráči jen se souhlasem obou (výchozí „soft“) – tady oba přijímají plné.
+	a.net.request_pvp_pref("open")
+	b.net.request_pvp_pref("open")
+	check(await wait_until(func(): return String(server.net.roster.get(server.net.owner_peer_of(a.net.my_sim), {}).get("pvp", "")) == "open" \
+		and String(server.net.roster.get(server.net.owner_peer_of(b.net.my_sim), {}).get("pvp", "")) == "open", 3.0), "oba hráči přijímají plné konflikty")
 	var target_sim := _sim_on(server, b.net.my_sim)
 	var rel0: float = float(target_sim.relationships.get(my_server_sim.sim_name, 0.0))
 	a.net.request_speed(2)

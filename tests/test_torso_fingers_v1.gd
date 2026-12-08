@@ -126,7 +126,7 @@ func _run() -> void:
     await get_tree().process_frame
     var sliders:Dictionary=preview.get("_finger_sliders")
     check(sliders.size()==10,"all ten separate finger articulation slider controls built")
-    var control:=preview.get_node_or_null("IndividualFingerControls") as VBoxContainer
+    var control:=preview.get_node_or_null("DetailTools/IndividualFingerControls") as VBoxContainer
     check(control!=null and not control.visible,
         "individual finger panel defaults collapsed on small screens")
     preview._toggle_finger_controls()

@@ -11,6 +11,7 @@ const SmartObject := preload("res://scripts/world/smart_object.gd")
 const AssetLibrary := preload("res://scripts/assets/asset_library.gd")
 const Catalog := preload("res://scripts/world/buy_catalog.gd")
 const LotGrid := preload("res://scripts/world/lot_grid.gd")
+const RoomLighting := preload("res://scripts/world/room_lighting.gd")
 
 static var _mats := {}
 
@@ -101,13 +102,21 @@ static func build_item(lot, uid: int, use_models: bool = true) -> Node3D:
 	if not used_model:
 		_build_style(node, it)
 	if bool(it.get("light", false)):
+		# B5c: barva podle teploty (K), dosah a síla podle světelného toku; zapnutí řídí main (RoomLighting) přes
+		# meta "lamp_on" a DayNight (soumrak, odpojený proud). Stínidlo svítí jen se světlem (meta "shade").
+		var sp := RoomLighting.spec(id)
+		var lm := float(sp.get("lm", 1100.0))
 		var l := OmniLight3D.new()
 		l.name = "LotLight"
-		l.position = Vector3(0, float(it["h"]) - 0.15, 0)
-		l.light_color = Color(1.0, 0.8, 0.58)
-		l.omni_range = 4.5
+		l.position = Vector3(0, float(it["h"]) - (0.08 if String(sp.get("kind", "")) == "bare" else 0.15), 0)
+		l.light_color = RoomLighting.kelvin_color(float(sp.get("kelvin", 2700.0)))
+		l.omni_range = clampf(2.5 + lm / 600.0, 3.0, 7.0)
 		l.light_energy = 0.8
 		l.shadow_enabled = true
+		l.set_meta("energy_mul", clampf(lm / 1100.0, 0.3, 2.2) * 0.5)
+		l.set_meta("lamp_on", true)
+		if node.has_meta("lot_shade"):
+			l.set_meta("shade", node.get_meta("lot_shade"))
 		node.add_child(l)
 		node.set_meta("lot_light", l)
 	return node
@@ -222,14 +231,31 @@ static func _build_style(n: Node3D, it: Dictionary) -> void:
 			_sphere(n, 0.21, Vector3(0.18, 0.21, 0.05), bag)
 			_sphere(n, 0.17, Vector3(0.02, 0.42, -0.04), bag)
 		"lamp":
-			_cyl(n, 0.16, 0.16, 0.03, Vector3(0, 0.015, 0), dark)
-			_cyl(n, 0.015, 0.015, h - 0.3, Vector3(0, (h - 0.3) * 0.5, 0), steel)
+			# B5c: holá žárovka (bez stínidla), stínidlo (teplé, menší u stolní lampičky) nebo studená LED hlava.
+			var kind := String(it.get("lamp", "shade"))
+			var glow := RoomLighting.kelvin_color(float(it.get("kelvin", 2700)))
 			var shade := StandardMaterial3D.new()
-			shade.albedo_color = col
+			shade.albedo_color = col if kind != "bare" else Color(1.0, 0.95, 0.85)
 			shade.emission_enabled = true
-			shade.emission = Color(1.0, 0.82, 0.55)
-			shade.emission_energy_multiplier = 0.5
-			_cyl(n, 0.13, 0.2, 0.3, Vector3(0, h - 0.15, 0), shade)
+			shade.emission = glow
+			shade.emission_energy_multiplier = 0.5 if kind != "bare" else 1.6
+			shade.set_meta("glow_base", shade.emission_energy_multiplier)
+			n.set_meta("lot_shade", shade)
+			var small := h < 1.0
+			var base_r := 0.09 if small else 0.16
+			_cyl(n, base_r, base_r, 0.03, Vector3(0, 0.015, 0), dark if kind != "cool" else steel)
+			match kind:
+				"bare":
+					_cyl(n, 0.015, 0.015, h - 0.12, Vector3(0, (h - 0.12) * 0.5, 0), steel)
+					_cyl(n, 0.022, 0.022, 0.04, Vector3(0, h - 0.13, 0), dark)
+					_sphere(n, 0.05, Vector3(0, h - 0.07, 0), shade)
+				"cool":
+					_cyl(n, 0.012, 0.012, h - 0.06, Vector3(0, (h - 0.06) * 0.5, 0), steel)
+					_cyl(n, 0.17, 0.12, 0.05, Vector3(0, h - 0.03, 0), shade)
+				_:
+					var shade_h := 0.18 if small else 0.3
+					_cyl(n, 0.012 if small else 0.015, 0.012 if small else 0.015, h - shade_h, Vector3(0, (h - shade_h) * 0.5, 0), steel if not small else wood)
+					_cyl(n, 0.08 if small else 0.13, 0.13 if small else 0.2, shade_h, Vector3(0, h - shade_h * 0.5, 0), shade)
 		"grill":
 			for x in [-1.0, 1.0]:
 				_box(n, Vector3(0.04, 0.75, 0.04), Vector3(x * 0.25, 0.375, 0), steel)

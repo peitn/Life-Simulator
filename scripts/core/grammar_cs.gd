@@ -10,6 +10,12 @@ extends RefCounted
 const GRAMMARS := ["m", "f", "n", "pl"]
 const LABELS := {"m": "on (mužský rod)", "f": "ona (ženský rod)", "n": "ono (střední rod)", "pl": "oni (množné tvary)"}
 const PRONOUN := {"m": "on", "f": "ona", "n": "ono", "pl": "oni"}
+## C7c: zájmena v dalších pádech (bez předložky). 4. pád: vidím ho / ji / ho / je; 3. pád: dám mu / jí / mu / jim;
+## přivlastňovací: jeho / její / jeho / jejich. U „ono“ volíme hovorové „ho“ (spisovné je i „je“), protože ho
+## v češtině používá většina lidí, kteří střední rod pro sebe zvolili, a nesplývá s množným číslem.
+const PRONOUN_ACC := {"m": "ho", "f": "ji", "n": "ho", "pl": "je"}
+const PRONOUN_DAT := {"m": "mu", "f": "jí", "n": "mu", "pl": "jim"}
+const PRONOUN_POSS := {"m": "jeho", "f": "její", "n": "jeho", "pl": "jejich"}
 ## Koncovka příčestí minulého: udělal / udělala / udělalo / udělali
 const PAST := {"m": "", "f": "a", "n": "o", "pl": "i"}
 ## Koncovka tvrdých přídavných jmen: unavený / unavená / unavené / unavení
@@ -34,6 +40,21 @@ static func adj(g) -> String:
 
 static func pronoun(g) -> String:
 	return PRONOUN[norm(g)]
+
+
+## 4. pád (koho/co): ho / ji / ho / je.
+static func pronoun_acc(g) -> String:
+	return PRONOUN_ACC[norm(g)]
+
+
+## 3. pád (komu/čemu): mu / jí / mu / jim.
+static func pronoun_dat(g) -> String:
+	return PRONOUN_DAT[norm(g)]
+
+
+## Přivlastňovací: jeho / její / jeho / jejich.
+static func pronoun_poss(g) -> String:
+	return PRONOUN_POSS[norm(g)]
 
 
 ## Sloupec v tabulkách podstatných jmen [mužský, ženský, neutrální opis].

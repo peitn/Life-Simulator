@@ -27,7 +27,9 @@ const EatingDistress := preload("res://scripts/sim/eating_distress.gd")
 const PsychosisState := preload("res://scripts/sim/psychosis_state.gd")
 const Worldview := preload("res://scripts/sim/worldview.gd")
 const BetrayalWound := preload("res://scripts/sim/betrayal_wound.gd")
-const SAVE_KEYS := ["neuro", "memory", "mood", "voice", "ocd", "subs", "eating", "psychosis", "worldview", "betrayal", "rng_state", "mode"]
+const TraumaMemory := preload("res://scripts/sim/trauma_memory.gd")
+const SocialDeprivation := preload("res://scripts/sim/social_deprivation.gd")
+const SAVE_KEYS := ["neuro", "memory", "mood", "voice", "ocd", "subs", "eating", "psychosis", "worldview", "betrayal", "trauma", "socdep", "rng_state", "mode"]
 
 var neuro = NeuroProfile.new()
 ## Sociální a afektivní paměť (psychika B) – běží u každé postavy (je to běžné poznávání, ne téma
@@ -58,6 +60,11 @@ var worldview = Worldview.new()
 ## Následky zrady (nevěry) pro zrazenou postavu: ruminace, stažení, sebehodnota, jizva v důvěře.
 ## Vzniká jen událostí (SimAgent.on_betrayal), ne z CharacterData; přežije úpravu postavy v editoru.
 var betrayal = BetrayalWound.new()
+## Traumatické zkušenosti a jejich spouštěče (příběh postavy mind.traumas + stopy vzniklé ve hře).
+var trauma = TraumaMemory.new()
+## Chronická sociální deprivace (8. 12. 2026): pomalý stav z dlouhodobého nedostatku kvalitního kontaktu.
+## Vzniká jen ve hře (ne z CharacterData), nepoužívá RNG; stupeň 0 = přesně neutrální.
+var socdep = SocialDeprivation.new()
 ## Herní čas pro násobiče rány (SimAgent ho nastaví před dotazy; rána se vyhodnocuje líně).
 var _now := 0.0
 
@@ -110,12 +117,24 @@ func configure(mind: Dictionary, _d: Dictionary, seed: int, keep_state: bool) ->
 	if not keep_state:
 		eating = EatingDistress.new()
 		betrayal = BetrayalWound.new()
+		socdep = SocialDeprivation.new()
 	psychosis.configure(preds.get("psychosis", 0.0), mind.get("psychosis", {}), keep_state)
+	trauma.configure(mind.get("traumas", []), _trauma_vulnerability(preds), keep_state)
 	var sa = preds.get("social_anxiety", 0.0)
 	social_anxiety = clampf(float(sa), 0.0, 1.0) if typeof(sa) in [TYPE_FLOAT, TYPE_INT] and is_finite(float(sa)) else 0.0
 	var explicit = mind.get("dispositions", {})
 	neuro.configure(mind.get("neuro", {}), mind.get("interest_focus", "reading"),
 		explicit if typeof(explicit) == TYPE_DICTIONARY else {}, keep_state)
+
+
+## Zranitelnost vůči traumatu (0..1) z predispozic úzkosti a deprese – sklon, ne diagnóza.
+static func _trauma_vulnerability(preds: Dictionary) -> float:
+	var v := 0.0
+	for key in [["anxiety", 0.5], ["depression", 0.3]]:
+		var x = preds.get(key[0], 0.0)
+		if typeof(x) in [TYPE_FLOAT, TYPE_INT] and is_finite(float(x)):
+			v += clampf(float(x), 0.0, 1.0) * float(key[1])
+	return clampf(0.2 + v, 0.0, 1.0)
 
 
 ## Režim obsahu se změnil (přepnutí za běhu): přepočítá, co na něm závisí.
@@ -140,7 +159,7 @@ func action_weight(act: Dictionary, hour: int) -> float:
 	var kk := k()
 	if kk <= 0.0:
 		return 1.0
-	return clampf(neuro.action_weight(act, hour, kk) * mood.action_weight(act, hour, kk) * voice.action_weight(act, kk) * accents.action_weight(act) * ocd.action_weight(act, kk, float(_mastery), float(_support)) * psychosis.action_weight(act, kk) * betrayal.action_weight(act, kk, _now), 0.2, 8.0)
+	return clampf(neuro.action_weight(act, hour, kk) * mood.action_weight(act, hour, kk) * voice.action_weight(act, kk) * accents.action_weight(act) * ocd.action_weight(act, kk, float(_mastery), float(_support)) * psychosis.action_weight(act, kk) * betrayal.action_weight(act, kk, _now) * trauma.action_weight(act, kk, _now) * socdep.action_weight(act, kk), 0.2, 8.0)
 
 
 ## Výběr partnera: neuro (maskování) × sociální paměť (jen chat a svěření).
@@ -157,11 +176,16 @@ func target_weight(rel: float, act: Dictionary, who_uid: String = "") -> float:
 		w *= memory.target_weight(who_uid, id)
 	if kk > 0.0 and not betrayal.is_empty():
 		w *= betrayal.target_weight(who_uid, act, kk, _now)
+	if kk > 0.0 and trauma.has_imprints():
+		w *= trauma.target_weight(who_uid, act, kk)
+	# Sociální deprivace: při stažení radši někdo blízký (0,75..1,2; stupeň 0 = přesně 1).
+	if kk > 0.0 and not socdep.is_neutral():
+		w *= socdep.target_weight(rel, act, kk)
 	return w
 
 
 func to_dict() -> Dictionary:
-	return {"neuro": neuro.to_dict(), "memory": memory.to_dict(), "mood": mood.to_dict(), "voice": voice.to_dict(), "ocd": ocd.to_dict(), "subs": subs.to_dict(), "eating": eating.to_dict(), "psychosis": psychosis.to_dict(), "worldview": worldview.to_dict(), "betrayal": betrayal.to_dict(), "rng_state": rng.state, "mode": mode}
+	return {"neuro": neuro.to_dict(), "memory": memory.to_dict(), "mood": mood.to_dict(), "voice": voice.to_dict(), "ocd": ocd.to_dict(), "subs": subs.to_dict(), "eating": eating.to_dict(), "psychosis": psychosis.to_dict(), "worldview": worldview.to_dict(), "betrayal": betrayal.to_dict(), "trauma": trauma.to_dict(), "socdep": socdep.to_dict(), "rng_state": rng.state, "mode": mode}
 
 
 static func validate_snapshot(d: Variant) -> bool:
@@ -189,6 +213,10 @@ static func validate_snapshot(d: Variant) -> bool:
 	if d.has("worldview") and not Worldview.validate_snapshot(d["worldview"]):
 		return false
 	if d.has("betrayal") and not BetrayalWound.validate_snapshot(d["betrayal"]):
+		return false
+	if d.has("trauma") and not TraumaMemory.validate_snapshot(d["trauma"]):
+		return false
+	if d.has("socdep") and not SocialDeprivation.validate_snapshot(d["socdep"]):
 		return false
 	if d.has("rng_state") and typeof(d["rng_state"]) != TYPE_INT:
 		return false
@@ -222,6 +250,13 @@ func from_dict(d: Variant) -> bool:
 	betrayal = BetrayalWound.new()
 	if d.has("betrayal"):
 		betrayal.from_dict(d["betrayal"])
+	# Starší uložení bez klíče: zůstanou otisky nakonfigurované z příběhu postavy (stopy ze hry nebyly).
+	if d.has("trauma"):
+		trauma.from_dict(d["trauma"])
+	# Starší uložení bez klíče (před 8. 12. 2026): čistý stav bez deprivace, ne stav z předchozí hry v paměti.
+	socdep = SocialDeprivation.new()
+	if d.has("socdep"):
+		socdep.from_dict(d["socdep"])
 	if d.has("rng_state"):
 		rng.state = int(d["rng_state"])
 	if d.has("mode"):

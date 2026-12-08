@@ -49,6 +49,14 @@ const VOICE_NEURAL := "tts_neural"
 const VOICE_OFF := "off"
 const VOICE_MODES := [VOICE_WORDLESS, VOICE_TTS, VOICE_NEURAL, VOICE_OFF]
 ## C-LOD: popisky volby „Detail postav v dálce“ (index = hodnota crowd_detail).
+## C6a: rozsah škálování UI editoru postavy.
+const UI_SCALE_MIN := 0.8
+const UI_SCALE_MAX := 1.6
+## B5: režimy ořezu stěn (shodné s WallCutaway.MODES; test hlídá shodu).
+const WALL_MODES := ["cut", "down", "full"]
+const WALL_MODE_LABELS := ["Ořez u postavy", "Snížené", "Plné"]
+## (d) Úrovně konfliktů mezi hráči – musí odpovídat ServerRules.PVP_MODES.
+const PVP_MODES := ["off", "soft", "open"]
 const CROWD_DETAIL_LABELS := ["Nízký (rychlejší)", "Střední", "Vysoký"]
 const VOICE_LABELS := {"wordless": "Beze slov", "tts": "Řeč z textu (syntetická)",
 	"tts_neural": "Přirozenější řeč (Piper, lokální)", "off": "Vypnuto"}
@@ -74,6 +82,18 @@ const DEFAULTS := {
 	"crowd_detail": 1,
 	## Adaptivní hudba „Tíha“ podle tlaku domácnosti (dluhy, hádky, skleslost). Jen prezentace tohoto hráče.
 	"adaptive_music": true,
+	## C6a: měřítko písma a ovládacích prvků editoru postavy (0,8–1,6 po 0,1). Jen prezentace tohoto hráče.
+	"ui_scale": 1.0,
+	## C6a: editor postavy v režimu Pokročilé (jemné ladění). Jen zobrazení, data postavy se nemění.
+	"editor_advanced": false,
+	## B5: ořez stěn kamerou – "cut" (stěny mezi kamerou a postavou se sníží), "down" (všechny snížené),
+	## "full" (plné). Jen prezentace tohoto hráče; kolize ani simulaci nemění.
+	"wall_mode": "cut",
+	## (d) Jaké záměrné konflikty přijímám od postav JINÝCH HRÁČŮ: "off" / "soft" / "open" (ServerRules).
+	## Platí i opačně – kdo se chrání, sám neútočí. NPC a emergentní hádky se netýká.
+	"pvp_pref": "soft",
+	## (d) Jen když hostuji: nejvyšší úroveň konfliktů mezi hráči, kterou server dovolí.
+	"server_pvp_max": "open",
 }
 
 ## Sprostá slova pro cenzuru (kmeny; porovnává se začátek slova bez diakritiky na malých písmenech).
@@ -129,6 +149,14 @@ func set_value(key: String, v: Variant, save := true) -> bool:
 			if typeof(v) != TYPE_STRING or not VOICE_MODES.has(String(v)):
 				return false
 			nv = String(v)
+		"wall_mode":
+			if typeof(v) != TYPE_STRING or not WALL_MODES.has(String(v)):
+				return false
+			nv = String(v)
+		"pvp_pref", "server_pvp_max":
+			if typeof(v) != TYPE_STRING or not PVP_MODES.has(String(v)):
+				return false
+			nv = String(v)
 		"intrusive_thoughts":
 			if typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT:
 				return false
@@ -139,6 +167,12 @@ func set_value(key: String, v: Variant, save := true) -> bool:
 			if not is_finite(float(v)):
 				return false
 			nv = clampi(int(v), 0, CROWD_DETAIL_LABELS.size() - 1)
+		"ui_scale":
+			if typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT:
+				return false
+			if not is_finite(float(v)):
+				return false
+			nv = clampf(snappedf(float(v), 0.1), UI_SCALE_MIN, UI_SCALE_MAX)
 		"distortion_strength":
 			if typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT:
 				return false

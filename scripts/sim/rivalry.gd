@@ -575,8 +575,11 @@ func private_lines(a: String, now: float) -> PackedStringArray:
 # ------------------------------------------------------------------ ukládání
 
 func to_dict() -> Dictionary:
+	# C7c (1. 12.): i čas posledního úklidu a pauzy napětí z blízkosti – bez nich se po načtení úklid spustil hned
+	# a „Sok je nablízku“ přišel dřív, takže se hra s reloadem rozcházela s nepřerušeným během (test_household_resume).
 	return {"version": VERSION, "rivals": rivals.duplicate(true), "told": told.duplicate(true),
-		"last_ai": _last_ai.duplicate(true), "last_scan": _last_scan, "stats": stats.duplicate(true)}
+		"last_ai": _last_ai.duplicate(true), "last_scan": _last_scan, "stats": stats.duplicate(true),
+		"last_gc": _last_gc, "near": _near.duplicate(true)}
 
 
 ## Striktní kontrola tvaru snapshotu (testy, nástroje, server): přesné klíče, typy, rozsahy, limity.
@@ -585,11 +588,32 @@ static func validate_snapshot(d) -> bool:
 	if typeof(d) != TYPE_DICTIONARY:
 		return false
 	var top := ["version", "rivals", "told", "last_ai", "last_scan", "stats"]
-	if d.size() != top.size():
+	# Volitelné od 1. 12. 2026 (aditivní, verze zůstává 1): starší savy je nemají.
+	var opt := ["last_gc", "near"]
+	if d.size() < top.size() or d.size() > top.size() + opt.size():
 		return false
-	for k in d.keys():
-		if typeof(k) != TYPE_STRING or not top.has(k):
+	for k in top:
+		if not d.has(k):
 			return false
+	for k in d.keys():
+		if typeof(k) != TYPE_STRING or not (top.has(k) or opt.has(k)):
+			return false
+	if d.has("last_gc"):
+		var lg = d["last_gc"]
+		if (typeof(lg) != TYPE_FLOAT and typeof(lg) != TYPE_INT) or not is_finite(float(lg)) or float(lg) < -1.0e12 or float(lg) > T_MAX:
+			return false
+	if d.has("near"):
+		if typeof(d["near"]) != TYPE_DICTIONARY or d["near"].size() > MAX_RIVALS:
+			return false
+		for k in d["near"].keys():
+			if typeof(k) != TYPE_STRING:
+				return false
+			var pn: PackedStringArray = String(k).split(">")
+			if pn.size() != 2 or not _valid_name(pn[0]) or not _valid_name(pn[1]):
+				return false
+			var nv = d["near"][k]
+			if (typeof(nv) != TYPE_FLOAT and typeof(nv) != TYPE_INT) or not is_finite(float(nv)) or float(nv) < -1.0e12 or float(nv) > T_MAX:
+				return false
 	if typeof(d["version"]) != TYPE_INT or int(d["version"]) != VERSION:
 		return false
 	if typeof(d["rivals"]) != TYPE_DICTIONARY or d["rivals"].size() > MAX_RIVALS:
@@ -723,6 +747,20 @@ func from_dict(d) -> void:
 			_last_ai[n] = {"slander": _fin(la[n].get("slander"), -1.0e12, T_MAX, -1.0e12),
 				"hatchet": _fin(la[n].get("hatchet"), -1.0e12, T_MAX, -1.0e12)}
 	_last_scan = _fin(d.get("last_scan"), -1.0e12, T_MAX, -1.0e12)
+	_last_gc = _fin(d.get("last_gc"), -1.0e12, T_MAX, -1.0e12)
+	var nr = d.get("near", {})
+	if typeof(nr) == TYPE_DICTIONARY:
+		var ks4: Array = nr.keys()
+		ks4.sort_custom(func(x, y): return str(x) < str(y))
+		for k in ks4:
+			if _near.size() >= MAX_RIVALS or typeof(k) != TYPE_STRING:
+				continue
+			var pn: PackedStringArray = String(k).split(">")
+			if pn.size() != 2 or not _valid_name(pn[0]) or not _valid_name(pn[1]):
+				continue
+			var nv := _fin(nr[k], -1.0e12, T_MAX, NAN)
+			if is_finite(nv):
+				_near[k] = nv
 	var st = d.get("stats", {})
 	if typeof(st) == TYPE_DICTIONARY:
 		for k in STAT_KEYS:

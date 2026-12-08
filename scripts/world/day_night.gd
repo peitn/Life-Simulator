@@ -9,6 +9,9 @@ var world_env: WorldEnvironment
 var sky_mat: ProceduralSkyMaterial
 ## Vnitřní lampy – rozsvítí se večer.
 var interior_lights: Array[Light3D] = []
+## B5c: domácnost nemá proud (HouseholdBills.power_off) → nesvítí nic, ani stropní světla domu. Nastavuje main
+## na autoritě; na klientovi zůstává false (stav účtů je soukromý).
+var power_off := false
 var _lamp_target := 0.0
 var _lamp_level := 0.0
 
@@ -82,9 +85,25 @@ func _process(delta: float) -> void:
 	var clock := get_node("/root/GameClock")
 	update_cycle(clock.day_fraction())
 	_lamp_level = move_toward(_lamp_level, _lamp_target, delta * 0.8)
+	apply_lamps()
+
+
+## Nastaví všechny vnitřní lampy podle soumraku, výpadku proudu a meta "lamp_on" jednotlivé lampy (B5c: koupené
+## lampy svítí jen v obsazené místnosti – rozhoduje RoomLighting v main). Meta "energy_mul" = síla lampy,
+## "shade" = materiál stínidla, který svítí jen s ní. Veřejné kvůli testům.
+func apply_lamps() -> void:
+	for i in range(interior_lights.size() - 1, -1, -1):
+		if not is_instance_valid(interior_lights[i]):
+			interior_lights.remove_at(i)
 	for l in interior_lights:
-		l.light_energy = _lamp_level * LAMP_ENERGY
-		l.visible = _lamp_level > 0.01
+		var on: bool = not power_off and bool(l.get_meta("lamp_on", true))
+		var level := _lamp_level if on else 0.0
+		l.light_energy = level * LAMP_ENERGY * float(l.get_meta("energy_mul", 1.0))
+		l.visible = level > 0.01
+		var shade = l.get_meta("shade") if l.has_meta("shade") else null
+		if shade is StandardMaterial3D:
+			var sm := shade as StandardMaterial3D
+			sm.emission_energy_multiplier = float(sm.get_meta("glow_base", 0.5)) * (0.12 + 0.88 * level)
 
 
 ## t: 0 = půlnoc, 0.25 = 6:00, 0.5 = poledne, 0.75 = 18:00.

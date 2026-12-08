@@ -67,6 +67,12 @@ var _trauma_box: VBoxContainer
 var _trauma_off: Label
 var _trauma_open := false
 var _syncing := false
+## C6a: kontejner záložky „Povaha“. Když je nastaven (před stavbou), výrazné rysy a aspirace se postaví
+## do něj (s vlastním panelem „Co to dělá“ a stavovým řádkem); zbytek (Příběh, těžké zkušenosti) zůstává zde.
+var personality_host: Container = null
+var _into: Node
+var _explain_pers: Label
+var _status_pers: Label
 
 
 func _init() -> void:
@@ -259,14 +265,16 @@ func _ensure_built() -> void:
 		return
 	_built = true
 	add_theme_constant_override("separation", 6)
-	_add_head("Povaha", "Výrazné rysy jsou rychlá předvolba. Jemné ladění všech rysů je v posuvnících níže.")
+	var hosted := personality_host != null and is_instance_valid(personality_host)
+	_into = personality_host if hosted else self
+	_add_head("Povaha", "Výrazné rysy jsou rychlá předvolba. Jemné ladění všech rysů je v posuvnících níže" + (" (Pokročilé volby)." if hosted else "."))
 	_budget = _add_hint("")
 	_budget.name = "TraitBudget"
 	var grid := GridContainer.new()
 	grid.name = "TraitPresets"
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(grid)
+	_into.add_child(grid)
 	for id in Schema.TRAIT_COST:
 		var cb := CheckBox.new()
 		cb.name = "TraitPreset_" + String(id)
@@ -284,7 +292,7 @@ func _ensure_built() -> void:
 	agrid.name = "Aspirations"
 	agrid.columns = 2
 	agrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(agrid)
+	_into.add_child(agrid)
 	for id in Schema.ASPIRATIONS:
 		var cb := CheckBox.new()
 		cb.name = "Aspiration_" + String(id)
@@ -295,7 +303,16 @@ func _ensure_built() -> void:
 		_explainer(cb, Effects.aspiration_text(String(id)))
 		agrid.add_child(cb)
 		_asp_boxes[String(id)] = cb
-	add_child(HSeparator.new())
+	if hosted:
+		_explain_pers = _make_explain(_into)
+		_status_pers = Label.new()
+		_status_pers.name = "TraitStatus"
+		_status_pers.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_status_pers.add_theme_color_override("font_color", COLOR_WARN)
+		_into.add_child(_status_pers)
+	_into = self
+	if not hosted:
+		add_child(HSeparator.new())
 	_add_head("Příběh", "Odkud postava je a čím prošla. Všechno je soukromé – ostatní hráči vidí jen jméno a vzhled.")
 	_family = _add_option("Family", "Rodinné zázemí v dětství", Schema.FAMILY, "family")
 	_explainer(_family, Effects.family_text(""))
@@ -397,7 +414,7 @@ func _add_head(text: String, sub: String) -> void:
 	l.text = text
 	l.add_theme_font_size_override("font_size", 18)
 	l.add_theme_color_override("font_color", COLOR_HEAD)
-	add_child(l)
+	_into.add_child(l)
 	if sub != "":
 		_add_hint(sub)
 
@@ -406,7 +423,7 @@ func _add_sub(text: String) -> void:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_color_override("font_color", COLOR_HEAD)
-	add_child(l)
+	_into.add_child(l)
 
 
 func _add_hint(text: String) -> Label:
@@ -414,14 +431,14 @@ func _add_hint(text: String) -> Label:
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_color_override("font_color", COLOR_HINT)
-	add_child(l)
+	_into.add_child(l)
 	return l
 
 
 func _add_option(node_name: String, caption: String, catalog: Dictionary, field: String) -> OptionButton:
 	var l := Label.new()
 	l.text = caption
-	add_child(l)
+	_into.add_child(l)
 	var ob := OptionButton.new()
 	ob.name = node_name
 	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -444,6 +461,30 @@ func _explainer(c: Control, text: String) -> void:
 func _show_explain(text: String) -> void:
 	if _explain != null:
 		_explain.text = text
+	if _explain_pers != null:
+		_explain_pers.text = text
+
+
+func _make_explain(parent: Node) -> Label:
+	parent.add_child(HSeparator.new())
+	var head := Label.new()
+	head.text = "Co to dělá"
+	head.add_theme_color_override("font_color", COLOR_HEAD)
+	parent.add_child(head)
+	var l := Label.new()
+	l.name = "ExplainPersonality"
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.text = "Vyber rys nebo aspiraci (myší nebo klávesou Tab) a tady uvidíš, co dělá ve hře."
+	l.add_theme_color_override("font_color", COLOR_HINT)
+	parent.add_child(l)
+	return l
+
+
+func _set_status(text: String) -> void:
+	if _status != null:
+		_status.text = text
+	if _status_pers != null:
+		_status_pers.text = text
 
 
 # ------------------------------------------------------------------ synchronizace
@@ -544,7 +585,7 @@ func _on_trauma_toggle(on: bool) -> void:
 
 func _emit(changes: Dictionary, description: String, coalesce := "") -> void:
 	apply_changes(_data, changes)
-	_status.text = ""
+	_set_status("")
 	_sync_controls()
 	story_changed.emit(changes, description, coalesce)
 
@@ -556,7 +597,7 @@ func _on_trait_toggled(on: bool, id: String) -> void:
 	var r := toggle_trait(_data["personality"], id, on)
 	if not r["ok"]:
 		_sync_controls()
-		_status.text = reason_text(String(r["reason"]))
+		_set_status(reason_text(String(r["reason"])))
 		return
 	var ch := {"traits": r["traits"]}
 	if not (r["trait_levels"] as Dictionary).is_empty():
@@ -571,7 +612,7 @@ func _on_set_toggled(on: bool, group: String, field: String, id: String, catalog
 	var r := toggle_in_set(_data[group].get(field, []), id, on, catalog, max_n)
 	if not r["ok"]:
 		_sync_controls()
-		_status.text = reason_text("set_max")
+		_set_status(reason_text("set_max"))
 		return
 	_emit({group: {field: r["list"]}}, "Story " + field)
 

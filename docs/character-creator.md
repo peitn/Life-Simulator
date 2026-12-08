@@ -495,3 +495,169 @@ Fingers, toes and the bare torso now take part in the crowd LOD: automatic index
 - **Privacy.** Story, aspirations and traumas are private: the public snapshot carries only the legacy trait labels.
 
 Test: `tests/test_story_editor.tscn` (106 checks).
+
+## Editor shell (C6a, 29 Nov 2026)
+
+`scripts/ui/editor_shell.gd` (`EditorShell`) is the shared frame of the new-character creator and the owner editor. It only places controls; it never reads or writes `CharacterData`. The draft stays in each panel's `CharacterEditSession`, and the authority still validates the whole draft (strict) on Create / Apply.
+
+Tabs and what they hold:
+
+| Tab | Creator | Owner editor |
+|---|---|---|
+| Body | age, height, build and proportions | build and proportions |
+| Face | face morphs, asymmetry, details, eyes | same |
+| Skin | skin tone and undertone, freckles, moles, ageing, make-up | same |
+| Hair | hair style, hair colour, greying, hairline, brows, facial hair | same |
+| Clothing | style preset, clothing workshop (advanced) | style, outfit category, individual garments, workshop (advanced) |
+| Identity | name, surname, grammatical gender, gender identity, voice | voice, private sexuality and attraction (offline only, as before) |
+| Personality | distinct traits with budget, aspirations, own "What it does" panel; fine trait sliders (advanced) | same |
+| Story | family, childhood, past jobs, hometown, backstory, optional hard experiences (content settings) | same |
+
+The 3D preview is outside the tabs, so it is visible from every tab: beside the pages on windows at least 900 px wide, above the page content on narrow windows.
+
+`AppearanceEditor.group_hosts` places each appearance group into the container of its tab while one editor object still owns every slider (`slider()`, `load_data()` unchanged). `StoryEditor.personality_host` places the trait presets and aspirations into the Personality tab, with their own explanation panel and status line.
+
+Basic / advanced: controls added with `advanced = true` (fine personality sliders, clothing workshop) are hidden in basic mode, and the tab shows a short note that more options exist. Switching the mode changes visibility only — not the draft and not the undo history. The choice is stored as `GameSettings.editor_advanced`.
+
+Keyboard and gamepad: Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PgDn / Ctrl+PgUp and gamepad L1 / R1 switch tabs (with wrap-around) and focus the first control of the new tab. Godot 4.7 has no keyboard step property on sliders, so the shell handles arrows / D-pad itself: a focused slider moves by 5 % of its range; Shift + arrow keeps the fine step. Tab moves only through visible controls, so it never enters a hidden tab. While the clothing workshop is open (`blocking_overlay`) the shell ignores its shortcuts. The creator now also answers Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, Ctrl+Enter (create) and Esc (cancel), like the owner editor.
+
+UI scale: `GameSettings.ui_scale` (0.8–1.6 in steps of 0.1; non-numbers, NaN and infinity are rejected) scales the shell's default font, explicit font overrides and the minimum height of buttons, sliders and text fields (28 px × scale, never below 24 px). It can be changed in the editor and in Settings; an open editor follows the setting immediately. It is presentation only and is never sent over the network.
+
+Narrow windows (320 px): the tab bar and the mode row wrap, grids inside the shell switch to one column, labels and long buttons wrap, option buttons clip their text. The panels keep their own two-row action bar below 640 px.
+
+Test: `tests/test_editor_shell.tscn` (84 checks).
+
+
+## Preview stage (C6b, 29 Nov 2026)
+
+The 3D preview beside the tabs (`scripts/ui/character_preview.gd`, presets in `scripts/ui/preview_stage.gd`) now lets the player judge the character in different conditions. Everything here is client-side presentation: it never changes `CharacterData`, the edit session, undo/redo, saves or the network (tested bit by bit).
+
+- **Lights:** Studio (the historical neutral setup, unchanged so render tests stay comparable), Day outside, Night with a warm practical lamp, Interior with warm ceiling light.
+- **Poses:** Still (first frame of the idle clip, deterministic), Breathing idle, Walk in place, Looking at a phone, Reading. The same poses are offered for every character. The preview advances its own AnimationPlayer; the preview's `SimVisual` stays `PROCESS_MODE_DISABLED`, so no gameplay logic, LOD or facial simulation runs, and a hidden preview does not animate.
+- **Framing:** a zoom slider (and mouse wheel) moves smoothly from the full body to the face; the camera size interpolates logarithmically, and zoom 0 is exactly the previous full-body framing. The fixed close-ups (face, profile, hands, feet) still exist; zoom is locked while they are active.
+- **Rotation:** a yaw slider (±180°), the Left/Front/Right buttons and mouse drag on the image. All controls are focusable and work with keyboard and gamepad through the editor shell.
+- **Narrow windows:** below 520 px the light/pose/zoom row collapses behind a toggle so the preview does not take the whole height; the player's own choice wins over the automatic one.
+- **Apply budget:** `show_draft` measures `apply_look` and reports which appearance groups changed. Budgets per change: body, face, skin, eyes, makeup ≤ 16 ms; hair ≤ 33 ms; clothing ≤ 50 ms. Measured medians are about 1–2 ms.
+- **First build of a hairstyle:** building hair cards for a style the first time takes 1–4 s. In the game this runs in a worker thread (`HairRig.async_build`, set by `main.gd`), the preview shows the placeholder and the note "preparing hair and clothing…" until it is ready. Headless tests without that flag still build synchronously.
+
+Not yet covered: a rendered visual check of the light presets (runs are headless without GPU), sitting/lying poses (they need furniture contact in the preview).
+
+
+## Random character, neutral presets and templates (C6c, 30 Nov 2026)
+
+Shared by the creator and the owner editor (`scripts/ui/character_toolbox.gd`, logic in `scripts/character/character_presets.gd`). The toolbox sits above the tabs, collapsed by default ("Random, presets and templates"). Nothing here touches the live character: every action produces a new draft that enters the panel's transaction as **one undo step** and is validated again on Create / Apply (strict, content settings; on the server in multiplayer).
+
+**Random character with locks.** *Random character* and *Random look only* (keeps identity, personality and story) use `CharacterRandomizer`, so appearance stays independent of gender identity, pronouns and name. Locks: whole groups (body, face, skin, hair, eyes, make-up, aids, clothing, voice, identity, personality, story) and single fields (age, height, skin tone, hairstyle, first + last name, grammatical gender, gender identity). The private `mind` group (predispositions, hard experiences) is **never** randomised and always carried over. The result is canonicalised by the validator (0.001 quantisation, newer fields such as `clothing.*.designs`), so it is identical on every peer and in a share code. The status line shows the seed of the draw. In the owner editor `identity` is a protected group: its locks are permanently on and greyed out.
+
+**Neutral presets.** Body presets (average, small frame, very slim, athletic, broad frame, fuller, strong and fuller) change only frame, muscle, body fat, shoulders and waist; never height, bust, hips, gender or identity. Face presets (neutral, oval, round, square jaw, long, heart-shaped, high cheekbones) change only the head outline (head width/height, forehead, jaw, chin, cheekbones, cheeks); never the nose, eyes, eyelids, lips or skin, because those are the features other games tie to ethnicity. No preset is named after a gender, ethnicity or nationality. They live at the top of the Body and Face tabs and reset to "— choose —" after use.
+
+**Templates.** Scope *Look and voice only* (default) contains the appearance groups and voice: no name, identity, orientation, personality, story or mental health. *Whole character* also contains name, identity, personality and story, with a warning to share it only with trusted people; the private `mind` group is included **only** with a separate explicit checkbox, which is offered only in this scope and only when mental-health topics are not switched off (Gemini audit, 30 Nov). The same checkbox controls whether `mind` is taken over on import; otherwise the draft keeps its own. The internal `uid` is never exported (a zero placeholder). Templates are saved as JSON in `user://characters/` (file name reduced to `a-z0-9_`, max 40 characters) or as a share code `LSC1.…` (copy / paste). Every import goes through `CharacterCodec` (size limits → CRC → JSON → migration → validator in repair mode with the current content setting), then only the groups of the chosen scope are merged; uid, version and protected groups of the draft stay.
+
+**Preview.** Hand gestures, individual fingers and anatomy layers are now in a collapsible "Hands, fingers and anatomy" section. It starts collapsed (these are advanced tools, and the editor then still fits 1280×900 with the new toolbox), collapses by itself below 520 px if it was opened and never expands by itself; the player's own choice wins.
+	
+	## Clothing in play (C5-fin, 30 Nov 2026)
+	
+	`CharacterData.clothing` holds five complete outfits (everyday / work / formal / sleepwear / sport) and the
+	editor's default (`clothing.active`). In play, `OutfitSituation` (`scripts/sim/outfit_situation.gd`, one per
+	`SimAgent`) decides which of them the character is wearing. Character data never changes: changing clothes is
+	not an edit, does not bump the character revision and does not go through the editor.
+	
+	- **Strong situations:** going to sleep in a bed → sleepwear, exercise → sport, leaving for a work shift →
+	  work clothes. A side hustle (shoplifting, fencing) needs nothing – nobody steals in a suit.
+	- **Returning:** once the situation is over, the character goes back to the default outfit, but only during the
+	  day (06–22). Nobody changes out of pyjamas for a midnight snack. A shower, a nap, sleeping on the sofa or
+	  changing clothes itself never trigger a change (the shower keeps its own visual mask in `SimVisual`).
+	- **Manual change:** player-only actions `dress_bezne / dress_pracovni / dress_spolecenske / dress_spani /
+	  dress_sport` (3–6 game minutes) and `dress_auto` ("dress by situation"). A manual choice holds until a
+	  *different* strong situation arrives (going to bed, exercise, a shift). The HUD hides the outfit the
+	  character already wears. The AI never picks these actions; it changes by situation.
+	- **Depression:** on a bad morning a character with lost energy may not manage to get out of pyjamas at all
+	  (`SimAgent.outfit_stuck_chance`: from depression vigour and burden, capped at 75 %, at most one decision per
+	  day). Other people simply see them in pyjamas; the owner gets a private, number-free HUD line and a small
+	  −2 moodlet. A strong situation (work, exercise) overrides it, and the player's command always succeeds –
+	  doing it anyway on such a day gives a small +2 moodlet. It is never tied to identity, gender or body, and with
+	  mental-health topics switched off the chance is 0 (an already-active state is cleared during the day). The
+	  daily roll uses `rand_from_seed(hash(uid:day))`, so it does not consume the character's RNG and seeded
+	  reference runs stay identical.
+	- **Rendering:** `SimVisual.set_outfit(cat)` overrides `clothing.active` in a shallow copy of the public snapshot
+	  (`with_outfit`) and re-runs the normal `apply_look` path (async wardrobe, shower mask and anatomy view work
+	  unchanged). A live appearance edit keeps the override. With a warm wardrobe a change costs ≈ 3 ms.
+	- **Saving:** per-character `outfit` state (v1, strict validation; JSON floats accepted). Old saves without it
+	  start in the default outfit.
+
+## Identity in dialogue, name feedback and aspirations in play (C7c, 1 Dec 2026)
+
+- **How characters address each other** (`scripts/character/identity_speech.gd`). Dialogue lines may contain addressee tokens: `{t}` (the listener's name), `{t:a}` / `{t:y}` (past-tense / adjective endings in the listener's grammatical gender) and `{t:on}`, `{t:ho}`, `{t:mu}`, `{t:jeho}` (pronoun in nominative / accusative / dative / possessive). `(a)`, `{g}` and `{y}` keep meaning the *speaker's* gender. Only `identity.first_name`, `identity.nickname` and `identity.grammar` are read — never the body, gender identity or orientation.
+- **Nickname only from people who are close** (relationship ≥ 30); everybody else uses the first name. Names are used in the nominative, not the Czech vocative: names are multicultural and there is no reliable way to decline e.g. *Nguyễn*; the nominative address is common in spoken Czech.
+- **Pronouns** for *ono* use the colloquial accusative *ho* (the formal *je* would collide with the plural); *oni* uses *je / jim / jejich*.
+- **Safe substitution order:** speaker endings → listener endings and pronouns → the name last. A nickname such as `Mar(a){t:on}[b]` is inserted literally and never treated as a token; BBCode is escaped at render time.
+- `ActionLibrary.random_line(kind, rng, addressed)` only offers lines with addressee tokens when the caller passes a listener (`SimAgent.say(text, listener)`); both variants draw the RNG exactly once. 17 partner-directed lines (argue, insult, support, confide, apology and replies, ask out, break up, bury the hatchet, clear the air, flirt, confront cheating) now pass the listener.
+- `SimAgent.first_name()` comes from CharacterData (multi-word first names such as *Anna Marie* are no longer cut at the first space); puppets read it from the public snapshot.
+- **Name filter feedback** (`scripts/ui/name_field.gd`). First name, last name and the new nickname field in the creator show live what is wrong (hidden/control characters, a disallowed character, extra spaces, too long) using exactly the server validator rules, and offer a **Use suggestion** button with the cleaned value. Hidden characters are never printed in the message. The message is also the tooltip and the accessibility description. The owner editor does not rename characters.
+- **Aspirations as AI goals** (`scripts/sim/aspiration_goals.gd`). `personality.aspirations` (max 2) multiply the utility of matching actions by 0.8–1.4 (e.g. *Create something of my own* → journal ×1.35, *Calm life* → quiet activities ×1.25 and slander ×0.8, *Career* → reading ×1.2 and more often working hard in `Career.ai_choice`). Guards: harmful actions (unhealthy coping, alcohol and other substances, compulsions, gambling, hustles, scheming, pressure, insults, intimacy, secret dates) never get a multiplier above 1 or count towards fulfilment; seeking help, confiding, healthy coping, apologies and confessions are never dampened.
+- **Fulfilment:** completed matching actions add daily progress; at 1.0 the character gets a once-a-day moodlet *Žiju podle sebe: …* (+5, scaled by the current capacity for joy). Three days without fulfilment give a mild *Kam to všechno vede?* (−2), removed by the next fulfilment. Social actions count only when they went well. State is saved as `state.aspiration` (v1, strict validation; invalid data → fresh state).
+- Aspirations are private (owner and server only), like the rest of the story. Traumas still get gameplay only together with the memory/trigger system.
+
+
+## C8a – Main menu and game entry (1 Dec 2026)
+
+The game now starts in a **main menu** (`scenes/main_menu.tscn`, `scripts/ui/main_menu.gd`) whenever it runs in a
+window without arguments. Command-line starts (`--host`, `--server`, `--join`, `--character`, `--test`,
+`--no-menu`, `--household`) and headless runs skip the menu exactly as before.
+
+- **Continue** appears only when the autosave in `user://saves` loads and passes its integrity check.
+- **New game** offers: create a new character, the last own character, no own character (take over a household
+  member) or a pasted share code (`LSC1…`, line breaks from chat are ignored). If an autosave exists, the first press
+  only warns that the household will be overwritten; the confirmation counts between 0.4 s and 10 s later
+  (a double click is not a confirmation).
+- **Play with others** asks for the player name (defaults to the character's first name), server address
+  (hostname, IPv4 or IPv6; control and bidi characters are rejected) and port, then joins or hosts.
+- **Need help?** lists the crisis lines (116 123, findahelpline.com, 112/155); the first-run content warning and the
+  settings are the same as in the game.
+
+The creator opens in **submit mode**: instead of spawning a character it returns the draft to the menu. The menu
+validates it strictly with the local content settings (with mental-health topics off, predispositions and traumas
+are dropped), encodes it as a share code and hands the code to `Main.launch_config`. The game never trusts the menu:
+offline and host decode the code again, and a server validates it strictly with **its own** content settings and
+assigns its own UID. The last own character is kept only locally in `user://last_character.lsc`; a damaged file is
+ignored.
+
+In the game, *Settings → Main menu* saves the household (offline), saves the server world (host) or tells the server
+the player is leaving (client) and returns to the menu.
+
+Network spawn data are whitelisted (`NetSession.public_spawn_data`): name, grammatical gender, the public prominent
+traits (known ids only), the public appearance snapshot (narrowed again with `public_only`), position, seed and node
+name. Story, mind, aspirations, fine trait levels, orientation, gender identity and the UID never leave the server;
+the owner receives private details only for their own character.
+
+Test: `tests/test_main_menu_flow.tscn` (102 checks) – menu pages and validation, creator → launch, last character,
+pasted code, content settings, offline launch + save + continue, host and client launched from the menu over real
+ENet, puppets without private fields, and an appearance signature (meshes, appearance morphs, materials; facial
+expressions and the mood indicator excluded) that is identical on the server and both clients.
+
+## C8b – Menu polish and edit-from-menu (2 Dec 2026)
+
+- **UI scale.** The main menu follows `GameSettings.ui_scale` (0.8–1.6, step 0.1) live: theme font size, the
+  title and headings, and minimum sizes of buttons and fields (original sizes are kept in metadata, so toggling
+  never inflates anything). Targets stay at least 32 px × scale. The creator keeps its own scaling (`EditorShell`);
+  the menu never scales it a second time. The menu content scrolls when large text does not fit.
+- **Keyboard and gamepad.** An explicit focus graph: the navigation column cycles up/down, → enters the current
+  page, ← returns to the page's navigation button, up/down and Tab move through the page in tree order (the port
+  `SpinBox` is reached through its inner `LineEdit`; hidden and disabled controls are skipped). Opening a page moves
+  focus to its first control; Esc / gamepad B returns to the start page with focus on the page's button. Verified
+  with real `InputEventAction` and D-pad `InputEventJoypadButton` events.
+- **Edit character…** When "last own character" is selected (New game or Play with others), the last character
+  opens in the creator (title "Edit character", button "Save and play / host / join"). It is loaded in repair mode
+  with the *current* content settings: with mental-health topics off, predispositions and traumas are neither shown
+  nor sent. The file `user://last_character.lsc` is the player's own data, so saving an edit of the *same*
+  character (same UID) with topics off keeps the previously stored mind group in the file; the game still receives
+  the stripped code, and a different character never inherits anything. Offline editing asks for the same
+  overwrite confirmation as New game; joining checks the address before the creator opens.
+- **Async assets in the menu.** The menu turns on threaded hair and clothing builds (the same switches the game
+  uses), so changing a hairstyle in the creator no longer freezes the preview (measured ~65–80 ms on the main
+  thread; the build itself ~1.6 s in a worker). Confirming in the menu waits until the preview has finished
+  building (at most 8 s, then it confirms anyway with a note), so the player confirms what they saw. Any edit,
+  undo or redo while waiting cancels the pending confirmation; Ctrl+Enter cannot submit twice. The in-game creator
+  still confirms immediately.
+
+Test: `tests/test_main_menu_c8b.tscn` (87 checks).

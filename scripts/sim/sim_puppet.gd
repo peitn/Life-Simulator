@@ -3,11 +3,13 @@ extends Node3D
 ## přes MultiplayerSynchronizer (vlastnosti `net_*`), pohyb plynule interpoluje
 ## a z `net_action` odvozuje signály akcí (pro 3D zvuky objektů na klientu).
 
+const IdentitySpeechP := preload("res://scripts/character/identity_speech.gd")
 const Needs := preload("res://scripts/sim/needs.gd")
 const ActionLibrary := preload("res://scripts/sim/action_library.gd")
 const SimVisual := preload("res://scripts/sim/sim_visual.gd")
 const Grammar := preload("res://scripts/core/grammar_cs.gd")
 const Validator := preload("res://scripts/character/character_validator.gd")
+const OutfitSituation := preload("res://scripts/sim/outfit_situation.gd")
 
 signal action_started(sim: Node3D, action: Dictionary)
 signal action_finished(sim: Node3D, action_id: String, interrupted: bool)
@@ -49,6 +51,14 @@ var net_action := "":
 		if v != net_action:
 			_on_net_action(net_action, v)
 		net_action = v
+## C5-fin: kategorie aktivního oblečení ze serveru (veřejná). Neplatná hodnota se ignoruje.
+var net_outfit := "":
+	set(v):
+		if typeof(v) != TYPE_STRING or not OutfitSituation.valid(v):
+			return
+		net_outfit = v
+		if is_instance_valid(visual):
+			visual.set_outfit(v)
 var net_speech := "":
 	set(v):
 		var changed: bool = v != net_speech
@@ -80,6 +90,7 @@ func setup_from_data(d: Dictionary, p_world: Node) -> void:
 func _ready() -> void:
 	visual = SimVisual.new()
 	visual.configure(body_color, female)
+	visual.outfit_override = net_outfit
 	if not look.is_empty():
 		visual.apply_look(look)
 	add_child(visual)
@@ -132,7 +143,13 @@ func apply_private(needs: PackedByteArray, detail: Dictionary) -> void:
 	has_private = true
 
 
+## C7c: křestní jméno z veřejného snapshotu (víceslovná jména), jinak první slovo jména.
 func first_name() -> String:
+	var lk = get("look")
+	if typeof(lk) == TYPE_DICTIONARY and typeof(lk.get("identity")) == TYPE_DICTIONARY:
+		var fn: String = String(IdentitySpeechP.names_from_identity(lk["identity"])["first"])
+		if fn != "":
+			return fn
 	return sim_name.split(" ")[0]
 
 

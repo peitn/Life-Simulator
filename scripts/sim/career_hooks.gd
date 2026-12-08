@@ -93,7 +93,8 @@ static func ai_choice(world, s) -> String:
 			"stress": float(s.mental.stress), "energy": float(s.needs.values["energy"]),
 			"honesty": float(s.infidelity_profile("").get("honesty", 0.5)),
 			"lazy": Traits.weight(s.trait_profile, "lenoch") > 0.5,
-			"panic_recent": bool(s.mental.panic_active) if mh else false, "roll": s.rng.randf()}
+			"panic_recent": bool(s.mental.panic_active) if mh else false, "roll": s.rng.randf(),
+			"drive": float(s.aspiration_career_drive()) if s.has_method("aspiration_career_drive") else 0.0}
 	return c.ai_choice(n, inp, now)
 
 
@@ -264,6 +265,8 @@ static func _apply_shift(world, s, ev: Dictionary, now: float) -> void:
 		_victim_learns(vs, s, rv, now)
 	if bool(ev.get("warning", false)) and not bool(ev.get("fired", false)):
 		_bad(s, "prace_vytka", "Dostal(a) jsem v práci výtku", "smutny", -8.0, 1440.0)
+		if s.has_method("trauma_cue"):
+			s.trauma_cue("work_threat", 0.6)
 		s.remember(s.gendered("Dostal(a) jsem v práci výtku."))
 	if bool(ev.get("forgiven", false)):
 		s.add_joy_moodlet("prace_cisto", "Šéf mi smazal výtku", "spokojeny", 3.0, 720.0)
@@ -307,6 +310,9 @@ static func _apply_fired(s) -> void:
 	s.emotions.impulse("life_bad")
 	s.say(ActionLibrary.random_line("work_fired", s.rng))
 	s.remember(s.gendered("Vyhodili mě z práce."))
+	if s.has_method("trauma_cue"):
+		s.trauma_cue("work_threat", 1.0)
+		s.trauma_acquire("vyhozeni", 0.8)
 
 
 static func _apply_absence(world, s, ev: Dictionary, _now: float) -> void:

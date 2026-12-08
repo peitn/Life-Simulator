@@ -393,6 +393,11 @@ static func force_door(world, actor, oid: int, by_ai: bool = false) -> Dictionar
 		if v.get("mental") != null and v.has_method("mental_cfg"):
 			var gain := Traits.mult_param(v.trait_profile, "stress_gain") if v.get("trait_profile") != null else 1.0
 			v.mental.on_stressor("argue", (10.0 if is_owner else 6.0) * gain, v.mental_cfg())
+		# Trauma: rána a vpád do soukromí jsou spouštěč; kdo byl uvnitř, tomu to může zanechat stopu.
+		if v.has_method("trauma_cue"):
+			v.trauma_cue("door_forced", (1.0 if is_owner else 0.7) if present else 0.35, actor)
+			if present:
+				v.trauma_acquire("vyrazene_dvere", 0.9 if is_owner else 0.6, actor)
 		if v.get("mood") != null:
 			v.mood.add_moodlet("vyrazene_dvere", "%s %s dveře" % [afn, came], "napjaty", -6.0 if is_owner else -4.0, 360.0)
 		if cw != null:
@@ -415,6 +420,8 @@ static func force_door(world, actor, oid: int, by_ai: bool = false) -> Dictionar
 			o.emotions.shift("safety", -6.0)
 		if o.get("mood") != null:
 			o.mood.add_moodlet("rana_dvere", "%s %s dveře" % [afn, came], "napjaty", -3.0, 120.0)
+		if o.has_method("trauma_cue"):
+			o.trauma_cue("bang", 0.5, actor)
 	# Aktér.
 	if actor.get("emotions") != null:
 		actor.emotions.shift("anger", -12.0)

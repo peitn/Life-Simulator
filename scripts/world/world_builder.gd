@@ -18,6 +18,9 @@ var lamps: Array[Light3D] = []
 ## Kolik objektů dostalo model z Blenderu (zbytek jsou primitiva) – pro testy a log.
 var models_used: Array = []
 var _mats := {}
+## B5 ořez stěn: stěny domu pro WallCutaway – [{node, a: Vector2, b: Vector2, h: float, extra: Array}].
+## Main je zaregistruje; world builder sám nic nesráží (jen popisuje, co je stěna).
+var cutaway_walls: Array = []
 
 
 func _init(p_root: Node3D) -> void:
@@ -124,15 +127,19 @@ func _build_house() -> void:
 	var trim := mat("trim", Color(0.95, 0.95, 0.95), 0.6)
 	box(root, Vector3(12.4, 0.2, 9.4), Vector3(0, 0.0, 0), floor_m)
 	box(root, Vector3(2.5, 0.205, 3.0), Vector3(-4.75, 0.003, 3.0), tile)  # koupelna
-	# Zadní a levá stěna plné, přední a pravá snížené („cutaway“ pohled dovnitř domu).
-	box(root, Vector3(12.4, 2.8, 0.2), Vector3(0, 1.5, -4.6), wall)
-	box(root, Vector3(0.2, 2.8, 9.4), Vector3(-6.1, 1.5, 0), wall)
-	box(root, Vector3(0.2, 0.6, 9.4), Vector3(6.1, 0.4, 0), wall)
-	box(root, Vector3(5.2, 0.6, 0.2), Vector3(-3.5, 0.4, 4.6), wall)
-	box(root, Vector3(5.2, 0.6, 0.2), Vector3(3.5, 0.4, 4.6), wall)
+	# B5: všechny stěny domu jsou v plné výšce; pohled dovnitř řeší WallCutaway (ořez stěn kamerou).
+	# Výjimka: s přístavbou zůstává pravá stěna nízká – je to průhled do chodby přístavby.
+	var back_wall := _wall_box(Vector3(12.4, 2.8, 0.2), Vector3(0, 1.5, -4.6), wall)
+	_wall_box(Vector3(0.2, 2.8, 9.4), Vector3(-6.1, 1.5, 0), wall)
+	if include_eight_suite:
+		_wall_box(Vector3(0.2, 0.6, 9.4), Vector3(6.1, 0.4, 0), wall)
+	else:
+		_wall_box(Vector3(0.2, 2.8, 9.4), Vector3(6.1, 1.5, 0), wall)
+	_wall_box(Vector3(5.2, 2.8, 0.2), Vector3(-3.5, 1.5, 4.6), wall)
+	_wall_box(Vector3(5.2, 2.8, 0.2), Vector3(3.5, 1.5, 4.6), wall)
 	# Příčka koupelny se dveřním otvorem.
-	box(root, Vector3(0.15, 2.6, 1.6), Vector3(-3.5, 1.4, 3.8), wall)
-	box(root, Vector3(2.5, 2.6, 0.15), Vector3(-4.75, 1.4, 1.5), wall)
+	_wall_box(Vector3(0.15, 2.6, 1.6), Vector3(-3.5, 1.4, 3.8), wall)
+	_wall_box(Vector3(2.5, 2.6, 0.15), Vector3(-4.75, 1.4, 1.5), wall)
 	# Physical doors reused from the M1 city module instead of empty holes.
 	_add_hinged_door("FrontDoor", Vector3(-1.0, 0, 4.6))
 	_add_hinged_door("BathroomDoor", Vector3(-3.5, 0, 1.35), PI * 0.5)
@@ -144,10 +151,15 @@ func _build_house() -> void:
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.roughness = 0.05
 	glass.metallic = 0.2
+	var win_parts: Array = []
 	for x in [-1.2, 4.0]:
-		box(root, Vector3(1.8, 1.2, 0.05), Vector3(x, 1.6, -4.48), glass, false)
-		box(root, Vector3(1.9, 0.08, 0.1), Vector3(x, 2.22, -4.46), trim)
-		box(root, Vector3(1.9, 0.08, 0.1), Vector3(x, 0.98, -4.46), trim)
+		win_parts.append(box(root, Vector3(1.8, 1.2, 0.05), Vector3(x, 1.6, -4.48), glass, false))
+		win_parts.append(box(root, Vector3(1.9, 0.08, 0.1), Vector3(x, 2.22, -4.46), trim))
+		win_parts.append(box(root, Vector3(1.9, 0.08, 0.1), Vector3(x, 0.98, -4.46), trim))
+	# Okna patří k zadní stěně – při jejím ořezu se srazí s ní (jinak by sklo viselo ve vzduchu).
+	for cw in cutaway_walls:
+		if cw["node"] == back_wall:
+			cw["extra"] = win_parts
 	# Stropní lampy (OmniLight3D, teplé světlo 2700 K).
 	for p in [Vector3(-4.0, 2.5, -2.0), Vector3(2.5, 2.5, -1.5), Vector3(4.0, 2.5, 2.8), Vector3(-4.7, 2.4, 3.0)]:
 		var l := OmniLight3D.new()
@@ -179,7 +191,27 @@ func _add_hinged_door(label: String, position: Vector3, yaw: float = 0.0) -> Nod
 	# Add to live scene only after the child is installed: AutoDoor._ready()
 	# immediately validates its HingedDoor child.
 	root.add_child(wrapper)
+	# Dveřní modul je 2 m úsek stěny (pilíře + nadpraží, 2,8 m) – ořezává se jako stěna.
+	var t := wrapper.transform
+	var a3: Vector3 = t * Vector3.ZERO
+	var b3: Vector3 = t * Vector3(2.0, 0.0, 0.0)
+	cutaway_walls.append({"node": wrapper, "a": Vector2(a3.x, a3.z), "b": Vector2(b3.x, b3.z), "h": 2.8, "extra": []})
 	return wrapper
+
+
+## Box stěny + záznam pro WallCutaway (úsečka podle delší vodorovné strany, h = horní hrana).
+func _wall_box(size: Vector3, pos: Vector3, m: Material) -> MeshInstance3D:
+	var mi := box(root, size, pos, m)
+	var a: Vector2
+	var b: Vector2
+	if size.x >= size.z:
+		a = Vector2(pos.x - size.x * 0.5, pos.z)
+		b = Vector2(pos.x + size.x * 0.5, pos.z)
+	else:
+		a = Vector2(pos.x, pos.z - size.z * 0.5)
+		b = Vector2(pos.x, pos.z + size.z * 0.5)
+	cutaway_walls.append({"node": mi, "a": a, "b": b, "h": pos.y + size.y * 0.5, "extra": []})
+	return mi
 
 
 ## Four separate bedrooms on an east annex and an open shared corridor.
@@ -190,7 +222,7 @@ func _build_eight_suite_rooms() -> void:
 	var trim_color := mat("annex_trim", Color(0.75, 0.71, 0.66), 0.6)
 	# Existing house right side is cut away, linking directly to this corridor.
 	box(root, Vector3(13.3, 0.20, 6.7), Vector3(12.7, -0.02, 1.36), floor_color)
-	box(root, Vector3(13.1, 2.6, 0.16), Vector3(12.7, 1.4, 4.63), wall_color)
+	_wall_box(Vector3(13.1, 2.6, 0.16), Vector3(12.7, 1.4, 4.63), wall_color)
 	box(root, Vector3(13.1, 0.65, 0.16), Vector3(12.7, 0.38, -1.95), wall_color)
 	for n in 4:
 		var start_x := 6.3 + float(n) * 3.2

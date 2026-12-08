@@ -28,7 +28,9 @@ Eight steps, each one complete and tested. Principles and details are in
 | 🟡 **C5** | Blender-authored meshes via LSX: 11 top styles, 8 bottoms, 7 shoe styles, dress and skin helpers, all 10 body morphs, seven PNG PBR materials. Active outfit selection works from character snapshot. Remaining: animation intersection polish, live commands and multiplayer wardrobe updates. | Test real mesh, texture, bind mapping and eventual live replication |
 | ⬜ **C6** | Editor I: in-engine preview, appearance tabs, instant sliders, basic and advanced modes, random with locks, neutral presets, undo/redo, cinematic muted UI, fallback for weak hardware | Slider timing, undo/redo through the UI, locks |
 | 🟡 **C7** | Editor II: identity, personality, story, templates, accessibility. ✅ Voice section (27 Oct 2026): pitch/timbre/tempo/roughness with live preview, own synthesized voice in conversations (`test_voice` 86) | Navigation without a mouse, hidden sensitive choices, share code from the UI |
-| ⬜ **C8** | Integration and audit: menu → editor → game, changing clothes in game, performance, sensitivity and input audit | End-to-end join test, spawn privacy, determinism across peers |
+| ✅ **C8a** (1 Dec 2026) | Main menu → character creator → game (offline, host, join with own character); spawn-data whitelist; launch config; return to menu from the game | `test_main_menu_flow` 102/102: end-to-end offline and real ENet join, spawn privacy, appearance determinism across 3 peers |
+| ✅ **C8b** (2 Dec 2026) | Menu polish: UI scale, keyboard/gamepad focus graph, edit the last character from the menu, threaded hair/clothing builds in the menu with the confirmation waiting for the preview, notice when a server with topics off strips private character parts | `test_main_menu_c8b` 87/87 |
+| ⬜ **C8 visual QA** | Render inspection of the menu and the creator (needs a GPU / windowed run – headless runs cannot capture them) | screenshot review |
 
 ## (a) Simulation core
 
@@ -39,9 +41,9 @@ Eight steps, each one complete and tested. Principles and details are in
   - ✅ Done: three-component anxiety, involuntary panic attacks with no lock-out, 7 coping strategies
     with trade-offs, exposure, intrusive thoughts, witnesses, depression (wanting, liking, vigour,
     burden).
-  - ⬜ Therapy and clinic, medication with side effects.
+  - ✅ Therapy as a process (6 Dec 2026) and a psychiatrist with medication and side effects (6 Dec 2026, evening). ⬜ The clinic as a place in the city.
   - ⬜ Stigma of depression.
-  - ⬜ Traumas and PTSD.
+  - ✅ Traumas and triggers (3 Dec 2026, `TraumaMemory`): story and in-play imprints, cues, intrusive memories, bad dreams, avoidance, grounding and recovery. ⬜ Place-bound triggers (rooms), therapy at a clinic.
   - ⬜ Personality disorders.
   - ⬜ Self-harm and eating disorders, only through emotions and consequences, hidden by default.
   - ⬜ Dialogue with narrowed choices.
@@ -89,7 +91,14 @@ Eight steps, each one complete and tested. Principles and details are in
   voting and emergency pause, chat, roster, spectator, late join.
 - ⬜ Lobby, a household per player, saving server state, reconnect.
 - ⬜ WebSocket for the web, packet limits, latency tests.
-- ⬜ PvP opt-out, showing server content settings to clients.
+- ✅ PvP consent and visible server rules (3 Dec 2026): per-player levels off / soft / open, server cap,
+  effective level = min(actor, target, cap), slander judged by its victim, 90 s delay before a recent attacker
+  can raise protection, held characters keep the level, AI respects it; clients get a strict public snapshot of
+  the server's content rules on join and on change (see [multiplayer.md](multiplayer.md)).
+- ✅ Proposals between players (4 Dec 2026): date, flirt, secret date and reconciliation towards another
+  player's character wait for that player's answer (yes / not yet / no, reciprocate / brush off / uncomfortable,
+  accept / refuse, refuse and block); silence is not a refusal; see [relationships.md](relationships.md).
+- ⬜ Rules snapshot inside the settings panel; NPC proposals to players through the same dialog.
 
 ## (e) Visuals
 
@@ -224,9 +233,57 @@ repository remain the source of truth. The web port's source is not part of this
 Character creation is the priority again until it is finished. Remaining runs, each one complete and tested:
 
 1. ✅ **C7b** personality and story section (distinct traits with budget and conflicts, aspirations, family, childhood, past jobs, hometown, backstory, optional hard experiences gated by content settings, honest effect explanations) — `tests/test_story_editor` 106/106.
-2. ⭐ **C6a** editor shell: tabs Body / Face / Skin / Hair / Clothing / Identity / Personality / Story, basic/advanced mode, keyboard and gamepad focus graph, UI scale.
-3. **C6b** preview: zoom body/face, day/night/interior light presets, poses, slider apply-time budget.
-4. **C6c** random character with locks, neutral presets, templates from the UI (file and share code).
-5. **C5-fin** clothing in play: outfit by situation, manual change in game, multiplayer replication, sleeve weight fix.
-6. **C7c** identity polish and aspirations as AI goals.
-7. **C8** integration (menu → editor → game, offline and multiplayer join) and sensitivity audit.
+2. ✅ **C6a** editor shell: tabs Body / Face / Skin / Hair / Clothing / Identity / Personality / Story shared by creator and editor, basic/advanced mode, keyboard and gamepad tab switching and 5 % slider steps, UI scale 0.8–1.6, 320 px layout — `tests/test_editor_shell` 84/84.
+3. ✅ **C6b** preview stage: studio/day/night/interior lights, still/idle/walk/phone/reading poses, smooth zoom body → face, yaw slider and drag, per-group slider apply budget — `tests/test_character_preview_stage` 126/126.
+4. ✅ **C6c** random character with locks (groups and single fields, private mind never randomised), neutral body/face-outline presets, templates from the UI (file and share code; look-only by default, mental health only on explicit opt-in) — `tests/test_character_toolbox` 79/79.
+5. ✅ **C5-fin** clothing in play (30 Nov 2026 evening): outfit by situation (sleep, sport, work shift, back to everyday by day), manual change in game (`dress_*`), depression can keep a character in pyjamas (never with the topics off), public `net_outfit` replication, save; test_outfit_situation. Still open from the original C5-fin list: sleeve-weight render QA and raised-arms / sitting poses in the preview.
+6. ✅ **C7c** identity polish + aspirations as AI goals (1 Dec 2026 morning): addressee tokens and pronouns in dialogue, nickname only from close characters, multi-word first names, live name-filter feedback with suggestions in the creator (incl. nickname), aspirations as bounded AI goals with guards against rewarding harmful actions, daily fulfilment and drift moodlets, career drive — `tests/test_identity_aspiration.tscn` 85/85.
+7. ⭐ **C8** (next run) integration (menu → editor → game, offline and multiplayer join) and sensitivity audit.
+
+## Update 2 Dec 2026 (evening)
+
+- ✅ **B5b rooms and daylight** (5 Dec 2026): `LotGrid.rooms_layout` (all doors closed, windows to the outside or a neighbouring room), daylight factor × sun, wall-aware appeal, *daylight* / *a whole day in the dark* moodlets with a small effect on depressive burden (capped by content settings), crowding, room info in buy mode (`scripts/world/room_atmosphere.gd`, `tests/test_room_atmosphere.tscn`). Next in B5: floors and wallpapers, lamps as artificial light.
+- ✅ **B5c artificial light** (7 Dec 2026): bought lamps with lumens, watts and colour temperature; illuminance per room; lamps switch on in occupied rooms at dusk; a power cut darkens the whole house; mild evening moodlets (dark evening, no power, bare bulb, cosy warm light); running cost on the energy bill; server-driven lamp state replicated to clients; built rooms count as indoors for indoor items (`tests/test_room_lighting.tscn` 94/94). Next in (b): floors and wallpaper, ceiling fittings, light switches / forgotten lights.
+- ✅ **B5a wall cutaway**: walls between the camera and the selected character (or the camera's focus point)
+  drop to 0.5 m; modes *Cut near character* / *Lowered* / *Full* (key C, Settings). Client-side presentation
+  only. All house walls are now full height. Open: render inspection, cutting long walls per segment.
+
+## Update 3 Dec 2026 (morning)
+
+- (a) Core: trauma and triggers (`scripts/sim/trauma_memory.gd`, `tests/test_trauma_memory.tscn` 107/107). Story
+  traumas from the character creator now have effects in play; strain in play can leave new imprints.
+- Next: place-bound triggers and a therapist at the clinic (city), the narrowed dialogue choices under anxiety,
+  render QA of the wall cutaway once Blender is reachable.
+
+
+## Update 4 Dec 2026 (evening)
+
+- ✅ (a) Core: **narrowed choices under anxiety** (`scripts/sim/choice_strain.gd`,
+  `tests/test_choice_strain.tscn` 75/75). Hard sentences stay visible and selectable but are marked in words; a
+  character may briefly freeze (never more than twice in a row); breaking up, withdrawing consent and seeking help
+  are always free. See [mental-health.md](mental-health.md).
+- Next: place-bound triggers (rooms), a therapist at the clinic (city), render QA of the wall cutaway once
+  Blender is reachable; in multiplayer the server rules in the Settings panel.
+- ✅ (a) Core: **place-bound triggers** (`scripts/world/places.gd`, `TraumaMemory` place, `tests/test_place_triggers.tscn`
+  66/66). In-play imprints remember the room where they arose; entering it is a weaker cue, calm returns habituate,
+  the planner prefers objects elsewhere (never a ban; critical needs first). Next: therapist/clinic once the city exists.
+
+## Update 6 Dec 2026 (morning)
+- ✅ (a) Core: **therapy as a process** (`scripts/sim/therapy.gd`, `scripts/sim/therapy_hooks.gd`,
+  `tests/test_therapy.tscn` 144/144). Public (waiting list, covered course) or private (fee) route, off-lot sessions
+  with a masked public label, therapeutic alliance with rupture and repair, focus-based homework, diminishing returns,
+  telling the household (support or stigma). See [mental-health.md](mental-health.md).
+- ✅ (a) Core: **psychiatrist and medication** (`scripts/sim/medication.gd`, `scripts/sim/medication_hooks.gd`,
+  `tests/test_medication.tscn` 188/188): booking, neutral off-lot visits, decisions from the actual state, onset over weeks,
+  personal response and switching, side effects and blunting, regularity and co-payments, abrupt stop vs. tapering,
+  calming tablets with tolerance, dependence, rebound and the alcohol danger; therapy appointments can be cancelled ahead.
+- Next: server rules in the Settings panel (d) or lamps, floors and wallpaper (b); the clinic as a place in the city.
+
+## Update 7 Dec 2026 (morning)
+- ✅ (d) Multiplayer: **server rules in the Settings panel** (`scripts/ui/settings_menu.gd`, `ServerRules` v2,
+  `NetSession._s2c_pvp_state`, `tests/test_settings_server_rules.tscn` 78/78). A "Server and players" section shows
+  who decides what (offline / hosting / client), the server's rules and the differences against your settings, notes
+  under each content option, a locked cap on clients, and your confirmed protection level with the countdown of the
+  delay after your own attack. See [multiplayer.md](multiplayer.md#server-rules-in-the-settings-panel-7-dec-2026).
+- Next: (b) lamps, floors and wallpaper (Blender assets); (a) the clinic as a place in the city; in (d) NPC proposals to
+  players through the same dialogue and persisting the PvP level of held characters across a server restart (H4b).
