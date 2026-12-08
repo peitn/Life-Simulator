@@ -135,7 +135,10 @@ static func _pose_sit(p: float) -> Dictionary:
 	var d := _base()
 	var breath := sin(TAU * p)
 	var lean := -0.15                          # pánev opřená dozadu
-	d["pos"] = Vector3(0.0, 0.60, 0.06)
+	# Kloub kyčle referenční postavy ~6 cm nad sedákem gauče (0,44 m); kotník pak vychází ~8 cm nad
+	# podlahou, takže _seat_foot_contact v SimVisual u referenčního těla nic nekoriguje a jiné
+	# délky nohou dorovná sám. (0,60 nechávalo postavu v náhledech bez korekce 10 cm nad sedákem.)
+	d["pos"] = Vector3(0.0, 0.50, 0.06)
 	d["hips"] = Vector3(lean, 0.0, 0.0)
 	d["spine"] = Vector3(0.05, 0.0, 0.0)
 	d["chest"] = Vector3(-0.012 * breath, 0.0, 0.0)

@@ -55,6 +55,7 @@ const RomanceScript := preload("res://scripts/sim/romance.gd")
 const InfidelityScript := preload("res://scripts/sim/infidelity.gd")
 const Gossip_G := preload("res://scripts/core/grammar_cs.gd")
 const SaveGame := preload("res://scripts/save/game_save.gd")
+const SavePaths := preload("res://scripts/save/save_paths.gd")
 const ClothingWardrobe := preload("res://scripts/assets/clothing_wardrobe.gd")
 const SimVisualScript := preload("res://scripts/sim/sim_visual.gd")
 const HairRigScript := preload("res://scripts/assets/hair_rig.gd")
@@ -209,8 +210,7 @@ func _ready() -> void:
 		launched_from_menu = bool(cfg.get("from_menu", false))
 	# Desktop/web gameplay gets the 8-adult challenge, but isolated headless
 	# tests retain their original 3-person baseline unless explicitly opted in.
-	_eight_household_enabled = bool(cfg.get("eight_member_household",
-		DisplayServer.get_name() != "headless" and not _test_mode))
+	_eight_household_enabled = eight_household_default(cfg, _test_mode)
 	if not household_override.is_empty():
 		_eight_household_enabled = false
 	# K1 kariéry: zapnuté ve skutečné hře (okno) i na dedikovaném serveru; izolované headless testy si je zapínají
@@ -366,7 +366,7 @@ func _ready() -> void:
 	# fixtures or overwrite the player's real user://saves.
 	# Independent save namespace avoids overwriting older three-person homes.
 	_save_manager = SaveGame.new(String(cfg.get("save_directory",
-		"user://saves_extreme8" if _eight_household_enabled else "user://saves")))
+		SAVE_DIR_EIGHT if _eight_household_enabled else SAVE_DIR_CLASSIC)))
 	_save_enabled = not net.is_networked() and bool(cfg.get("autosave", net_config.is_empty() and not _test_mode and DisplayServer.get_name() != "headless"))
 	if not net.is_networked() and bool(cfg.get("autoload", net_config.is_empty() and not _test_mode and DisplayServer.get_name() != "headless")):
 		var pending: Dictionary = _save_manager.load_slot("autosave")
@@ -492,6 +492,19 @@ func _prewarm_character_visual() -> float:
 	warm.queue_free()
 	prewarm_visual_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	return prewarm_visual_ms
+
+
+## Kam se ukládá offline domácnost: pravidlo žije v scripts/save/save_paths.gd (sdílí ho menu i svět).
+const SAVE_DIR_CLASSIC := SavePaths.SAVE_DIR_CLASSIC
+const SAVE_DIR_EIGHT := SavePaths.SAVE_DIR_EIGHT
+
+
+static func eight_household_default(cfg: Dictionary, test_mode: bool) -> bool:
+	return SavePaths.eight_household_default(cfg, test_mode)
+
+
+static func offline_save_directory(cfg: Dictionary, test_mode: bool) -> String:
+	return SavePaths.offline_save_directory(cfg, test_mode)
 
 
 func _config_from_args() -> Dictionary:
@@ -835,12 +848,30 @@ func server_save_now() -> Dictionary:
 ## Background garment builds are joined before the world goes away (no unfinished
 ## WorkerThreadPool tasks at engine teardown). Their queued results are simply not used.
 func _exit_tree() -> void:
+	# GameClock je autoload a tiká dál i po odchodu světa (návrat do menu): svět ani jeho postavy už jeho
+	# signály dostávat nesmí – mimo strom je `multiplayer` null a globální polohy neplatné (QA ChatGPT #665).
+	_detach_from_clock()
 	if _server_store != null:
 		server_save_now()
 	if ClothingWardrobe.async_load:
 		ClothingWardrobe.wait_for_builds()
 	# Totéž pro účesy (QA 11/2026): nevyzvednuté úlohy stavby vlasů zablokovaly ukončení procesu.
 	HairRigScript.wait_for_builds()
+
+
+func _detach_from_clock() -> void:
+	if clock == null or not is_instance_valid(clock):
+		return
+	var pairs := [[clock.time_advanced, _on_time_advanced], [clock.day_changed, _mark_autosave_day],
+		[clock.day_changed, _mark_server_autosave_day]]
+	for sim in sims:
+		if is_instance_valid(sim) and sim.has_method("sim_tick") and sim.get("_clock") == clock:
+			pairs.append([clock.time_advanced, sim.sim_tick])
+			pairs.append([clock.day_changed, sim._on_day_changed])
+	for pair in pairs:
+		var sig: Signal = pair[0]
+		if sig.is_connected(pair[1]):
+			sig.disconnect(pair[1])
 
 
 ## A window-close request is earlier than child teardown. Frequent interval/day
@@ -857,7 +888,9 @@ func _notification(what: int) -> void:
 
 ## Dynamika domácnosti běží jen tam, kde je autorita (offline / server); klient vidí výsledky.
 func _on_time_advanced(dm: float) -> void:
-	if dynamics == null:
+	# GameClock je autoload a tiká dál i ve chvíli, kdy svět opouští strom (návrat do menu): mimo strom
+	# je `multiplayer` null a simulace už nemá co počítat (QA ChatGPT #665).
+	if dynamics == null or not is_inside_tree():
 		return
 	# Klient, který se ještě připojuje (nebo už odpojil), nemá aktivní peer – is_server() by hlásil chybu.
 	var peer := multiplayer.multiplayer_peer

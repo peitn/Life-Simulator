@@ -540,10 +540,27 @@ func _test_bald_and_settings() -> void:
 	gs.set_value("crowd_detail", 0, false)
 	await wait_seconds(0.4)
 	check(v.lod_tier() == 2, "nízký detail: podíl 0,04 → stupeň 2")
+	gs.set_value("crowd_detail", 2, false)
+	# Volba v menu nastavení: ověřeno na skutečně postaveném menu, ne čtením zdrojového .gd
+	# (v exportu jsou skripty zkompilované a zdroj nemusí být čitelný – QA ChatGPT #665).
+	var sm := CanvasLayer.new()
+	sm.set_script(load("res://scripts/ui/settings_menu.gd"))
+	add_child(sm)
+	await get_tree().process_frame
+	var crowd := sm.find_child("CrowdDetail", true, false) as OptionButton
+	check(crowd != null and crowd.item_count == 3, "volba „Detail postav v dálce“ je v menu nastavení (3 stupně)")
+	var label_found := false
+	for l in sm.find_children("*", "Label", true, false):
+		if String((l as Label).text).begins_with("Detail postav v dálce"):
+			label_found = true
+	check(label_found, "volba má čitelný popisek")
+	if crowd != null:
+		crowd.select(0)
+		crowd.item_selected.emit(0)
+		check(int(gs.get_value("crowd_detail")) == 0, "výběr v menu mění nastavení crowd_detail")
+	sm.queue_free()
 	gs.set_value("crowd_detail", old, false)
 	gs.persist = old_persist
-	var menu_src := FileAccess.get_file_as_string("res://scripts/ui/settings_menu.gd")
-	check(menu_src.find("\"crowd_detail\"") >= 0 and menu_src.find("Detail postav v dálce") >= 0, "volba je v menu nastavení")
 	v.queue_free()
 	cam.queue_free()
 	cam = null

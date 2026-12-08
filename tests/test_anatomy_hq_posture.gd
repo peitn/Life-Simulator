@@ -40,11 +40,15 @@ func _run() -> void:
     visual.apply("sit",0.0,"spokojeny","test","Sezení")
     visual._anim.play("sit",0.0)
     visual._anim.seek(0.4,true)
+    var canonical_y: float=minf(_bone_world(visual,"foot_l").y,_bone_world(visual,"foot_r").y)
+    check(absf(canonical_y - 0.08) <= 0.05, "canonical seat clip keeps the reference ankle near the floor",str(canonical_y))
+    # Simulate a floating start (e.g. shorter morphed legs) and let the contact solver pull it down.
+    visual._body_pivot.position.y += 0.10
     var before_y: float=minf(_bone_world(visual,"foot_l").y,_bone_world(visual,"foot_r").y)
     for i in 36:
         visual._seat_foot_contact(1.0/60.0)
     var after_y: float=minf(_bone_world(visual,"foot_l").y,_bone_world(visual,"foot_r").y)
-    check(before_y > 0.14, "original floating seated ankle reproduced",str(before_y))
+    check(before_y > 0.14, "floating seated ankle reproduced",str(before_y))
     check(absf(after_y - 0.08) <= 0.015, "seated foot corrected to ~8 cm above ground (bone inside sole)",str(after_y))
     var stable:float=visual._body_pivot.position.y
     visual.apply("sit",0.0,"spokojeny","test","relax")

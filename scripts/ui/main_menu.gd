@@ -21,6 +21,7 @@ const Validator := preload("res://scripts/character/character_validator.gd")
 const CharacterCodec := preload("res://scripts/character/character_codec.gd")
 const CharacterData := preload("res://scripts/character/character_data.gd")
 const SaveGame := preload("res://scripts/save/game_save.gd")
+const SavePaths := preload("res://scripts/save/save_paths.gd")
 const Protocol := preload("res://scripts/net/net_protocol.gd")
 const CreatorPanel := preload("res://scripts/ui/character_creator_panel.gd")
 const SettingsMenu := preload("res://scripts/ui/settings_menu.gd")
@@ -57,8 +58,9 @@ const C_TEXT := Color(0.9, 0.89, 0.86)
 const C_DIM := Color(0.62, 0.63, 0.66)
 const C_WARN := Color(1.0, 0.78, 0.5)
 
-## Testy a nástroje: kam se ukládá (výchozí = skutečná hra) a co se stane při spuštění.
-var save_directory := "user://saves"
+## Testy a nástroje: kam se ukládá a co se stane při spuštění. Prázdné = stejné pravidlo jako svět
+## (SavePaths.offline_save_directory: domácnost osmi dospělých v okně → user://saves_extreme8, jinak user://saves).
+var save_directory := ""
 var last_character_path := LAST_CHARACTER_FILE
 ## Platný Callable → spuštění zavolá jen ho (testy). Jinak Main.launch_config + změna scény.
 var launch_hook: Callable = Callable()
@@ -147,8 +149,15 @@ func _enable_async_assets() -> void:
 
 # ---------------------------------------------------------------- stav
 
+## Složka offline uložení, kterou použije svět spuštěný z tohoto menu (Pokračovat i Nová hra).
+func effective_save_directory() -> String:
+	if save_directory != "":
+		return save_directory
+	return SavePaths.offline_save_directory(launch_overrides, OS.get_cmdline_user_args().has("--test"))
+
+
 func _detect_autosave() -> bool:
-	var sm = SaveGame.new(save_directory)
+	var sm = SaveGame.new(effective_save_directory())
 	return bool(sm.load_slot("autosave").get("ok", false))
 
 
@@ -997,11 +1006,12 @@ func _on_creator_closed(_created: bool) -> void:
 # ---------------------------------------------------------------- spuštění
 
 func _launch(cfg: Dictionary) -> void:
-	# Pokračovat / nová hra musí číst a ukládat tam, kde menu hledalo autosave.
-	if save_directory != "user://saves" and String(cfg.get("mode", "")) == "offline":
-		cfg["save_directory"] = save_directory
+	# Pokračovat / nová hra musí číst a ukládat tam, kde menu hledalo autosave – složka se předává
+	# vždy výslovně, aby ji svět neodvozoval znovu jinak (QA ChatGPT #665).
 	for k in launch_overrides:
 		cfg[k] = launch_overrides[k]
+	if String(cfg.get("mode", "")) == "offline":
+		cfg["save_directory"] = effective_save_directory()
 	cfg["from_menu"] = true
 	launch_requested.emit(cfg)
 	if launch_hook.is_valid():

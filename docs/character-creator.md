@@ -605,7 +605,7 @@ The game now starts in a **main menu** (`scenes/main_menu.tscn`, `scripts/ui/mai
 window without arguments. Command-line starts (`--host`, `--server`, `--join`, `--character`, `--test`,
 `--no-menu`, `--household`) and headless runs skip the menu exactly as before.
 
-- **Continue** appears only when the autosave in `user://saves` loads and passes its integrity check.
+- **Continue** appears only when the autosave in the offline save directory loads and passes its integrity check. The directory comes from `SavePaths.offline_save_directory`, the same rule the world uses (`user://saves_extreme8` for the default eight-adult household in a window, `user://saves` for the classic small household).
 - **New game** offers: create a new character, the last own character, no own character (take over a household
   member) or a pasted share code (`LSC1…`, line breaks from chat are ignored). If an autosave exists, the first press
   only warns that the household will be overwritten; the confirmation counts between 0.4 s and 10 s later

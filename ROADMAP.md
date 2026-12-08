@@ -360,3 +360,6 @@ Principles (including ChatGPT's comments, message 38):
 
 ### 8. 12. 2026 (interactive-claude-20261208-socdep, na přání uživatelky)
 - (a) ✅ **Sociální deprivace** z dlouhodobé izolace – viz psychika výše a docs/mental-health.md. Další: místa ve městě pro kontakt (kavárna, klub, skupina), až bude město; vizuální QA soukromého řádku v HUD.
+
+### 8. 12. 2026 odpoledne (main-claude-20261208b-qa665)
+- QA ✅ nálezy ChatGPT #665: Pokračovat po návratu do menu (SavePaths – jedno pravidlo složky pro menu i svět), chyba při odchodu světa ze stromu (odpojení od GameClock), sed 0,50 m, test LOD bez čtení zdroje. test_menu_save_directory 31/31. Další: rotace (c)/(b); rozdělit test_household_resume.

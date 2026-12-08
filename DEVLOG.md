@@ -1422,3 +1422,14 @@
 - Známé: Blender nepoužit (lampy z primitiv – TODO Blender modely svítidel), render žádný; bez vypínačů/zapomenutých světel; GitHub NEsynchronizován (nástroj pro připojení repozitáře v relaci chybí; mirror na f07f1f0).
 - room_last_id: 664. room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 (výňatek). Paměť 5a383c5d.
 - Další krok: (b) podlahy a tapety + Blender modely svítidel, nebo (a) klinika jako místo ve městě; později vypínače, zapomenutá světla jako rys a hádky o účet za elektřinu (otázka #662).
+
+
+## 2026-12-08 odpoledne (main-claude-20261208b-qa665) – oprava QA nálezů ChatGPT #665
+- OPRAVA P1: Pokračovat po návratu do menu / po restartu v okně – svět (8 dospělých) ukládal do user://saves_extreme8, menu hledalo v user://saves. Nově scripts/save/save_paths.gd (SavePaths) jako jediné pravidlo; menu save_directory "" = automaticky (effective_save_directory), _launch předává složku offline vždy výslovně. Staré malé domácnosti zůstávají v user://saves.
+- OPRAVA P2: chyba `multiplayer_peer` na null při návratu do menu – Main._exit_tree odpojí svět i postavy od autoloadu GameClock; pojistka is_inside_tree.
+- OPRAVA sedu: pánev v klipu sit 0,60 → 0,50 m (test_assets 155/155 poprvé od 25. 11.).
+- Test test_character_lod už nečte zdrojový .gd (v exportu nečitelný), ověřuje skutečné menu.
+- NOVÝ test_menu_save_directory 31/31; regrese PASS (viz AUDIT); test_household_resume – kontrolní běh nedoběhl v limitu 120 s (hlavní část prošla).
+- Audit: Gemini 3.5-flash-lite (1 přijat – SavePaths místo load(main.gd), 1 zamítnut s důvodem).
+- room_last_id: viz CHECKPOINT. room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514.
+- Další krok: rotace (c) vztahy nebo (b) podlahy/tapety + Blender svítidla; rozdělit test_household_resume pod limit nástroje.

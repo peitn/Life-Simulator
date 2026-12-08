@@ -743,3 +743,19 @@ game days alone vs. in a pair; GameSave to disk and back bit-for-bit with derive
 continuation, an old save without the key; no extra RNG draws; real ENet (dedicated server + 2 clients: the owner sees
 the private line, another player learns nothing, public spawn data clean, topics off on the server removes the line);
 performance (module step and action weight in microseconds).
+
+## Menu and world save directory (8 Dec 2026)
+
+`res://tests/test_menu_save_directory.tscn` (31 checks) covers ChatGPT QA #665. The offline save directory is decided by
+one rule, `scripts/save/save_paths.gd` (`SavePaths.offline_save_directory`): an explicit `save_directory` wins, otherwise
+the eight-adult household (default in a real window) uses `user://saves_extreme8` and the classic small household uses
+`user://saves`. The test checks the rule, that a menu without an explicit directory uses it and passes it to the world,
+an end-to-end eight-person household (New game, save, back to menu, Continue, the same residents), that old small
+households stay separate, and that a clock tick after the world has left the tree produces no engine or script error
+(caught with a `Logger`, with a control check that the logger really catches errors) and leaves no character connected
+to the `GameClock` autoload.
+
+Related fixes in the same run: the canonical `sit` clip puts the pelvis at 0.50 m (ankle about 8 cm above the floor, the
+target of SimVisual's foot-contact solver), so `test_assets` passes 155/155 again; `test_anatomy_hq_posture` simulates a
+floating start by offsetting the body pivot; `test_character_lod` verifies the "distant character detail" option on a
+built settings menu instead of reading the `.gd` source, which is not readable in an exported build.

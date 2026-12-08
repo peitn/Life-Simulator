@@ -287,3 +287,13 @@ Character creation is the priority again until it is finished. Remaining runs, e
   delay after your own attack. See [multiplayer.md](multiplayer.md#server-rules-in-the-settings-panel-7-dec-2026).
 - Next: (b) lamps, floors and wallpaper (Blender assets); (a) the clinic as a place in the city; in (d) NPC proposals to
   players through the same dialogue and persisting the PvP level of held characters across a server restart (H4b).
+
+## Update 8 Dec 2026
+- ✅ (a) Social deprivation from long isolation (see [mental-health.md](mental-health.md)).
+- ✅ QA fixes from the ChatGPT native-export pass (#665): **Continue** after returning to the menu now finds the
+  autosave (one save-directory rule in `scripts/save/save_paths.gd` shared by the menu and the world); leaving the world
+  no longer triggers a `multiplayer_peer` error (the world and its characters disconnect from the `GameClock` autoload);
+  the seated pelvis height is back at 0.50 m; the LOD test no longer reads script sources. New
+  `tests/test_menu_save_directory.tscn` 31/31.
+- Next: rotation to (c) relationships or (b) floors, wallpaper and Blender light fittings; split
+  `test_household_resume` so it fits the tool time limit.
