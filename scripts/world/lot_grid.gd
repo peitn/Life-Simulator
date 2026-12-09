@@ -50,10 +50,20 @@ extends RefCounted
 ## odstraní i její otvory (vratky podle stejného pravidla 24 h). Uzavřenou místnost lze postavit tak, že se dveře
 ## osadí dřív, než poslední stěna místnost uzavře.
 
+##
+## POVRCHY (B5d, 9. 12. 2026, formát v5): podlaha nebo povrch stěn pro celý region (místnost). Záznam drží jen
+## kotvu (buňku), druh, id, čas, cenu a vlhkost; region kotvy, plochu, cenu i nahrazení starého povrchu řeší
+## main.lot_apply_action přes RoomAtmosphere (autorita). Kotva musí ležet v mřížce na průchozí buňce. Když se
+## místnost přestavbou rozdělí, povrch zůstane v části s kotvou; když se spojí, platí nejnovější (vyšší fid) –
+## starší záznam zůstává uložený a po opětovném rozdělení zase platí. Vratka do 24 h plná, potom nic.
 const Catalog := preload("res://scripts/world/buy_catalog.gd")
 const WallGeometry := preload("res://scripts/world/build_wall_validation.gd")
+## B5d: katalog podlah a povrchů stěn (čistá data, bez závislosti na LotGrid).
+const SurfaceFinish := preload("res://scripts/world/surface_finish.gd")
 
-const VERSION := 4
+const VERSION := 5
+## B5d: nejvýš tolik povrchů (podlahy + stěny) na parcele.
+const MAX_FINISHES := 64
 const MAX_WALLS := 128
 const WALL_MIN_CELLS := 2
 const WALL_MAX_CELLS := 80
@@ -147,6 +157,11 @@ const REASON_TEXT := {
 	"lock_not_yours": "Tyhle dveře zamkl někdo jiný – klíč nemáš.",
 	"door_broken": "Dveře jsou vyražené – zámek nedrží, dokud je někdo neopraví.",
 	"lock_who": "Pro tuhle postavu zamknout nemůžeš.",
+	"finish_bad": "Tenhle povrch tu nejde.",
+	"finish_outside": "Podlahu a stěny jde předělat jen uvnitř – v domě nebo v postavené místnosti.",
+	"finish_limit": "Povrchů je na parcele moc.",
+	"finish_same": "Tohle tu už je.",
+	"unknown_fid": "Ten povrch už neexistuje.",
 }
 
 var origin := Vector2.ZERO
@@ -187,6 +202,10 @@ var next_wid := 1
 ## oid -> {"oid", "wid", "kind", "at", "built_at", "paid"} (B4).
 var openings: Dictionary = {}
 var next_oid := 1
+## B5d (formát v5): povrchy fid -> {fid, surface ("floor"|"wall"), id, cx, cz (kotva = buňka v regionu),
+## built_at, paid, damp}. Region kotvy určuje RoomAtmosphere (LotGrid místnosti nezná jménem).
+var finishes: Dictionary = {}
+var next_fid := 1
 ## Cache plných úseků stěn pro LotNav (klíč = revize + rozložení).
 var _seg_key := ""
 var _seg_cache: Dictionary = {}
@@ -1698,6 +1717,106 @@ func sorted_uids() -> Array:
 	return u
 
 
+# ---------------------------------------------------------------- B5d povrchy (jen autorita mění)
+
+func sorted_fids() -> Array:
+	var ks: Array = finishes.keys()
+	ks.sort()
+	return ks
+
+
+## Kotva povrchu: buňka v mřížce, kterou lze projít (ne zeď domu, strom, linka). "" = v pořádku.
+func check_finish_anchor(cx: Variant, cz: Variant) -> String:
+	if not _is_int(cx, 0, maxi(gw - 1, 0)) or not _is_int(cz, 0, maxi(gh - 1, 0)) or gw <= 0 or gh <= 0:
+		return "out_of_bounds"
+	var i := _idx(int(cx), int(cz))
+	if i < 0 or i >= _static.size() or not _room_passable(i):
+		return "blocked"
+	return ""
+
+
+## Střed buňky kotvy ve světě (x, z).
+func cell_center(cx: int, cz: int) -> Vector2:
+	return origin + Vector2(float(cx) + 0.5, float(cz) + 0.5) * CELL
+
+
+## Vratka povrchu: do 24 herních hodin plná cena (omyl), potom nic (materiál je odpad). Hodiny dozadu = starý.
+func finish_refund_value(fid: int, now: float) -> int:
+	if not finishes.has(fid):
+		return 0
+	var f: Dictionary = finishes[fid]
+	var age := _finite_time(now) - float(f["built_at"])
+	return int(f["paid"]) if age >= 0.0 and age <= REFUND_FULL_MINUTES else 0
+
+
+## Přidá povrch a ATOMICKY odstraní ty, které nahrazuje (replace_fids – stejný druh ve stejném regionu, určí
+## volající). Cenu určuje autorita z plochy regionu (nikdy klient). Peníze: vratky nahrazených se započtou
+## dřív, než se zkontroluje rozpočet; když nestačí, nezmění se nic.
+func add_finish(surface: Variant, id: Variant, cx: Variant, cz: Variant, price: int, replace_fids: Array, now: float, actor: String = "") -> Dictionary:
+	if typeof(surface) != TYPE_STRING or not SurfaceFinish.SURFACES.has(String(surface)) or not SurfaceFinish.has(surface, id):
+		return {"ok": false, "reason": "finish_bad"}
+	var why := check_finish_anchor(cx, cz)
+	if why != "":
+		return {"ok": false, "reason": why}
+	if price < 0 or price > SurfaceFinish.max_price(String(id)):
+		return {"ok": false, "reason": "finish_bad"}
+	var refund := 0
+	var gone: Array = []
+	for f in replace_fids:
+		if typeof(f) != TYPE_INT or not finishes.has(int(f)) or gone.has(int(f)):
+			return {"ok": false, "reason": "unknown_fid"}
+		if String(finishes[int(f)]["surface"]) != String(surface):
+			return {"ok": false, "reason": "finish_bad"}
+		refund += finish_refund_value(int(f), now)
+		gone.append(int(f))
+	if finishes.size() - gone.size() >= MAX_FINISHES:
+		return {"ok": false, "reason": "finish_limit"}
+	if price > funds + refund:
+		return {"ok": false, "reason": "funds"}
+	for f2 in gone:
+		finishes.erase(f2)
+	var fid := next_fid
+	next_fid += 1
+	finishes[fid] = {"fid": fid, "surface": String(surface), "id": String(id), "cx": int(cx), "cz": int(cz),
+		"built_at": _finite_time(now), "paid": price, "damp": 0.0}
+	funds = clampi(funds + refund - price, 0, MAX_FUNDS)
+	_log(now, "finish", String(id), refund - price, actor)
+	revision += 1
+	return {"ok": true, "reason": "", "fid": fid, "price": price, "refund": refund, "replaced": gone}
+
+
+## Odstraní povrch (místnost se vrátí k původní omítce / podlaze). Vratka podle finish_refund_value.
+func remove_finish(fid: Variant, now: float, actor: String = "") -> Dictionary:
+	if typeof(fid) != TYPE_INT or not finishes.has(int(fid)):
+		return {"ok": false, "reason": "unknown_fid"}
+	var refund := finish_refund_value(int(fid), now)
+	var f: Dictionary = finishes[int(fid)]
+	finishes.erase(int(fid))
+	funds = mini(funds + refund, MAX_FUNDS)
+	_log(now, "unfinish", String(f["id"]), refund, actor)
+	revision += 1
+	return {"ok": true, "reason": "", "refund": refund, "id": String(f["id"]), "surface": String(f["surface"])}
+
+
+## Autorita: nová vlhkost povrchu. Revize (a tím síťový snímek) se zvedne jen při změně pásma (sucho / vlhko /
+## plíseň) – hodinové drobné změny se neposílají. Vrací true, když se pásmo změnilo.
+func set_finish_damp(fid: int, damp: float) -> bool:
+	if not finishes.has(fid) or not is_finite(damp):
+		return false
+	var f: Dictionary = finishes[fid]
+	var before := SurfaceFinish.damp_band(float(f["damp"]))
+	f["damp"] = clampf(damp, 0.0, SurfaceFinish.DAMP_MAX)
+	var changed := SurfaceFinish.damp_band(float(f["damp"])) != before
+	if changed:
+		revision += 1
+	return changed
+
+
+static func _finish_record(f: Dictionary) -> Dictionary:
+	return {"fid": int(f["fid"]), "surface": String(f["surface"]), "id": String(f["id"]), "cx": int(f["cx"]),
+		"cz": int(f["cz"]), "built_at": float(f["built_at"]), "paid": int(f["paid"]), "damp": float(f["damp"])}
+
+
 # ---------------------------------------------------------------- B5b místnosti (atmosféra, denní světlo)
 
 ## B5b (5. 12. 2026): segmentace parcely na místnosti pro atmosféru a denní světlo. Místnost = souvislá
@@ -1897,9 +2016,12 @@ func to_dict() -> Dictionary:
 	var oarr: Array = []
 	for oid in sorted_oids():
 		oarr.append(_opening_record(openings[oid]))
+	var farr: Array = []
+	for fid in sorted_fids():
+		farr.append(_finish_record(finishes[fid]))
 	return {"version": VERSION, "funds": funds, "next_uid": next_uid, "items": arr,
 		"ledger": ledger.duplicate(true), "next_wid": next_wid, "walls": warr,
-		"next_oid": next_oid, "openings": oarr}
+		"next_oid": next_oid, "openings": oarr, "next_fid": next_fid, "finishes": farr}
 
 
 static func _opening_record(o: Dictionary) -> Dictionary:
@@ -2003,6 +2125,35 @@ static func validate_snapshot(d: Variant) -> String:
 				return "bad_lot_openings"
 			if not _is_num(o.get("built_at"), -1.0e12, 1.0e12) or not _is_int(o.get("paid"), 0, MAX_FUNDS):
 				return "bad_lot_openings"
+	# v4 povrchy neměl (migrace = parcela bez povrchů). Polohu kotvy ověří plan_restore proti mřížce.
+	if int(d["version"]) >= 5:
+		var why_f := _validate_finishes(d.get("finishes"), d.get("next_fid"))
+		if why_f != "":
+			return why_f
+	return ""
+
+
+## B5d: typy a rozsahy povrchů ve snímku (save). "" = v pořádku.
+static func _validate_finishes(fa: Variant, nf: Variant) -> String:
+	if not _is_int(nf, 1, 1000000000):
+		return "bad_lot_finishes"
+	if typeof(fa) != TYPE_ARRAY or (fa as Array).size() > MAX_FINISHES:
+		return "bad_lot_finishes"
+	var fseen := {}
+	for f in fa:
+		if typeof(f) != TYPE_DICTIONARY or (f as Dictionary).size() != 8:
+			return "bad_lot_finishes"
+		if not _is_int(f.get("fid"), 1, int(nf) - 1) or fseen.has(int(f["fid"])):
+			return "bad_lot_finishes"
+		fseen[int(f["fid"])] = true
+		if not SurfaceFinish.has(f.get("surface"), f.get("id")):
+			return "bad_lot_finishes"
+		if not _is_int(f.get("cx"), 0, 100000) or not _is_int(f.get("cz"), 0, 100000):
+			return "bad_lot_finishes"
+		if not _is_num(f.get("built_at"), -1.0e12, 1.0e12) or not _is_int(f.get("paid"), 0, MAX_FUNDS):
+			return "bad_lot_finishes"
+		if not _is_num(f.get("damp"), 0.0, SurfaceFinish.DAMP_MAX):
+			return "bad_lot_finishes"
 	return ""
 
 
@@ -2057,6 +2208,20 @@ func plan_restore(d: Variant) -> Dictionary:
 			tmp.openings[orec["oid"]] = orec
 			kept_openings.append(orec)
 		tmp.rebuild()
+	# B5d: povrchy – kotva musí ležet v mřížce na průchozí buňce (jiný dům / přestavba = vyřadit a vrátit,
+	# vratka nejvýš v maximální ceně povrchu – upravený save nesmí „tisknout“ peníze).
+	var kept_finishes: Array = []
+	var dropped_finishes := 0
+	if int(d["version"]) >= 5:
+		var farr: Array = (d["finishes"] as Array).duplicate(true)
+		farr.sort_custom(func(a, b): return int(a["fid"]) < int(b["fid"]))
+		for f in farr:
+			var frec := _finish_record(f)
+			if tmp.check_finish_anchor(frec["cx"], frec["cz"]) != "":
+				dropped_finishes += 1
+				refund += mini(int(frec["paid"]), SurfaceFinish.max_price(String(frec["id"])))
+				continue
+			kept_finishes.append(frec)
 	var arr: Array = (d["items"] as Array).duplicate(true)
 	arr.sort_custom(func(a, b): return int(a["uid"]) < int(b["uid"]))
 	var kept: Array = []
@@ -2072,9 +2237,10 @@ func plan_restore(d: Variant) -> Dictionary:
 		tmp.items[rec["uid"]] = rec
 		tmp._stamp(rec)
 		kept.append(rec)
-	return {"ok": true, "reason": "", "kept": kept, "dropped": dropped + dropped_walls + dropped_openings, "refund": refund,
-		"kept_walls": kept_walls, "dropped_walls": dropped_walls,
-		"kept_openings": kept_openings, "dropped_openings": dropped_openings}
+	return {"ok": true, "reason": "", "kept": kept, "dropped": dropped + dropped_walls + dropped_openings + dropped_finishes,
+		"refund": refund, "kept_walls": kept_walls, "dropped_walls": dropped_walls,
+		"kept_openings": kept_openings, "dropped_openings": dropped_openings,
+		"kept_finishes": kept_finishes, "dropped_finishes": dropped_finishes}
 
 
 ## Obnoví stav ze snímku (po validaci). Vrací výsledek plan_restore.
@@ -2095,6 +2261,11 @@ func from_dict(d: Variant, now: float = 0.0) -> Dictionary:
 	for orec in plan["kept_openings"]:
 		openings[int(orec["oid"])] = orec
 		next_oid = maxi(next_oid, int(orec["oid"]) + 1)
+	finishes.clear()
+	next_fid = int(d.get("next_fid", 1)) if int(d["version"]) >= 5 else 1
+	for frec in plan["kept_finishes"]:
+		finishes[int(frec["fid"])] = frec
+		next_fid = maxi(next_fid, int(frec["fid"]) + 1)
 	next_uid = int(d["next_uid"])
 	funds = clampi(int(d["funds"]) + int(plan["refund"]), 0, MAX_FUNDS)
 	ledger = []
@@ -2116,6 +2287,8 @@ func reset() -> void:
 	next_wid = 1
 	openings.clear()
 	next_oid = 1
+	finishes.clear()
+	next_fid = 1
 	funds = START_FUNDS
 	ledger.clear()
 	revision += 1
@@ -2141,7 +2314,13 @@ func public_snapshot() -> Dictionary:
 		var o: Dictionary = openings[oid]
 		oarr.append([int(oid), int(o["wid"]), String(o["kind"]), int(o["at"]), float(o["built_at"]), int(o["paid"]),
 			String(o.get("lock", ""))])
-	return {"v": VERSION, "rev": revision, "funds": funds, "items": arr, "walls": warr, "open": oarr}
+	# B5d: povrchy včetně vlhkosti (plíseň je vidět; kdo co zaplatil vidí stejně jako u nábytku).
+	var farr: Array = []
+	for fid in sorted_fids():
+		var f: Dictionary = finishes[fid]
+		farr.append([int(fid), String(f["surface"]), String(f["id"]), int(f["cx"]), int(f["cz"]), float(f["built_at"]),
+			int(f["paid"]), float(f["damp"])])
+	return {"v": VERSION, "rev": revision, "funds": funds, "items": arr, "walls": warr, "open": oarr, "fin": farr}
 
 
 ## Klient: převezme snímek od serveru. Sanitizuje typy a rozsahy (server je autorita, ale paket může být
@@ -2242,9 +2421,32 @@ func apply_public(s: Variant) -> bool:
 				return false
 		oout[int(e[0])] = {"oid": int(e[0]), "wid": int(e[1]), "kind": String(e[2]), "at": int(e[3]),
 			"built_at": float(e[4]), "paid": int(e[5]), "lock": lk}
+	# B5d (v5): povrchy – typy, katalog, kotva v mřížce, vlhkost v mezích (podvržený paket nic nezmění).
+	var fout := {}
+	if int(s["v"]) >= 5:
+		var fv: Variant = s.get("fin", [])
+		if typeof(fv) != TYPE_ARRAY or (fv as Array).size() > MAX_FINISHES:
+			return false
+		for e in fv:
+			if typeof(e) != TYPE_ARRAY or (e as Array).size() != 8:
+				return false
+			if not _is_int(e[0], 1, 1000000000) or fout.has(int(e[0])):
+				return false
+			if not SurfaceFinish.has(e[1], e[2]):
+				return false
+			if not _is_int(e[3], 0, gw - 1) or not _is_int(e[4], 0, gh - 1):
+				return false
+			if not _is_num(e[5], -1.0e12, 1.0e12) or not _is_int(e[6], 0, MAX_FUNDS) or not _is_num(e[7], 0.0, SurfaceFinish.DAMP_MAX):
+				return false
+			fout[int(e[0])] = {"fid": int(e[0]), "surface": String(e[1]), "id": String(e[2]), "cx": int(e[3]),
+				"cz": int(e[4]), "built_at": float(e[5]), "paid": int(e[6]), "damp": float(e[7])}
 	items = out
 	walls = wout
 	openings = oout
+	finishes = fout
+	next_fid = 1
+	for k in finishes:
+		next_fid = maxi(next_fid, int(k) + 1)
 	next_oid = 1
 	for k in openings:
 		next_oid = maxi(next_oid, int(k) + 1)

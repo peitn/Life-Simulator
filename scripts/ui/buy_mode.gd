@@ -9,12 +9,17 @@ extends CanvasLayer
 ## (osový zámek podle delšího směru), puštění = postavit; klik na stěnu = vybrat, Delete = zbourat.
 ## Nástroj Dveře/Okno (B4, 23. 11. 2026): V = dveře, O = okno, Shift+O = široké okno; najeď myší na zeď
 ## (duch otvoru se přichytí na mřížku podél zdi), klik = osadit; klik na otvor = vybrat, Delete = vybourat a zazdít.
+## Nástroj Povrchy (B5d, 9. 12. 2026): F nebo tlačítko „Povrchy“; vyber podlahu nebo povrch stěn a klikni do místnosti
+## (dům, koupelna, postavená místnost) – celý region dostane nový povrch; Shift+klik vrátí původní stav té plochy.
+## Náhled ukazuje místnost, plochu, cenu a vratku za nahrazený povrch (rozhoduje server).
 ## UI NIKDY nemění LotGrid samo: posílá požadavek main.request_lot_action (offline/host hned, klient RPC);
 ## lokální LotGrid.check slouží jen pro náhled – rozhoduje server.
 ## Offline se při otevření hra pozastaví (jako při zařizování bytu) a při zavření se vrátí rychlost.
 
 const LotGrid := preload("res://scripts/world/lot_grid.gd")
 const Catalog := preload("res://scripts/world/buy_catalog.gd")
+const SurfaceFinish := preload("res://scripts/world/surface_finish.gd")
+const RA := preload("res://scripts/world/room_atmosphere.gd")
 
 const PANEL_W := 340
 const C_BG := Color(0.06, 0.065, 0.075, 0.9)
@@ -58,6 +63,16 @@ var _open_btns := {}
 var _open_box: VBoxContainer
 var _open_label: Label
 var _lock_box: HBoxContainer
+## Nástroj Povrchy (B5d): vybraný povrch, buňka pod myší a poslední nabídka (main.finish_quote).
+var finish_tool := false
+var finish_id := ""
+var finish_cell := Vector2i(-1, -1)
+var finish_q: Dictionary = {}
+var _finish_btn: Button
+var _finish_box: VBoxContainer
+var _finish_cache_key := ""
+var _finish_ghost: MeshInstance3D
+var _finish_mat: StandardMaterial3D
 
 var _root: Control
 var _funds: Label
@@ -96,6 +111,8 @@ func close() -> void:
 		_wall_ghost.queue_free()
 	if _open_ghost != null and is_instance_valid(_open_ghost):
 		_open_ghost.queue_free()
+	if _finish_ghost != null and is_instance_valid(_finish_ghost):
+		_finish_ghost.queue_free()
 	if main != null:
 		main.buy_mode = null
 	queue_free()
@@ -190,6 +207,34 @@ func _build_ui() -> void:
 		ob.toggled.connect(func(on: bool): set_open_tool(k if on else ""))
 		orow.add_child(ob)
 		_open_btns[k] = ob
+	# B5d: povrchy – podlahy a stěny pro celou místnost.
+	_finish_btn = Button.new()
+	_finish_btn.name = "FinishTool"
+	_finish_btn.toggle_mode = true
+	_finish_btn.text = "Povrchy – podlahy a stěny (F)"
+	_finish_btn.tooltip_text = "Vyber povrch a klikni do místnosti. Shift+klik vrátí původní. Do 24 hodin celá cena zpět."
+	_finish_btn.toggled.connect(set_finish_tool)
+	v.add_child(_finish_btn)
+	_finish_box = VBoxContainer.new()
+	_finish_box.name = "FinishList"
+	_finish_box.visible = false
+	v.add_child(_finish_box)
+	for surface in SurfaceFinish.SURFACES:
+		_finish_box.add_child(_label(String(SurfaceFinish.SURFACE_NAMES[surface]), 15, C_ACCENT))
+		var grid := HFlowContainer.new()
+		grid.custom_minimum_size = Vector2(PANEL_W - 20, 0)
+		_finish_box.add_child(grid)
+		for fid in SurfaceFinish.ids(surface):
+			var sp := SurfaceFinish.get_spec(fid)
+			var fb := Button.new()
+			fb.name = "Finish_" + String(fid)
+			fb.toggle_mode = true
+			fb.focus_mode = Control.FOCUS_ALL
+			fb.text = "%s · %s/m²" % [String(sp["name"]), _price(int(sp["per_m2"]))]
+			fb.tooltip_text = "%s\nAtmosféra %+d · %s" % [String(sp["desc"]), int(sp["appeal"]),
+				"odolné vlhku" if float(sp["damp"]) <= 0.1 else ("ve vlhku plesniví" if float(sp["damp"]) >= 0.6 else "ve vlhku časem plesniví")]
+			fb.pressed.connect(pick_finish.bind(String(fid)))
+			grid.add_child(fb)
 	_desc = _label("Vyber věc a postav ji na parcelu.", 15, C_DIM)
 	_desc.custom_minimum_size = Vector2(PANEL_W - 20, 0)
 	v.add_child(_desc)
@@ -255,7 +300,7 @@ func _build_ui() -> void:
 	_status = _label("", 15, Color(0.95, 0.55, 0.45))
 	_status.custom_minimum_size = Vector2(PANEL_W - 20, 0)
 	v.add_child(_status)
-	v.add_child(_label("Myš/Enter postavit · R otočit · klik na věc vybrat · Del prodat · M přesunout · T zeď · V dveře · O okno · L zámek · K vyrazit · Esc zavřít", 13, C_DIM))
+	v.add_child(_label("Myš/Enter postavit · R otočit · klik na věc vybrat · Del prodat · M přesunout · T zeď · V dveře · O okno · F povrchy · L zámek · K vyrazit · Esc zavřít", 13, C_DIM))
 
 
 func _select_category(c: String) -> void:
@@ -365,6 +410,8 @@ func _refresh() -> void:
 
 
 func pick_item(id: String) -> void:
+	if finish_tool:
+		set_finish_tool(false)
 	if wall_tool:
 		set_wall_tool(false)
 	if open_kind != "":
@@ -419,6 +466,17 @@ func _build_ghost() -> void:
 	_open_ghost.visible = false
 	if main != null:
 		main.add_child(_open_ghost)
+	_finish_mat = _ghost_mat.duplicate()
+	_finish_ghost = MeshInstance3D.new()
+	_finish_ghost.name = "FinishGhost"
+	var fgm := BoxMesh.new()
+	fgm.size = Vector3(0.5, 0.02, 0.5)
+	_finish_ghost.mesh = fgm
+	_finish_ghost.material_override = _finish_mat
+	_finish_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_finish_ghost.visible = false
+	if main != null:
+		main.add_child(_finish_ghost)
 
 
 func _ghost_item() -> String:
@@ -447,6 +505,13 @@ func _mouse_ground() -> Variant:
 
 func _process(_delta: float) -> void:
 	if main == null or main.lot == null:
+		return
+	if finish_tool:
+		_ghost.visible = false
+		var fg: Variant = _mouse_ground()
+		if fg != null:
+			aim_finish(fg)
+		update_finish_preview()
 		return
 	if open_kind != "":
 		_ghost.visible = false
@@ -537,6 +602,8 @@ func place_ghost() -> void:
 func set_wall_tool(on: bool) -> void:
 	if on and open_kind != "":
 		set_open_tool("")
+	if on and finish_tool:
+		set_finish_tool(false)
 	wall_tool = on
 	wall_dragging = false
 	if _wall_btn != null and _wall_btn.button_pressed != on:
@@ -623,6 +690,121 @@ func place_wall() -> void:
 	update_wall_ghost()
 
 
+# ---------------------------------------------------------------- nástroj Povrchy (B5d)
+
+func set_finish_tool(on: bool) -> void:
+	if on:
+		if wall_tool:
+			set_wall_tool(false)
+		if open_kind != "":
+			set_open_tool("")
+		selected_id = ""
+		moving_uid = 0
+		selected_uid = 0
+		_desc.text = "Povrchy: vyber podlahu nebo stěny a klikni do místnosti. Platí pro celou místnost. Shift+klik vrátí původní."
+	else:
+		finish_id = ""
+		finish_q = {}
+		_status.text = ""
+		_status.add_theme_color_override("font_color", Color(0.95, 0.55, 0.45))
+	finish_tool = on
+	if _finish_btn != null and _finish_btn.button_pressed != on:
+		_finish_btn.set_pressed_no_signal(on)
+	if _finish_box != null:
+		_finish_box.visible = on
+	_mark_finish_buttons()
+	update_finish_preview()
+
+
+func pick_finish(id: String) -> void:
+	if SurfaceFinish.surface_of(id) == "":
+		return
+	if not finish_tool:
+		set_finish_tool(true)
+	finish_id = id
+	_finish_cache_key = ""
+	var sp := SurfaceFinish.get_spec(id)
+	_desc.text = "%s – %s" % [String(sp["name"]), String(sp["desc"])]
+	_mark_finish_buttons()
+	update_finish_preview()
+
+
+func _mark_finish_buttons() -> void:
+	if _finish_box == null:
+		return
+	for b in _finish_box.find_children("Finish_*", "Button", true, false):
+		(b as Button).set_pressed_no_signal(String(b.name) == "Finish_" + finish_id)
+
+
+## Zaměří buňku pod myší (kotva povrchu).
+func aim_finish(p: Vector2) -> void:
+	if main == null or main.lot == null:
+		return
+	finish_cell = main.lot.cell_of_world(p)
+
+
+## Náhled: místnost, plocha, cena, vratka (main.finish_quote – stejná funkce jako na serveru).
+func update_finish_preview() -> void:
+	if _finish_ghost == null:
+		return
+	if not finish_tool or finish_id == "" or main == null or main.lot == null or not main.has_method("finish_quote"):
+		_finish_ghost.visible = false
+		return
+	var surface := SurfaceFinish.surface_of(finish_id)
+	var key := "%s|%d,%d|%d|%d" % [finish_id, finish_cell.x, finish_cell.y, int(main.lot.revision), int(main.lot.funds)]
+	if key != _finish_cache_key:
+		_finish_cache_key = key
+		finish_q = main.finish_quote(surface, finish_id, finish_cell.x, finish_cell.y)
+	last_reason = String(finish_q.get("reason", "finish_bad"))
+	var c: Vector2 = main.lot.cell_center(finish_cell.x, finish_cell.y)
+	_finish_ghost.position = Vector3(c.x, 0.13, c.y)
+	_finish_ghost.visible = finish_cell.x >= 0
+	_finish_mat.albedo_color = C_OK if last_reason == "" else C_BAD
+	if last_reason == "" or last_reason == "funds":
+		var where := String(finish_q.get("label", ""))
+		if where == "":
+			where = "místnost"
+		var txt := "%s · %s %s m² · %s" % [where, "podlaha" if surface == "floor" else "stěny",
+			str(snappedf(float(finish_q.get("m2", 0.0)), 0.5)).trim_suffix(".0"), _price(int(finish_q.get("price", 0)))]
+		if int(finish_q.get("refund", 0)) > 0:
+			txt += " (za starý zpět %s)" % _price(int(finish_q["refund"]))
+		if last_reason == "funds":
+			txt += " – " + String(LotGrid.REASON_TEXT["funds"])
+		_status.text = txt
+		_status.add_theme_color_override("font_color", C_TEXT if last_reason == "" else Color(0.95, 0.55, 0.45))
+	else:
+		_status.text = String(LotGrid.REASON_TEXT.get(last_reason, ""))
+		_status.add_theme_color_override("font_color", Color(0.95, 0.55, 0.45))
+
+
+func place_finish() -> void:
+	if main == null or not finish_tool or finish_id == "":
+		return
+	_finish_cache_key = ""
+	update_finish_preview()
+	if last_reason != "":
+		if main.hud != null:
+			main.hud.show_notice(String(LotGrid.REASON_TEXT.get(last_reason, "Tohle nejde.")))
+		return
+	main.request_lot_action("finish", [SurfaceFinish.surface_of(finish_id), finish_id, finish_cell.x, finish_cell.y])
+
+
+## Shift+klik: vrátit původní stav plochy (druh podle vybraného povrchu, jinak podlaha) v místnosti pod myší.
+func remove_finish_here() -> void:
+	if main == null or main.lot == null or finish_cell.x < 0:
+		return
+	var surface := SurfaceFinish.surface_of(finish_id) if finish_id != "" else "floor"
+	if main.lot.check_finish_anchor(finish_cell.x, finish_cell.y) != "":
+		return
+	var t: Dictionary = RA.finish_targets(main.lot, bool(main.get("_eight_household_enabled")), surface, finish_cell.x, finish_cell.y)
+	var fids: Array = t["fids"]
+	if fids.is_empty():
+		if main.hud != null:
+			main.hud.show_notice("Tady není co vracet.")
+		return
+	main.request_lot_action("unfinish", [int(fids[fids.size() - 1])])
+
+
 # ---------------------------------------------------------------- nástroj Dveře/Okno (B4)
 
 ## kind = druh z LotGrid.OPENINGS, "" = vypnout.
@@ -631,6 +813,8 @@ func set_open_tool(kind: String) -> void:
 		kind = ""
 	if kind != "" and wall_tool:
 		set_wall_tool(false)
+	if kind != "" and finish_tool:
+		set_finish_tool(false)
 	open_kind = kind
 	open_target = {}
 	for k in _open_btns:
@@ -820,6 +1004,19 @@ func _over_panel() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if finish_tool and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if _over_panel():
+			return
+		if not event.pressed:
+			var fg: Variant = _mouse_ground()
+			if fg != null:
+				aim_finish(fg)
+			if event.shift_pressed:
+				remove_finish_here()
+			else:
+				place_finish()
+		get_viewport().set_input_as_handled()
+		return
 	if open_kind != "" and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if _over_panel():
 			return
@@ -875,6 +1072,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					sell_selected()
 			KEY_T:
 				set_wall_tool(not wall_tool)
+			KEY_F:
+				set_finish_tool(not finish_tool)
 			KEY_V:
 				set_open_tool("" if open_kind == "door" else "door")
 			KEY_L:
@@ -898,6 +1097,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					set_wall_tool(false)
 				elif open_kind != "":
 					set_open_tool("")
+				elif finish_tool:
+					set_finish_tool(false)
 				elif selected_id != "" or moving_uid != 0:
 					selected_id = ""
 					moving_uid = 0

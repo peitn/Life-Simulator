@@ -156,7 +156,8 @@ Principles (including ChatGPT's comments, message 38):
 - ✅ B5a (2. 12. 2026): ořez stěn kamerou – WallCutaway (Ořez u postavy / Snížené / Plné, klávesa C), plné stěny domu, test 124/124. Otevřené: render QA (Blender 503), ořez dlouhých stěn po úsecích.
 - ✅ B5b (5. 12. 2026 večer): místnosti (LotGrid.rooms_layout – všechny dveře zavřené, okna ven/do vedlejší místnosti), denní světlo DF × slunce, atmosféra se stíněním zdí, „Denní světlo“ / „Celý den v šeru“ (mírný vliv na depresivní zátěž, strop podle nastavení obsahu), natěsnání, info o místnosti v režimu nákupu; test_room_atmosphere 80/80.
 - ✅ B5c (7. 12. 2026 večer): umělé světlo – lampy s lm/W/K, osvětlenost místností, spínání podle obsazení, odpojený proud = tma, večerní nálady, spotřeba v účtu za energii, stav lamp ze serveru v MP; postavená místnost = „uvnitř“ pro vnitřní vybavení. test_room_lighting 94/94.
-- ⬜ B5: podlahy a tapety, Blender assety pro styly katalogu (i svítidla), opotřebení a rozbití věcí; vypínače a zapomenutá světla, stropní světla postavených místností, orientace oken.
+- ✅ B5d (9. 12. 2026 ráno): podlahy a povrchy stěn – 5 podlah + 6 povrchů stěn na celý region (LotGrid v5, kotva, nejnovější vyhrává při spojení), cena za m² jen na serveru, plošná atmosféra, odrazivost stěn → luxy lamp i denní světlo, vlhkost a plíseň v mokrých místnostech (strhnout zdarma / vyměnit), procedurální PBR textury, obklady napojené na ořez stěn, nástroj F v režimu nákupu, MP snímek. test_surface_finish 117/117.
+- ⬜ B5: Blender assety pro styly katalogu (i svítidla), opotřebení a rozbití věcí; vypínače a zapomenutá světla, stropní světla postavených místností, orientace oken; akce „vydrhnout plíseň“, kroky/hluk podle podlahy, obklad stěn přístavby, osvětlenost v užitku AI (čtení/vaření potmě – Grok #679).
 - ⬜ City with districts (including more dangerous ones), bar, gambling hall, pawnshop, therapist/clinic, job centre.
 
 ## (c) Relationships and NPCs
@@ -366,3 +367,6 @@ Principles (including ChatGPT's comments, message 38):
 
 ### 8. 12. 2026 večer (main-claude-20261208c-disclosure)
 - (c) ✅ **„Kdo co ví“ – coming out** (Disclosure + DisclosureHooks, test_disclosure 105/105): fasety jen z identity, graf kdo ví (self / doslech / výchozí), reakce přijetí / potřebuju čas / odmítnutí s pozdějším usazením a změknutím, postava jiného hráče jen vyslechne, vyzrazení jako zrada, zátěž skrývání, AI 1× za 3 dny jen k blízkým bez očekávaného odmítnutí, soukromé řádky, save v1. Další: rotace (b) podlahy/tapety + Blender svítidla, nebo (d)/(e).
+
+### 9. 12. 2026 ráno (main-claude-20261209a-finishes)
+- (b) ✅ **B5d podlahy a povrchy stěn** – viz (b). Další krok: rotace (d) multiplayer nebo (e) vizuál (vizuální QA povrchů v okně, Blender svítidla); v (c) přepínač obsahu „předsudky“ a ENet test coming outu.

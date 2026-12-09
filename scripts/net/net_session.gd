@@ -786,7 +786,9 @@ func _c2s_proposal_unmute(actor_node: Variant) -> void:
 ## Rate limit nákupů na hráče: [kapacita, doplnění za s].
 const LOT_BUCKET := [4.0, 1.0]
 const LotGridScript := preload("res://scripts/world/lot_grid.gd")
-const LOT_KINDS := ["buy", "sell", "move", "wall", "unwall", "open", "unopen", "lock", "force", "repair"]
+const LOT_KINDS := ["buy", "sell", "move", "wall", "unwall", "open", "unopen", "lock", "force", "repair", "finish", "unfinish"]
+## B5d: katalog povrchů (validace id od klienta).
+const SurfaceFinishScript := preload("res://scripts/world/surface_finish.gd")
 ## B4b-3: důvody odmítnutí vyražení / opravy dveří (texty pro hráče).
 const PrivacyHooksScript := preload("res://scripts/sim/privacy_hooks.gd")
 const DoorPrivacyScript := preload("res://scripts/sim/door_privacy.gd")
@@ -846,7 +848,7 @@ func handle_lot_action(id: int, kind: Variant, args: Variant) -> String:
 		return "Neplatný požadavek."
 	var a: Array = args
 	var k := String(kind)
-	var want := 1 if k in ["sell", "unwall", "unopen", "force", "repair"] else (3 if k == "open" else (2 if k == "lock" else 4))
+	var want := 1 if k in ["sell", "unwall", "unopen", "force", "repair", "unfinish"] else (3 if k == "open" else (2 if k == "lock" else 4))
 	if a.size() != want:
 		stats["rejected"] += 1
 		return "Neplatný požadavek."
@@ -875,6 +877,13 @@ func handle_lot_action(id: int, kind: Variant, args: Variant) -> String:
 				or not LotGridScript.OPENINGS.has(String(a[1])) or not Protocol.valid_int(a[2], 0, LotGridScript.WALL_MAX_CELLS):
 			stats["rejected"] += 1
 			return "Neplatný požadavek."
+	elif k == "finish":
+		# Povrch (B5d): [druh, id z katalogu, cx, cz] – kotva v mřížce. Cenu a region určí autorita (klient nic).
+		if typeof(a[0]) != TYPE_STRING or String(a[0]).length() > 8 or not SurfaceFinishScript.SURFACES.has(String(a[0])) \
+				or not SurfaceFinishScript.has(a[0], a[1]) \
+				or not Protocol.valid_int(a[2], 0, int(world.lot.gw) - 1) or not Protocol.valid_int(a[3], 0, int(world.lot.gh) - 1):
+			stats["rejected"] += 1
+			return "Neplatný požadavek."
 	elif k == "lock":
 		# Zámek dveří (B4b): [oid, zámek]. Zámek = "", "*" nebo platné jméno uzlu postavy (bez řídicích/bidi znaků).
 		if not Protocol.valid_int(a[0], 1, 1000000000) or not LotGridScript.valid_lock(a[1]):
@@ -899,7 +908,8 @@ func handle_lot_action(id: int, kind: Variant, args: Variant) -> String:
 			stats["rejected"] += 1
 			return String(LotGridScript.REASON_TEXT["lock_not_yours"])
 	# Osazení i vybourání otvoru jde přes stejný přísný limit jako stěny (vybourání dveří spouští BFS).
-	if (k == "open" or k == "unopen" or k == "lock" or k == "force" or k == "repair") and mode != Mode.OFFLINE:
+	# B5d: povrch prochází regiony a buňky místnosti → stejný přísný limit.
+	if (k == "open" or k == "unopen" or k == "lock" or k == "force" or k == "repair" or k == "finish" or k == "unfinish") and mode != Mode.OFFLINE:
 		var onow := _now()
 		if not _wall_limiters.has(id):
 			_wall_limiters[id] = Protocol.RateLimiter.new(WALL_BUCKET[0], WALL_BUCKET[1], onow)
@@ -907,7 +917,7 @@ func handle_lot_action(id: int, kind: Variant, args: Variant) -> String:
 			stats["rejected"] += 1
 			return "Pomaleji – zedník nestíhá."
 	# Souřadnice jen uvnitř mřížky parcely (audit Gemini: zbytečné výpočty pro nesmyslné hodnoty).
-	if want == 4 and k != "wall" and (not Protocol.valid_int(a[1], 0, int(world.lot.gw) - 1) or not Protocol.valid_int(a[2], 0, int(world.lot.gh) - 1) \
+	if want == 4 and k != "wall" and k != "finish" and (not Protocol.valid_int(a[1], 0, int(world.lot.gw) - 1) or not Protocol.valid_int(a[2], 0, int(world.lot.gh) - 1) \
 			or not Protocol.valid_int(a[3], 0, 3)):
 		stats["rejected"] += 1
 		return "Neplatný požadavek."
@@ -971,6 +981,17 @@ func handle_lot_action(id: int, kind: Variant, args: Variant) -> String:
 				_notify(id, "Zamčeno pro všechny.")
 			else:
 				_notify(id, "Zamčeno – projde jen %s." % _sim_display(lk))
+		"finish":
+			var fname := String(SurfaceFinishScript.get_spec(String(a[1])).get("name", ""))
+			if int(r.get("refund", 0)) > 0:
+				_notify(id, "Hotovo: %s (−%d kr, za starý povrch zpět %d kr). Zbývá %d kr." % [fname, int(r["price"]), int(r["refund"]), int(world.lot.funds)])
+			else:
+				_notify(id, "Hotovo: %s (−%d kr). Zbývá %d kr." % [fname, int(r["price"]), int(world.lot.funds)])
+		"unfinish":
+			if int(r["refund"]) > 0:
+				_notify(id, "Vráceno do původního stavu (+%d kr – omyl do 24 h)." % int(r["refund"]))
+			else:
+				_notify(id, "Strženo. Starý materiál jde do kontejneru.")
 	return ""
 
 

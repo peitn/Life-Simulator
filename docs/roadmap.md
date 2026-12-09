@@ -246,6 +246,7 @@ Character creation is the priority again until it is finished. Remaining runs, e
 
 - ✅ **B5b rooms and daylight** (5 Dec 2026): `LotGrid.rooms_layout` (all doors closed, windows to the outside or a neighbouring room), daylight factor × sun, wall-aware appeal, *daylight* / *a whole day in the dark* moodlets with a small effect on depressive burden (capped by content settings), crowding, room info in buy mode (`scripts/world/room_atmosphere.gd`, `tests/test_room_atmosphere.tscn`). Next in B5: floors and wallpapers, lamps as artificial light.
 - ✅ **B5c artificial light** (7 Dec 2026): bought lamps with lumens, watts and colour temperature; illuminance per room; lamps switch on in occupied rooms at dusk; a power cut darkens the whole house; mild evening moodlets (dark evening, no power, bare bulb, cosy warm light); running cost on the energy bill; server-driven lamp state replicated to clients; built rooms count as indoors for indoor items (`tests/test_room_lighting.tscn` 94/94). Next in (b): floors and wallpaper, ceiling fittings, light switches / forgotten lights.
+- ✅ **B5d floors and wall finishes** (9 Dec 2026): five floors and six wall finishes bought per region (LotGrid v5 with anchors, newest wins on merge), price per m² computed by the server, flat appeal per room, wall reflectance changes lamp and daylight levels, damp and mould in wet rooms (strip for free or replace), procedural PBR textures, cutaway-aware wall overlays, buy-mode tool (`tests/test_surface_finish.tscn` 117/117). Next in (b): ceiling fittings and light switches, a cleaning action, footstep noise by floor, Blender light fittings.
 - ✅ **B5a wall cutaway**: walls between the camera and the selected character (or the camera's focus point)
   drop to 0.5 m; modes *Cut near character* / *Lowered* / *Full* (key C, Settings). Client-side presentation
   only. All house walls are now full height. Open: render inspection, cutting long walls per segment.
@@ -299,3 +300,7 @@ Character creation is the priority again until it is finished. Remaining runs, e
   `tests/test_menu_save_directory.tscn` 31/31.
 - Next: rotation to (c) relationships or (b) floors, wallpaper and Blender light fittings; split
   `test_household_resume` so it fits the tool time limit.
+
+## Update 9 Dec 2026
+- ✅ (b) B5d floors and wall finishes (see [world-building.md](world-building.md#floors-and-wall-finishes-b5d-9-dec-2026)).
+- Next: rotation to (d) multiplayer or (e) visuals; in (c) the "prejudice" content switch and an ENet test of coming out.

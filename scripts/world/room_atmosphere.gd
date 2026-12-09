@@ -23,13 +23,23 @@ extends RefCounted
 ## mimo parcelu se nepočítají. Natěsnání (crowding) jen v uzavřených regionech.
 ##
 ## Vše deterministické a bez stavu; stav série hodin v šeru drží volající (main._room_state).
+##
+## B5d (9. 12. 2026) – povrchy: region nese i podlahu a povrch stěn (LotGrid.finishes, SurfaceFinish). Odrazivost
+## stěn mírně mění denní světlo (df) a RoomLighting z ní počítá osvětlenost od lamp; atmosféra povrchů je plošná
+## (celý region, jen v něm) a plíseň ji sráží. Region kotvy povrchu = region_base (bez povrchů, žádná rekurze).
 
 const Places := preload("res://scripts/world/places.gd")
 const Catalog := preload("res://scripts/world/buy_catalog.gd")
 const LotGridS := preload("res://scripts/world/lot_grid.gd")
+const SurfaceFinish := preload("res://scripts/world/surface_finish.gd")
 
 const FULL_RATIO := 0.12
 const CELL_AREA := 0.0625  # LotGrid.CELL²
+const CELL_SIZE := 0.25  # LotGrid.CELL
+## B5d: plocha vnitřních stěn pevných regionů (m², bez oken a dveří). Dům: obvod otevřeného půdorysu ~38 m bez
+## koupelny × 2,6 m − okna 4,3 m² − dveře; koupelna 2,5 × 3,1 m; přístavba: nízké příčky (0,7 m) + vysoká jižní
+## stěna. Hrubé odhady pro cenu, nic víc.
+const FIXED_WALL_M2 := {"house": 92.0, "bathroom": 27.0, "annex_corridor": 40.0, "annex_room": 14.0}
 ## Pevné regiony: plocha podlahy (m²) a efektivní plocha skla (m²). Dům: dvě okna 1,8 × 1,2 m v zadní stěně
 ## (WorldBuilder._build_house) na 12 × 9 m bez koupelny 2,5 × 3,1 m. Přístavba má nízké příčky (0,7 m) a nízkou
 ## severní stěnu (0,65 m) – světlo prochází shora, odhad DF 0,5 v pokojích a 0,8 na chodbě.
@@ -66,7 +76,145 @@ const MOODLETS := {
 
 ## Region bodu. lot = LotGrid nebo null (bez parcely jen pevné zóny), annex = přístavba je postavená,
 ## away = postava je mimo parcelu. Vrací {key, kind, label, area, df}; neplatný bod = region „outside“.
+## B5d: uvnitř navíc {floor, wall, refl, fin} podle povrchů regionu (fin = {mould, band, built_at}); df už
+## zahrnuje odrazivost stěn. Bez povrchů je výsledek stejný jako dřív (refl = výchozí omítka).
 static func region_at(p: Vector3, annex: bool, lot, away: bool) -> Dictionary:
+	var reg := region_base(p, annex, lot, away)
+	var kind := String(reg["kind"])
+	if kind == "outside" or kind == "away":
+		return reg
+	reg["floor"] = ""
+	reg["wall"] = ""
+	reg["refl"] = SurfaceFinish.DEFAULT_REFL
+	reg["fin"] = {}
+	if lot == null or not is_instance_valid(lot) or lot.get("finishes") == null or (lot.finishes as Dictionary).is_empty():
+		return reg
+	var fm: Dictionary = finish_map(lot, annex)
+	var rec: Dictionary = fm.get(String(reg["key"]), {})
+	if rec.is_empty():
+		return reg
+	var band := 0
+	var built := -1.0e12
+	for surface in ["floor", "wall"]:
+		if rec.has(surface):
+			var f: Dictionary = rec[surface]
+			reg[surface] = String(f["id"])
+			band = maxi(band, SurfaceFinish.damp_band(float(f["damp"])))
+			built = maxf(built, float(f["built_at"]))
+	reg["refl"] = SurfaceFinish.wall_refl(String(reg["wall"]))
+	reg["df"] = clampf(float(reg["df"]) * SurfaceFinish.daylight_mult(float(reg["refl"])), 0.0, 1.0)
+	reg["fin"] = {"mould": band >= 2, "band": band, "built_at": built}
+	return reg
+
+
+## B5d: platné povrchy parcely podle regionu: {key: {"floor": záznam, "wall": záznam}}. Region kotvy = region_base;
+## kotva venku se nepočítá (povrch „spí“, dokud se místnost zase neuzavře). Víc záznamů téhož druhu v jednom
+## regionu (spojení místností) → platí nejnovější (vyšší fid). Cache na objektu parcely podle revize a stavby.
+static func finish_map(lot, annex: bool) -> Dictionary:
+	if lot == null or not is_instance_valid(lot) or lot.get("finishes") == null:
+		return {}
+	var ck := "%d:%d:%s:%d" % [int(lot.revision), int(lot._layout_serial), str(annex), (lot.finishes as Dictionary).size()]
+	var cached: Variant = lot.get_meta("_finish_map") if lot.has_meta("_finish_map") else null
+	if typeof(cached) == TYPE_DICTIONARY and String(cached.get("k", "")) == ck:
+		return cached["m"]
+	var out := {}
+	for fid in lot.sorted_fids():
+		var f: Dictionary = lot.finishes[fid]
+		var c: Vector2 = lot.cell_center(int(f["cx"]), int(f["cz"]))
+		var reg := region_base(Vector3(c.x, 0.0, c.y), annex, lot, false)
+		var kind := String(reg["kind"])
+		if kind == "outside" or kind == "away":
+			continue
+		var key := String(reg["key"])
+		if not out.has(key):
+			out[key] = {}
+		out[key][String(f["surface"])] = f
+	lot.set_meta("_finish_map", {"k": ck, "m": out})
+	return out
+
+
+## B5d: id povrchů téhož druhu, které platí v regionu kotvy (cx, cz) – nový povrch je nahradí (včetně
+## starších „spících“ záznamů z dřívějšího spojení místností). Vrací {"key", "kind", "fids": Array}.
+static func finish_targets(lot, annex: bool, surface: String, cx: int, cz: int) -> Dictionary:
+	var c: Vector2 = lot.cell_center(cx, cz)
+	var reg := region_base(Vector3(c.x, 0.0, c.y), annex, lot, false)
+	var key := String(reg["key"])
+	var fids: Array = []
+	for fid in lot.sorted_fids():
+		var f: Dictionary = lot.finishes[fid]
+		if String(f["surface"]) != surface:
+			continue
+		var fc: Vector2 = lot.cell_center(int(f["cx"]), int(f["cz"]))
+		if String(region_base(Vector3(fc.x, 0.0, fc.y), annex, lot, false)["key"]) == key:
+			fids.append(int(fid))
+	return {"key": key, "kind": String(reg["kind"]), "region": reg, "fids": fids}
+
+
+## B5d: plocha povrchu v m² – podlaha = plocha regionu, stěny = obvod × výška bez skla oken. Pevné regiony mají
+## plochu stěn z WorldBuilderu (FIXED_WALL_M2), postavené místnosti obvod z buněk (hrany k jiné buňce × CELL).
+static func surface_m2(lot, region: Dictionary, surface: String) -> float:
+	var kind := String(region.get("kind", "outside"))
+	if kind == "outside" or kind == "away":
+		return 0.0
+	if surface == "floor":
+		return float(region.get("area", 0.0))
+	var key := String(region.get("key", ""))
+	if kind != "built":
+		var fk := "annex_room" if key.begins_with("annex_room") else key
+		return float(FIXED_WALL_M2.get(fk, 0.0))
+	if lot == null or not is_instance_valid(lot) or not key.begins_with("room:"):
+		return 0.0
+	var lay: Dictionary = lot.rooms_layout()
+	# Cache podle podpisu stavby (audit Gemini 9. 12.: průchod všemi buňkami na každý požadavek ze sítě).
+	var mk := String(lot._rooms_key)
+	var mc: Variant = lot.get_meta("_m2_cache") if lot.has_meta("_m2_cache") else null
+	if typeof(mc) != TYPE_DICTIONARY or String(mc.get("k", "")) != mk:
+		mc = {"k": mk, "m": {}}
+		lot.set_meta("_m2_cache", mc)
+	if (mc["m"] as Dictionary).has(key):
+		return float(mc["m"][key])
+	var of: PackedInt32Array = lay["of"]
+	var start := int(key.substr(5))
+	if start < 0 or start >= of.size():
+		return 0.0
+	var rid := of[start]
+	if rid <= 0:
+		return 0.0
+	var gw := int(lot.gw)
+	var gh := int(lot.gh)
+	var edges := 0
+	for i in of.size():
+		if of[i] != rid:
+			continue
+		var cx := i % gw
+		var cz := i / gw
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx: int = cx + d.x
+			var nz: int = cz + d.y
+			if nx < 0 or nz < 0 or nx >= gw or nz >= gh or of[nz * gw + nx] != rid:
+				edges += 1
+	var glass := float((lay["rooms"] as Dictionary).get(rid, {}).get("glass", 0.0))
+	var m2 := maxf(float(edges) * CELL_SIZE * SurfaceFinish.WALL_H - glass, 0.0)
+	(mc["m"] as Dictionary)[key] = m2
+	return m2
+
+
+## B5d: mokré regiony (koupelna a místnosti s koupenou sprchou): {key: true}.
+static func wet_keys(lot, annex: bool) -> Dictionary:
+	var out := {"bathroom": true}
+	if lot == null or not is_instance_valid(lot):
+		return out
+	for uid in lot.sorted_uids():
+		var it: Dictionary = lot.items[uid]
+		if String(Catalog.get_item(String(it["id"])).get("tag", "")) != "shower":
+			continue
+		var c: Vector2 = lot.center_of(String(it["id"]), int(it["cx"]), int(it["cz"]), int(it["rot"]))
+		out[String(region_base(Vector3(c.x, 0.0, c.y), annex, lot, false)["key"])] = true
+	return out
+
+
+## Region bez povrchů (původní B5b logika). Používá se i pro kotvy povrchů.
+static func region_base(p: Vector3, annex: bool, lot, away: bool) -> Dictionary:
 	if away:
 		return {"key": "away", "kind": "away", "label": "", "area": 0.0, "df": 0.0}
 	if not is_finite(p.x) or not is_finite(p.z):
@@ -175,6 +323,21 @@ static func appeal_sources(lot, annex: bool) -> Array:
 			if not keys.has(k):
 				keys.append(k)
 		out.append({"pos": mid, "appeal": oa, "keys": keys})
+	# B5d: povrchy – plošně v celém svém regionu (podlaha a stěny jsou všude v místnosti), plíseň sráží.
+	if lot.get("finishes") != null and not (lot.finishes as Dictionary).is_empty():
+		var fm := finish_map(lot, annex)
+		var fkeys: Array = fm.keys()
+		fkeys.sort()
+		for k2 in fkeys:
+			var rec: Dictionary = fm[k2]
+			var mould := false
+			for surface in rec:
+				if SurfaceFinish.damp_band(float(rec[surface]["damp"])) >= 2:
+					mould = true
+			var fa := SurfaceFinish.appeal(String(rec["floor"]["id"]) if rec.has("floor") else "",
+				String(rec["wall"]["id"]) if rec.has("wall") else "", mould)
+			if fa != 0.0:
+				out.append({"pos": Vector2.ZERO, "appeal": fa, "keys": [String(k2)], "flat": true})
 	return out
 
 
@@ -188,7 +351,7 @@ static func appeal_in(sources: Array, p: Vector2, key: String, near: float = Lot
 		if not (src["keys"] as Array).has(key):
 			continue
 		var d := p.distance_to(src["pos"] as Vector2)
-		var w := 1.0 if d <= near else clampf((far - d) / (far - near), 0.0, 1.0)
+		var w := 1.0 if d <= near or bool(src.get("flat", false)) else clampf((far - d) / (far - near), 0.0, 1.0)
 		s += float(src["appeal"]) * w
 	return clampf(s, -cap, cap)
 
@@ -258,5 +421,9 @@ static func describe(region: Dictionary, appeal: float) -> String:
 	if kind != "outside" and area > 0.0:
 		parts.append("%s m²" % str(snappedf(area, 0.5 if area < 20.0 else 1.0)).trim_suffix(".0"))
 	parts.append(df_word(region))
+	var fd := SurfaceFinish.describe(String(region.get("floor", "")), String(region.get("wall", "")),
+		int((region.get("fin", {}) as Dictionary).get("band", 0)))
+	if fd != "":
+		parts.append(fd)
 	parts.append("atmosféra %+d" % int(round(appeal)))
 	return " · ".join(parts)

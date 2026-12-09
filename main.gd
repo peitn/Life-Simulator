@@ -946,6 +946,10 @@ var _lot_appeal_minutes := 0.0
 const RoomAtmosphere := preload("res://scripts/world/room_atmosphere.gd")
 ## B5c: umělé světlo – osvětlenost místností z koupených lamp, spínání, spotřeba, večerní nálada.
 const RoomLighting := preload("res://scripts/world/room_lighting.gd")
+## B5d: podlahy a povrchy stěn (katalog, vlhkost, plíseň) a jejich vizuál.
+const SurfaceFinish := preload("res://scripts/world/surface_finish.gd")
+const FinishVisual := preload("res://scripts/world/finish_visual.gd")
+var _finish_visual: Node3D = null
 ## Jak často (herní minuty) se přepočítá, které lampy svítí, a naúčtuje jejich spotřeba.
 const LAMP_TICK := 5.0
 var _lamp_minutes := 0.0
@@ -993,6 +997,15 @@ func _lot_init(builder) -> void:
 	_lot_root = Node3D.new()
 	_lot_root.name = "LotItems"
 	add_child(_lot_root)
+	# B5d: povrchy (podlahy, obklady stěn) – vizuál z LotGrid.finishes; textury jen ve vizuálním běhu.
+	_finish_visual = Node3D.new()
+	_finish_visual.set_script(FinishVisual)
+	_finish_visual.name = "Finishes"
+	_finish_visual.lot = lot
+	_finish_visual.annex = _eight_household_enabled
+	_finish_visual.cutaway = wall_cutaway
+	_finish_visual.textures = day_night != null
+	_lot_root.add_child(_finish_visual)
 
 
 ## Autorita: nákup / prodej / přesun / stěny. kind "buy" args [id, cx, cz, rot]; "sell" [uid];
@@ -1069,6 +1082,18 @@ func lot_apply_action(kind: String, args: Array, actor: String = "") -> Dictiona
 					and privacy_is_broken(int(args[0])):
 				return {"ok": false, "reason": "door_broken"}
 			r = lot.set_lock(args[0], args[1], lot_sim_points())
+		"finish":
+			# B5d: [druh, id, cx, cz] – povrch pro region kotvy. Cenu a nahrazované povrchy určí autorita.
+			if args.size() != 4:
+				return {"ok": false, "reason": "finish_bad"}
+			var q := finish_quote(args[0], args[1], args[2], args[3])
+			if not bool(q["ok"]):
+				return {"ok": false, "reason": String(q["reason"])}
+			r = lot.add_finish(args[0], args[1], args[2], args[3], int(q["price"]), q["fids"], now, actor)
+		"unfinish":
+			if args.size() != 1:
+				return {"ok": false, "reason": "unknown_fid"}
+			r = lot.remove_finish(args[0], now, actor)
 		_:
 			return {"ok": false, "reason": "unknown_item"}
 	if bool(r.get("ok", false)):
@@ -1158,6 +1183,80 @@ func lot_sync_nodes() -> void:
 		if n2.has_method("reserve"):
 			smart_objects.append(n2)
 	_lot_sync_walls()
+	if _finish_visual != null and is_instance_valid(_finish_visual):
+		_finish_visual.sync()
+
+
+## B5d: nabídka povrchu pro region kotvy (cx, cz) – autorita i náhled v UI (klient z veřejného snímku; rozhoduje
+## server). Vrací {ok, reason, price, refund, fids (nahrazované), key, kind, m2, label}. Typy se kontrolují.
+func finish_quote(surface: Variant, id: Variant, cx: Variant, cz: Variant) -> Dictionary:
+	var bad := {"ok": false, "reason": "finish_bad", "price": 0, "refund": 0, "fids": [], "key": "", "kind": "", "m2": 0.0, "label": ""}
+	if lot == null or typeof(surface) != TYPE_STRING or not SurfaceFinish.SURFACES.has(String(surface)) or not SurfaceFinish.has(surface, id):
+		return bad
+	var why: String = lot.check_finish_anchor(cx, cz)
+	if why != "":
+		bad["reason"] = why
+		return bad
+	var t: Dictionary = RoomAtmosphere.finish_targets(lot, _eight_household_enabled, String(surface), int(cx), int(cz))
+	var kind := String(t["kind"])
+	var out := bad.duplicate()
+	out["key"] = String(t["key"])
+	out["kind"] = kind
+	out["label"] = String((t["region"] as Dictionary).get("label", ""))
+	if kind == "outside" or kind == "away":
+		out["reason"] = "finish_outside"
+		return out
+	var m2: float = RoomAtmosphere.surface_m2(lot, t["region"], String(surface))
+	out["m2"] = m2
+	if m2 <= 0.0:
+		out["reason"] = "finish_outside"
+		return out
+	var fids: Array = t["fids"]
+	if not fids.is_empty() and String(lot.finishes[int(fids[fids.size() - 1])]["id"]) == String(id):
+		out["reason"] = "finish_same"
+		return out
+	var now := float(clock.total_minutes) if clock != null else 0.0
+	var refund := 0
+	for f in fids:
+		refund += int(lot.finish_refund_value(int(f), now))
+	out["price"] = SurfaceFinish.price(String(id), m2)
+	out["refund"] = refund
+	out["fids"] = fids
+	if int(out["price"]) > int(lot.funds) + refund:
+		out["reason"] = "funds"
+		return out
+	if lot.finishes.size() - fids.size() >= LotGrid.MAX_FINISHES:
+		out["reason"] = "finish_limit"
+		return out
+	out["ok"] = true
+	out["reason"] = ""
+	return out
+
+
+## B5d: jedna herní hodina vlhkosti povrchů (jen autorita). Mokrý region = koupelna nebo místnost se sprchou;
+## okno (denní světlo) = větrání. Při změně pásma (sucho / vlhko / plíseň) se přestaví vizuál a rozešle snímek.
+func finish_damp_hour(hours: float = 1.0) -> bool:
+	if lot == null or lot.finishes.is_empty() or (net != null and net.is_networked() and not net.is_authority()):
+		return false
+	var wet: Dictionary = RoomAtmosphere.wet_keys(lot, _eight_household_enabled)
+	var changed := false
+	for fid in lot.sorted_fids():
+		var f: Dictionary = lot.finishes[fid]
+		var c: Vector2 = lot.cell_center(int(f["cx"]), int(f["cz"]))
+		var reg: Dictionary = RoomAtmosphere.region_base(Vector3(c.x, 0.0, c.y), _eight_household_enabled, lot, false)
+		var kind := String(reg["kind"])
+		if kind == "outside" or kind == "away":
+			continue
+		var d := SurfaceFinish.damp_step(float(f["damp"]), String(f["id"]), wet.has(String(reg["key"])),
+			float(reg.get("df", 0.0)) > 0.0, hours)
+		if lot.set_finish_damp(int(fid), d):
+			changed = true
+	if changed:
+		lot_sync_nodes()
+		lot_changed.emit()
+		if net != null and is_instance_valid(net) and net.has_method("broadcast_lot") and net.is_networked() and net.is_authority():
+			net.broadcast_lot()
+	return changed
 
 
 ## Stěny (B2): uzel na každou stěnu z LotGrid; změněná nebo zbořená stěna se postaví znovu / odstraní.
@@ -1490,7 +1589,7 @@ func _lot_appeal_tick(dm: float) -> void:
 	if lot == null:
 		_lot_appeal_minutes = 0.0
 		return
-	var appeal_on: bool = not (lot.items.is_empty() and lot.openings.is_empty())
+	var appeal_on: bool = not (lot.items.is_empty() and lot.openings.is_empty() and lot.finishes.is_empty())
 	if not appeal_on and not room_light_enabled:
 		_lot_appeal_minutes = 0.0
 		return
@@ -1500,6 +1599,7 @@ func _lot_appeal_tick(dm: float) -> void:
 	if _lot_appeal_minutes < 60.0:
 		return
 	_lot_appeal_minutes = fmod(_lot_appeal_minutes, 60.0)
+	finish_damp_hour(1.0)
 	room_atmosphere_hour(appeal_on)
 
 
@@ -1531,6 +1631,15 @@ func room_atmosphere_hour(appeal_on: bool = true) -> void:
 				s.mood.add_moodlet("hezky_domov", "Hezky zařízený domov", "stastny", minf(2.0 + (a - LOT_APPEAL_GOOD) * 0.6, 6.0), 90.0)
 			elif a <= LOT_APPEAL_BAD:
 				s.mood.add_moodlet("ponury_kout", "Ponurý, zanedbaný kout", "nesvuj", -minf(2.0 + (LOT_APPEAL_BAD - a) * 0.6, 6.0), 90.0)
+			# B5d: plíseň / vlhko / čerstvě předělaný pokoj (jen bdící postava v regionu s povrchem).
+			var fin: Dictionary = reg.get("fin", {})
+			if not fin.is_empty():
+				var finfo := {"mould": bool(fin.get("mould", false)), "band": int(fin.get("band", 0)),
+					"fresh": (float(clock.total_minutes) if clock != null else 0.0) - float(fin.get("built_at", -1.0e12)) < SurfaceFinish.FRESH_MINUTES}
+				var awake_f: bool = not (s.has_method("_is_sleeping") and s._is_sleeping())
+				var fm2: Dictionary = SurfaceFinish.hour_moodlet(finfo, awake_f)
+				if not fm2.is_empty():
+					s.mood.add_moodlet(String(fm2["id"]), String(fm2["label"]), String(fm2["emo"]), float(fm2["strength"]), float(fm2["duration"]))
 		if not room_light_enabled:
 			continue
 		var awake: bool = not (s.has_method("_is_sleeping") and s._is_sleeping())

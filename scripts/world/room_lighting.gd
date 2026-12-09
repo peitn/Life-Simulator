@@ -22,11 +22,15 @@ extends RefCounted
 ##   * převládá teplé světlo koupených lamp v rozumné hladině → „Útulné večerní světlo“.
 ## Účinky jsou mírné (−0,5 až −2,5, +1) a nikdy nesahají na depresivní zátěž – tma večer není trest, jen nálada.
 ##
+## B5d (9. 12. 2026): odrazivost stěn regionu (region["refl"], SurfaceFinish) násobí celou osvětlenost – tmavě
+## modrá stěna spolkne asi třetinu světla, bílá malba trochu přidá. Bez povrchu = výchozí omítka (beze změny).
+##
 ## Spotřeba (usage_minutes): svítící koupené lampy přidávají vážené minuty do HouseholdBills.note_usage("light").
 ## Stará žárovka 60 W stojí znatelně, LED lampa 13 W skoro nic. Stropní světla domu jsou v paušálu ENERGY_BASE.
 
 const RA := preload("res://scripts/world/room_atmosphere.gd")
 const Catalog := preload("res://scripts/world/buy_catalog.gd")
+const SurfaceFinish := preload("res://scripts/world/surface_finish.gd")
 
 const UF := 0.55
 ## Pevné regiony (stropní světla WorldBuilderu): orientační osvětlenost, když svítí.
@@ -163,6 +167,13 @@ static func illuminance(region: Dictionary, lamp_list: Array, lit: bool, powered
 						warm += e
 					else:
 						cool += e
+	# B5d: odrazivost stěn mění činitel využití (stropní světla i lampy stejně, podíly druhů se nemění).
+	var mult := SurfaceFinish.light_mult(float(region.get("refl", SurfaceFinish.DEFAULT_REFL)))
+	fixed *= mult
+	lamp_lux *= mult
+	warm *= mult
+	bare *= mult
+	cool *= mult
 	var lux := fixed + lamp_lux
 	res["lux"] = lux
 	res["lamp_lux"] = lamp_lux

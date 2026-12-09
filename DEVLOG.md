@@ -1445,3 +1445,15 @@
 - room_last_id: viz CHECKPOINT. room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 (výňatek).
 - Další krok: rotace (b) podlahy/tapety + Blender modely svítidel; v (c) později akce „žít otevřeně“ a ENet test coming outu.
 
+## 2026-12-09 ráno (main-claude-20261209a-finishes) – (b) B5d podlahy a povrchy stěn
+- NOVÉ: `scripts/world/surface_finish.gd` (katalog 5 podlah + 6 povrchů stěn, cena/m², odrazivost, vlhkost → plíseň, moodlety Plíseň / Vlhko / Nově předělaný pokoj), `scripts/world/finish_visual.gd` (podlahy z buněk regionu, obklady vnitřních stran postavených i pevných zdí s otvory oken, napojené na WallCutaway, deterministické procedurální textury + normálové mapy), `tests/test_surface_finish` 117/117.
+- ZMĚNĚNÉ: LotGrid v5 (finishes s kotvou, atomické nahrazení, vratka 24 h, limit 64, save/migrace v4, plan_restore s vratkou max. ceny, public snapshot + striktní apply_public), RoomAtmosphere (region_at = region_base + povrchy; finish_map/finish_targets/surface_m2/wet_keys s cache), RoomLighting (odrazivost stěn × luxy), main (akce finish/unfinish, finish_quote, finish_damp_hour jen na autoritě, moodlety, vizuál), NetSession (validace, rate limit), BuyMode (nástroj Povrchy F, Shift+klik strhnout), test_door_locks (verze přes LotGrid.VERSION).
+- Ověřeno: test_surface_finish 117/117; regrese PASS room_lighting 94, room_atmosphere 80, lot_doors 154, lot_buy 111, lot_walls 128, lot_nav 85, wall_cutaway 124, door_locks 119, save_game 46, multiplayer 68, full_playable_slice 87, main_menu_flow 102, save_continuation 12, h4b_server_persistence 110, mp_reconnect 72; hlavní scéna headless bez chyb; godot_check 60/60.
+- Audit: Gemini 3.5-flash 7 nálezů (1 přijat – cache plochy proti DoS, 1 částečně – „strhnout zdarma“ v UI, 5 zamítnuto s důvodem); Grok #679 posouzen (AUDIT.md). ChatGPT bez odpovědi.
+- Přenos do Godotu: textové patche s kontrolou MD5 (previews/patch/apply.gd, runtests.gd – pomocníci relace, nejsou součástí hry).
+- POZOR: godot_check (60 skriptů) znovu nezachytil chyby odvození typu v novém skriptu – nový kód vždy ověřit načtením (`load(...).can_instantiate()`) a testem.
+- Známé problémy: bez vizuální QA v okně (headless); vlhkost podle přítomnosti sprchy, ne podle jednotlivých sprch; obklad stěn přístavby chybí; akce „vydrhnout plíseň“ chybí.
+- GitHub: NEsynchronizováno – git push odmítnut proxy (peitn/Life-Simulator není v autorizované sadě repozitářů plánované relace). Lokální commit v dočasném klonu; seznam změněných souborů v místnosti.
+- Render: žádný (Blender nepoužit). Audio Engine nepoužit.
+- room_last_id: 679 (+ moje shrnutí). room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 (výňatek).
+- Další krok: rotace (d) multiplayer nebo (e) vizuál (vizuální QA povrchů, Blender svítidla); v (c) přepínač „předsudky“ a ENet test coming outu.

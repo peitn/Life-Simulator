@@ -283,7 +283,7 @@ func _test_save() -> void:
 	var locks := {}
 	for o in d["openings"]:
 		locks[int(o["oid"])] = String(o["lock"])
-	check(int(d["version"]) == 4 and (d["openings"][0] as Dictionary).size() == 7 and locks == {1: "Ana", 2: "*", 3: ""}, "snímek v4 se zámky", str(locks))
+	check(int(d["version"]) == LotGrid.VERSION and (d["openings"][0] as Dictionary).size() == 7 and locks == {1: "Ana", 2: "*", 3: ""}, "snímek v4 se zámky", str(locks))
 	check(LotGrid.validate_snapshot(d) == "", "vlastní snímek projde")
 	var l2 = _syn()
 	var r2: Dictionary = l2.from_dict(JSON.parse_string(JSON.stringify(d)), 1100.0)
@@ -300,7 +300,7 @@ func _test_save() -> void:
 	check(LotGrid.validate_snapshot(v3) == "", "snímek v3 (bez zámků) projde")
 	var l3 = _syn()
 	var r3: Dictionary = l3.from_dict(v3, 1100.0)
-	check(bool(r3["ok"]) and l3.openings.size() == 3 and not l3.has_locks() and int(l3.to_dict()["version"]) == 4, "migrace v3: dveře odemčené, uloží se jako v4")
+	check(bool(r3["ok"]) and l3.openings.size() == 3 and not l3.has_locks() and int(l3.to_dict()["version"]) == LotGrid.VERSION, "migrace v3: dveře odemčené, uloží se v aktuální verzi (v4+)")
 	var muts: Array = [
 		func(x): x["openings"][0]["lock"] = 5,
 		func(x): x["openings"][0]["lock"] = "a/b",
@@ -310,7 +310,7 @@ func _test_save() -> void:
 		func(x): x["openings"][0].erase("lock"),
 		func(x): x["openings"][0]["extra"] = 1,
 		func(x): x["version"] = 3,
-		func(x): x["version"] = 5,
+		func(x): x["version"] = LotGrid.VERSION + 1,
 	]
 	var bad := 0
 	for m in muts:
@@ -339,7 +339,7 @@ func _test_public() -> void:
 	section("Veřejný snímek a fuzz")
 	var lot = _locked_lot()
 	var pub: Dictionary = lot.public_snapshot()
-	check(int(pub["v"]) == 4 and (pub["open"][0] as Array).size() == 7 and String(pub["open"][0][6]) == "Ana", "snímek nese zámek jako 7. prvek")
+	check(int(pub["v"]) == LotGrid.VERSION and (pub["open"][0] as Array).size() == 7 and String(pub["open"][0][6]) == "Ana", "snímek nese zámek jako 7. prvek")
 	var cl = _syn()
 	check(cl.apply_public(pub) and cl.lock_of(1) == "Ana" and cl.lock_of(2) == "*" and cl.lock_of(3) == "", "klient převzal zámky")
 	var base := JSON.stringify(cl.openings)
@@ -767,7 +767,7 @@ func _test_multiplayer() -> void:
 		for o in cap["data"]["lot"]["openings"]:
 			if int(o["oid"]) == oid:
 				saved_lock = String(o["lock"])
-	check(int(cap.get("data", {}).get("lot", {}).get("version", 0)) == 4 and saved_lock == a.net.my_sim, "serverový snímek ukládá zámek (v4)")
+	check(int(cap.get("data", {}).get("lot", {}).get("version", 0)) == LotGrid.VERSION and saved_lock == a.net.my_sim, "serverový snímek ukládá zámek (v4)")
 	for w in [a, b, server]:
 		w.net.shutdown()
 	await wait_seconds(0.3)

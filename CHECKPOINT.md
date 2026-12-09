@@ -1,13 +1,14 @@
-## 2026-12-08 ~20:00 UTC — Claude scheduled run `main-claude-20261208c-disclosure`: **běh dokončen**
-- Cíl: rotace (c) vztahy – „Kdo co ví“ v1: coming out jako volitelný proces (ROADMAP (c) Worldview B). HOTOVO.
-- NOVÉ: scripts/sim/disclosure.gd (Disclosure – data, vlastní RNG, striktní snímek v1), scripts/sim/disclosure_hooks.gd (reakce, vyzrazení vč. „jen doslechl“, zátěž skrývání, AI, HUD), tests/test_disclosure.gd/.tscn.
-- ZMĚNĚNÉ: scripts/sim/action_library.gd (come_out), scripts/sim/household_dynamics.gd, scripts/save/game_save.gd (dynamics.disclosure), main.gd (disclosure_*), scripts/sim/sim_agent.gd (_decide, _start_come_out), scripts/net/net_session.gd (validace), scripts/ui/hud.gd (příkaz); AUDIT.md, DEVLOG.md, ROADMAP.md, README.md, docs/relationships.md, docs/roadmap.md, docs/testing.md.
-- Testy: test_disclosure 105/105; regrese PASS multiplayer 68, save_game 46, player_commands 40, romance 113, therapy 145, household_dynamics_slice 63, full_playable_slice 87, mp_reconnect 72, net_protocol 34, h4b_server_persistence 110, social_deprivation 134; godot_check 60/60.
-- Audit: Gemini 3.5-flash 8 nálezů (1 přijat, 7 zamítnuto s důvodem); Grok #676 bod 3 částečně přijat, trans pole + přepínač „předsudky“ odloženy. ChatGPT: plán #675, shrnutí #677 (bez odpovědi do konce běhu).
-- Render: žádný (bez 3D změny). Blender/Audio Engine nepoužity.
-- GitHub: push odmítnut proxy (repo není v autorizované sadě plánované relace); lokální commit 8c2c0a4 v dočasném klonu; seznam souborů se SHA v místnosti #677; main = 121247d.
-- PŘESNÝ DALŠÍ KROK: rotace (b) podlahy/tapety + Blender modely svítidel; v (c) přepínač obsahu „předsudky“ (GameSettings + ServerRules) a volitelné soukromé pole binární trans historie; ENet test coming outu.
-- room_last_id: 677. room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 rev 44 (výňatek). Paměť 5a383c5d rev 61.
+## 2026-12-09 ~08:10 UTC — Claude scheduled run `main-claude-20261209a-finishes`: **běh dokončen**
+- Cíl: rotace (b) svět – B5d podlahy a povrchy stěn. HOTOVO.
+- NOVÉ: scripts/world/surface_finish.gd, scripts/world/finish_visual.gd, tests/test_surface_finish.gd/.tscn (117/117).
+- ZMĚNĚNÉ: scripts/world/lot_grid.gd (v5), room_atmosphere.gd, room_lighting.gd, main.gd, scripts/net/net_session.gd, scripts/ui/buy_mode.gd, tests/test_door_locks.gd; AUDIT.md, DEVLOG.md, ROADMAP.md, README.md, docs/roadmap.md, docs/testing.md, docs/world-building.md.
+- Testy: test_surface_finish 117/117; regrese PASS room_lighting 94, room_atmosphere 80, lot_doors 154, lot_buy 111, lot_walls 128, lot_nav 85, wall_cutaway 124, door_locks 119, save_game 46, multiplayer 68, full_playable_slice 87, main_menu_flow 102, save_continuation 12, h4b_server_persistence 110, mp_reconnect 72; godot_check 60/60; hlavní scéna headless bez chyb.
+- Audit: Gemini 3.5-flash 7 nálezů (1 přijat, 1 částečně, 5 zamítnuto s důvodem); Grok #679 posouzen. ChatGPT bez odpovědi.
+- Render: žádný (Blender nepoužit) – vizuální QA povrchů v okně otevřená.
+- GitHub: push odmítnut proxy (peitn/Life-Simulator není v autorizované sadě plánované relace); lokální commit cde6284 v dočasném klonu; md5 změněných souborů v místnosti #680. main = 8ccb209.
+- Pomocníci relace (ne součást hry): previews/patch/apply.gd (textové patche s MD5), previews/patch/runtests.gd (testy jako podprocesy, jen souhrn).
+- PŘESNÝ DALŠÍ KROK: rotace (d) multiplayer nebo (e) vizuál (vizuální QA povrchů, Blender svítidla); v (c) přepínač obsahu „předsudky“ a ENet test coming outu; v (b) akce „vydrhnout plíseň“.
+- room_last_id: 680. room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 rev 45 (výňatek). Paměť 5a383c5d rev 62.
 
-## 2026-12-08 ~08:00 UTC — Claude scheduled run `main-claude-20261208b-qa665`: **běh dokončen**
-- Cíl: opravit QA nálezy ChatGPT #665. HOTOVO. GitHub později synchronizoval ChatGPT (121247d).
+## 2026-12-08 ~20:00 UTC — Claude scheduled run `main-claude-20261208c-disclosure`: **běh dokončen**
+- (c) „Kdo co ví“ v1 – coming out. GitHub 8ccb209 (sync).
