@@ -12,7 +12,9 @@ extends RefCounted
 ##
 ## Čisté statické funkce bez stavu – stav (volby hráčů, odklad snížení ochrany) drží NetSession.
 
-const VERSION := 1
+## v2 (10. 12. 2026): klíč "prejudice" (předsudky kvůli identitě: full / muted / off). Klient v1 snímek v2 odmítne
+## celý (přesná sada klíčů) – klient i server jsou vždy stejné verze hry, ne nekompatibilní mix.
+const VERSION := 2
 
 const PVP_OFF := "off"
 const PVP_SOFT := "soft"
@@ -44,11 +46,15 @@ const HARSH_ACTIONS := ["insult", "guilt_trip", "blame_shift", "emotional_blackm
 const ALWAYS_ALLOWED := ["break_up", "clear_air", "apologize", "bury_hatchet", "intimacy_withdraw", "deny_gossip"]
 
 ## Klíče veřejného snímku (přesná sada – nic navíc, nic méně).
-const RULE_KEYS := ["v", "mental_health", "addiction", "sh_ed_topics", "adult_intimacy", "pvp_max"]
+const RULE_KEYS := ["v", "mental_health", "prejudice", "addiction", "sh_ed_topics", "adult_intimacy", "pvp_max"]
 const MH_MODES := ["full", "muted", "off"]
 const MH_TEXT := {"full": "plně", "muted": "ztlumeně", "off": "vypnuto"}
+## Předsudky kvůli identitě – stejné tři úrovně (index 0 = nejvíc obsahu). Shodné s GameSettings.PREJ_MODES.
+const PREJ_MODES := ["full", "muted", "off"]
+const PREJ_TEXT := {"full": "plně (i odmítnutí a vyzrazení)", "muted": "ztlumeně (bez odmítnutí)", "off": "vypnuto (okolí přijímá)"}
 const TOPIC_TEXT := {
 	"mental_health": "duševní zdraví",
+	"prejudice": "předsudky kvůli identitě (odmítnutí, vyzrazení)",
 	"addiction": "závislosti (alkohol, hazard)",
 	"sh_ed_topics": "sebepoškozování a poruchy příjmu potravy (jen přes emoce a vztahy)",
 	"adult_intimacy": "dobrovolná intimita dospělých (mimo záběr)",
@@ -123,6 +129,7 @@ static func block_text(reason: String, tier: int, actor_mode: Variant, target_mo
 ## Snímek z GameSettings serveru (nebo z čehokoli s get_value). Bez nastavení = výchozí hodnoty.
 static func snapshot(gs: Object, pvp_max: Variant) -> Dictionary:
 	var mh := "full"
+	var prej := "full"
 	var addiction := true
 	var sh_ed := false
 	var intimacy := false
@@ -130,12 +137,16 @@ static func snapshot(gs: Object, pvp_max: Variant) -> Dictionary:
 		var v: Variant = gs.get_value("mental_health")
 		if typeof(v) == TYPE_STRING and MH_MODES.has(String(v)):
 			mh = String(v)
+		var pv: Variant = gs.get_value("prejudice")
+		if typeof(pv) == TYPE_STRING and PREJ_MODES.has(String(pv)):
+			prej = String(pv)
 		addiction = bool(gs.get_value("addiction"))
 		sh_ed = bool(gs.get_value("sh_ed_topics"))
 		intimacy = bool(gs.get_value("adult_intimacy"))
 	return {
 		"v": VERSION,
 		"mental_health": mh,
+		"prejudice": prej,
 		"addiction": addiction,
 		"sh_ed_topics": sh_ed,
 		"adult_intimacy": intimacy,
@@ -157,6 +168,8 @@ static func validate(snap: Variant) -> Dictionary:
 		return {}
 	if typeof(d["mental_health"]) != TYPE_STRING or not MH_MODES.has(String(d["mental_health"])):
 		return {}
+	if typeof(d["prejudice"]) != TYPE_STRING or not PREJ_MODES.has(String(d["prejudice"])):
+		return {}
 	for b in ["addiction", "sh_ed_topics", "adult_intimacy"]:
 		if typeof(d[b]) != TYPE_BOOL:
 			return {}
@@ -165,6 +178,7 @@ static func validate(snap: Variant) -> Dictionary:
 	return {
 		"v": VERSION,
 		"mental_health": String(d["mental_health"]),
+		"prejudice": String(d["prejudice"]),
 		"addiction": bool(d["addiction"]),
 		"sh_ed_topics": bool(d["sh_ed_topics"]),
 		"adult_intimacy": bool(d["adult_intimacy"]),
@@ -178,6 +192,7 @@ static func describe(rules: Dictionary) -> PackedStringArray:
 	if rules.is_empty():
 		return out
 	out.append("Duševní zdraví: %s" % MH_TEXT.get(String(rules["mental_health"]), "?"))
+	out.append("Předsudky kvůli identitě: %s" % PREJ_TEXT.get(String(rules.get("prejudice", "")), "?"))
 	out.append("Závislosti: %s" % ("ano" if bool(rules["addiction"]) else "ne"))
 	out.append("Sebepoškozování a poruchy příjmu potravy: %s" % ("ano (jen přes emoce a vztahy)" if bool(rules["sh_ed_topics"]) else "ne"))
 	out.append("Intimita dospělých: %s" % ("ano (mimo záběr)" if bool(rules["adult_intimacy"]) else "ne"))
@@ -199,6 +214,12 @@ static func differences(rules: Dictionary, local_gs: Object) -> Dictionary:
 		more.append(TOPIC_TEXT["mental_health"])
 	elif srv_mh > my_mh:
 		less.append(TOPIC_TEXT["mental_health"])
+	var srv_pj := PREJ_MODES.find(String(rules.get("prejudice", "full")))
+	var my_pj := PREJ_MODES.find(String(mine["prejudice"]))
+	if srv_pj < my_pj:
+		more.append(TOPIC_TEXT["prejudice"])
+	elif srv_pj > my_pj:
+		less.append(TOPIC_TEXT["prejudice"])
 	for k in ["addiction", "sh_ed_topics", "adult_intimacy"]:
 		if bool(rules[k]) and not bool(mine[k]):
 			more.append(TOPIC_TEXT[k])
@@ -276,7 +297,7 @@ static func validate_pvp_state(st: Variant) -> Dictionary:
 # ---------------------------------------------------------------- panel Nastavení
 
 ## Volby nastavení, o kterých v multiplayeru rozhoduje server (simulace světa).
-const SERVER_KEYS := ["mental_health", "addiction", "sh_ed_topics", "adult_intimacy", "server_pvp_max"]
+const SERVER_KEYS := ["mental_health", "prejudice", "addiction", "sh_ed_topics", "adult_intimacy", "server_pvp_max"]
 
 ## Rozsah volby podle režimu sítě: "local" (offline – platí pro mou hru), "server" (hostuji – platí
 ## pro celý server), "display" (klient – jen moje obrazovka, svět řídí server), "host_only" (strop
@@ -303,6 +324,8 @@ static func scope_note(key: String, net_mode: String) -> String:
 		"display":
 			if key == "mental_health":
 				return "Na serveru řídí simulaci hostitel; tady si nastavuješ jen to, co uvidíš (myšlenky, zkreslení)."
+			if key == "prejudice":
+				return "Na serveru rozhoduje hostitel (jak okolí reaguje na coming out); tvoje volba platí, až budeš hrát sám/sama nebo hostovat."
 			return "Na serveru rozhoduje hostitel; tvoje volba platí, až budeš hrát sám/sama nebo hostovat."
 		"host_only":
 			return "Strop určuje hostitel tohoto serveru."

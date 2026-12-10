@@ -454,6 +454,11 @@ func ai_hatchet_score(sim, other, base: float, forgiveness: float, now: float) -
 	var b := String(other.sim_name)
 	if _ai_recent(a, "hatchet", AI_HATCHET_EVERY, now) or hatchet_block(a, b, now) != "":
 		return 0.0
+	# Postava jiného hráče (9. 12. 2026): dřív AI zkusila a „teď ne“ odpověděla AI ZA hráče. Teď NPC jen přes
+	# návrh (dialog), postava ovládaná hráčem (autonomní AI) vůbec – nezavazuje svého hráče.
+	if other.has_method("romance_owned_by_player") and other.romance_owned_by_player() \
+			and not (sim.has_method("npc_can_propose") and sim.npc_can_propose(other, "bury_hatchet")):
+		return 0.0
 	var h := maxf(heat(a, b, now), heat(b, a, now))
 	var hon := float(sim.infidelity_profile("").get("honesty", 0.5)) if sim.has_method("infidelity_profile") else 0.5
 	var will := clampf(0.1 + 0.6 * clampf(forgiveness, -1.0, 1.0) + 0.6 * (hon - 0.5), 0.0, 1.0)

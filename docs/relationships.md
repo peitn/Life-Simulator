@@ -443,11 +443,19 @@ waits for that player (`scripts/net/proposal_policy.gd`, `NetSession._open_propo
   the proposal's kind, and that the sender currently controls the target character. Conditions are checked again
   when the answer arrives, and the consent applies only while the answering peer still controls the target.
   Clients cannot add the consent keys to an action: the server builds actions from `ActionLibrary` and adds them
-  itself. NPCs and AI-driven characters still never propose to player-owned characters.
+  itself. Since 9 Dec 2026 NPCs (characters nobody controls) can propose to player-owned characters through the
+  same dialog (see below); autonomous AI of a player-controlled character still never proposes to another player.
 - **Client settings.** If a player has a topic turned off locally, the HUD shows a neutral line ("X is proposing something – you have this topic turned off") without the proposal's content or hint, and offers only the declining choices. Blocking a proposer is confirmed with a notice that says where to lift the block.
 - **Mutual proposals.** Two players proposing to each other at the same moment get two independent proposals (ordered by id); if both say yes, the second date simply finds them already together.
 - **Known limits.** Proposals are runtime state and vanish when the server restarts; the asker has no list of
-  outgoing proposals beyond the notice; NPCs cannot yet propose to players through this dialog.
+  outgoing proposals beyond the notice.
+- **NPC proposals (9 Dec 2026).** An NPC that would like to ask a player's character out, flirt, propose a secret
+  date or bury the hatchet opens the same proposal instead of the AI answering for the player. The player sees
+  "character without a player" in the hint and answers with the same choices; *refuse and block* works per NPC.
+  The NPC only proposes where its own AI would (mutual attraction by profile, relationship and trust thresholds for
+  romance; an actual rivalry for reconciliation). A refusal is a real refusal for the NPC (rejection response, no
+  spark). Limits: one waiting NPC proposal per character, 180 s between NPC proposals to one character, 6 game hours
+  between the same NPC's proposals of one kind. Details: [multiplayer.md](multiplayer.md#npc-proposals-to-players-9-dec-2026).
 
 ## Who knows what: coming out (8 December 2026)
 
@@ -488,5 +496,25 @@ waits for that player (`scripts/net/proposal_policy.gd`, `NetSession._open_propo
   and awake). Publicly the action is only "Confiding: X" with generic lines that never name the facet; the graph and
   reactions appear only in the owner's private detail lines ("Coming out (orientation): knows: …", "Confided in me: …").
   Save section `dynamics.disclosure` v1 with strict validation; an invalid or future snapshot starts clean.
-- **Known limits.** No dedicated ENet test yet (the command path is the shared `handle_command`); no NPCs outside the
+- **Known limits.** No NPCs outside the
   household; no "live openly" action that tells everyone at once; reactions are not shown as animations.
+
+### Prejudice about identity – content setting (10 December 2026)
+
+A content setting decides how harshly the surroundings react when a character says who they are (`GameSettings.prejudice`,
+Settings → *Prejudice about identity*). It changes only other people's reactions; characters of every identity and orientation
+stay in the game and coming out is always possible.
+
+| Mode | Reactions | Outing | Strain of hiding |
+|---|---|---|---|
+| `full` (default) | accept / need time / reject, as described above | yes | full |
+| `muted` | no new rejection: its weight goes to "I need time", which always settles in acceptance; an earlier rejection softens with at least 50 % at each review | half as likely | half |
+| `off` | always acceptance; unresolved "need time" and rejections (even permanent ones) settle in acceptance at the next daily step, with the reconciliation moodlet | never | none |
+
+- The mode is read on the authority only (`DisclosureHooks.prejudice_mode`); in multiplayer the host's or dedicated server's
+  setting applies and is published to clients in the server rules (`ServerRules` v2, key `prejudice`, strict validation).
+- A character of another player still only "hears" it in every mode; the AI never settles that reaction on the player's behalf.
+- `full` keeps the exact previous probabilities and random-number consumption (`Disclosure` has its own saved RNG), so
+  calibrated runs do not change. No save-format change: the mode is a setting, not world state.
+- "Mute sensitive topics" in the first-run warning mutes this setting together with mental health.
+- Test: `tests/test_prejudice_setting.tscn` (87 checks, including a dedicated server with two ENet clients).

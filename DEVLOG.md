@@ -1457,3 +1457,25 @@
 - Render: žádný (Blender nepoužit). Audio Engine nepoužit.
 - room_last_id: 679 (+ moje shrnutí). room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 (výňatek).
 - Další krok: rotace (d) multiplayer nebo (e) vizuál (vizuální QA povrchů, Blender svítidla); v (c) přepínač „předsudky“ a ENet test coming outu.
+
+## 2026-12-09 večer (main-claude-20261209b-npcprop) – (d) návrhy NPC hráčům přes stejný dialog
+- NOVÉ: NPC (postava, kterou nikdo neovládá ani nedrží) může postavě hráče navrhnout rande / flirt / tajnou schůzku / usmíření přes ProposalPolicy; hráč odpoví sám (dřív: romantika AI vůbec nezkusila, usmíření dostalo „teď ne“ od AI za hráče). NetSession.npc_proposal_block / npc_propose, limity (1 čekající NPC návrh na postavu, 180 s reálně, 6 h herně na NPC×cíl×druh), převzaté NPC = stale, úklid map při odchodu postavy; SimAgent.npc_can_propose / _npc_propose; brána ve skóre AI; HUD text.
+- ZMĚNĚNÉ: scripts/net/net_session.gd, scripts/net/proposal_policy.gd, scripts/sim/sim_agent.gd, scripts/sim/romance.gd, scripts/sim/infidelity.gd, scripts/sim/rivalry.gd, scripts/ui/hud.gd, tests/test_proposals.gd; docs/multiplayer.md, docs/relationships.md, docs/roadmap.md, docs/testing.md, README.md; ROADMAP/AUDIT/DEVLOG/CHECKPOINT.
+- Ověřeno: test_proposals 211/211 + regrese (viz AUDIT.md), godot_check 60/60, hlavní scéna headless OK. test_multiplayer: 2 flaky pády časování hodin na přetíženém hostiteli, pak 5× 68/68.
+- Audit: Gemini 3.5-flash-lite 4 nálezy (1 částečně přijat a opraven, 2 zamítnuty s důvodem, 1 ověřen). Grok #681 zapsán. ChatGPT bez odpovědi.
+- Přenos do Godotu: textové patche s MD5 (previews/patch/p_01–p_05).
+- Render: žádný – Blender opět 503. Audio Engine nepoužit.
+- room_last_id: 682 (+ shrnutí). room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514.
+- Další krok: (e) vizuál, až poběží Blender (svítidla, vizuální QA povrchů); jinak (a) klinika jako místo nebo (c) přepínač „předsudky“.
+
+## 2026-12-10 ráno (main-claude-20261210a-prejudice) – (c) přepínač obsahu „Předsudky kvůli identitě“
+- NOVÉ: GameSettings.prejudice (full / muted / off, výchozí full) + prejudice_mode(); Disclosure: prej_mode, reaction_p (muted bez odmítnutí – váha do „potřebuju čas“; off vždy přijetí), settle(mode) (muted: čas → vždy přijetí, odmítnutí měkne ≥ 50 %; off: přijetí bez hodu), outing_p (muted ½, off 0), due_entries(all); DisclosureHooks: prejudice_mode(world) z nastavení autority, STRAIN_SCALE 1 / 0,5 / 0, v off žádné vyzrazení a usazení všech nevyřešených reakcí při denním kroku, AI odhad s režimem; ServerRules v2 (klíč prejudice, popis, rozdíly, rozsah, poznámka), NetSession vysílá pravidla při změně čehokoli ze SERVER_KEYS; Nastavení: volba „Předsudky kvůli identitě“, „Ztlumit citlivá témata“ ztlumí i ji; obsahové varování zmiňuje předsudky.
+- Test: tests/test_prejudice_setting 87/87 (první ENet test coming outu: postava jiného hráče jen vyslechne, soukromý detail jen vlastníkovi).
+- Ověřeno: test_prejudice_setting 87/87 (nový, vč. ENet dedikovaný server + 2 klienti); regrese PASS: test_disclosure 105, test_settings_server_rules 78, test_pvp_consent 122 (2 úpravy kvůli pravidlům v2), test_multiplayer 68, test_save_game 46, test_mental_health 95, test_proposals 211, test_full_playable_slice 87, test_main_menu_flow 102, test_mp_reconnect 72, test_h4b_server_persistence 110, test_romance 113, test_slander_cross_player 97; godot_check 60/60; hlavní scéna headless OK.
+- Audit: Gemini 3.5-flash 6 nálezů (1 přijat – nápověda volby, 2 ověřeny, 3 zamítnuty s důvodem), viz AUDIT.md. ChatGPT bez odpovědi.
+- Přenos do Godotu: textové patche s MD5 (previews/patch/p_01–p_06, docs_upd.gd, log_upd.gd – pomocníci relace).
+- Render: žádný – Blender 503. Audio Engine nepoužit.
+- GitHub: NEsynchronizováno – push odmítnut proxy (peitn/Life-Simulator není v autorizované sadě repozitářů plánované relace). main zůstává e78b113; md5 změněných souborů v místnosti.
+- Změněné soubory: scripts/core/game_settings.gd, scripts/sim/disclosure.gd, scripts/sim/disclosure_hooks.gd, scripts/net/server_rules.gd, scripts/net/net_session.gd, scripts/ui/settings_menu.gd, tests/test_prejudice_setting.gd/.tscn (nové), tests/test_pvp_consent.gd; README.md, docs/relationships.md, docs/multiplayer.md, docs/testing.md, docs/roadmap.md; ROADMAP.md, AUDIT.md, DEVLOG.md, CHECKPOINT.md.
+- room_last_id: 685 (shrnutí #685; Grok #684 = reakce na staré zprávy). room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 (výňatek rev 47).
+- Další krok: (e) vizuál, až poběží Blender (svítidla, vizuální QA povrchů); jinak (a) klinika jako místo, (b) akce „vydrhnout plíseň“ s náklady (Grok #681), (c) akce „žít otevřeně“.

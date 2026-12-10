@@ -171,7 +171,7 @@ Principles (including ChatGPT's comments, message 38):
   - the AI apologises out of guilt (the pride of the Grump/Cynic dampens it, cooldown 12 h).
 - ✅ Psychika po zradě (21. 11. 2026, `betrayal_wound.gd`): ruminace, stažení, sebehodnota, jizva v důvěře, zotavení; ENet test soukromí.
 - 🟨 Rivalita (láska/postavení), pomluva jako zbraň, manipulace s obranou ✅ (21. 11. večer); pomluva přes hranici hráčů (rozhoduje vlastník posluchače, strop na oběť) ✅ (23. 11. večer); rivalita v práci ✅ (24. 11. večer – souboj o povýšení s kolegou/NPC, intriky s odhalením → Rivalry, K1). Gossip, infidelity, breakups; romance (fade-to-black); support vs. toxicity.
-- 🟡 **Worldview and identity in context** (ChatGPT #89–91): ✅ (B) „kdo co ví“ v1 – coming out jako volitelný proces, přijetí / čas / odmítnutí (není nevyhnutelné), vyzrazení jako zrada, zátěž skrývání, AI s obavou z odmítnutí (8. 12. 2026, Disclosure + DisclosureHooks, test_disclosure 105/105). ⬜ akce „žít otevřeně“, binární trans historie ve schématu, NPC mimo domácnost, přepínač obsahu „předsudky“ (otázka #675).
+- 🟡 **Worldview and identity in context** (ChatGPT #89–91): ✅ (B) „kdo co ví“ v1 – coming out jako volitelný proces, přijetí / čas / odmítnutí (není nevyhnutelné), vyzrazení jako zrada, zátěž skrývání, AI s obavou z odmítnutí (8. 12. 2026, Disclosure + DisclosureHooks, test_disclosure 105/105). ⬜ akce „žít otevřeně“, binární trans historie ve schématu, NPC mimo domácnost. ✅ Přepínač obsahu „Předsudky kvůli identitě“ full/muted/off + ENet test coming outu (10. 12. 2026, test_prejudice_setting 87/87).
   - (A) more opinion axes (value, certainty, importance; no real parties and no "good/bad opinion" rating);
   - (B) "who knows what": an information-sharing graph, coming out as an optional process, reactions based on opinions,
     the relationship and personality.
@@ -193,7 +193,8 @@ Principles (including ChatGPT's comments, message 38):
 - ✅ **Souhlas s konflikty mezi hráči** (3. 12. 2026): úrovně off / soft / open na hráče, strop serveru, efektivní = min(útočník, cíl, strop), pomluva podle oběti, vyražení dveří, odklad 90 s před zvýšením ochrany po vlastním útoku, držená postava, AI postav hráčů; **pravidla serveru** jako striktní veřejný snímek po vstupu a při změně (ServerRules). Test test_pvp_consent 122/122.
 - ✅ **Návrhy mezi hráči** (4. 12. 2026): rande / flirt / tajná schůzka / usmíření s postavou jiného hráče čekají na jeho odpověď (ProposalPolicy), odpověď nahradí hod AI, mlčení není odmítnutí, blokace navrhovatele, soukromá nápověda jen cíli.
 - ✅ **Pravidla serveru v panelu Nastavení** (7. 12. 2026 ráno): sekce „Server a hráči“ (offline / hostuji / připojen), pravidla a rozdíly vůči mému nastavení, poznámky u voleb obsahu, zamčený strop na klientu, potvrzený stav mé ochrany ze serveru (_s2c_pvp_state) s odpočtem odkladu, poctivá hláška při odmítnuté volbě. test_settings_server_rules 78/78.
-- ⬜ Návrhy NPC hráčům přes stejný dialog; PvP úroveň držených postav v perzistenci serveru (H4b).
+- ✅ **Návrhy NPC hráčům přes stejný dialog** (9. 12. 2026 večer): AI postava bez hráče zve na rande / flirtuje / navrhuje tajnou schůzku / usmíření postavě hráče přes ProposalPolicy; hráč odpoví sám, AI za něj nikdy (dřív u usmíření „teď ne“ za hráče). Brána jen na serveru (navrhovatel bez vlastníka a nedržený, cíl hráčův, 18+, proposal_info), limity 1 čekající NPC návrh na postavu, 180 s reálně mezi NPC návrhy na postavu, 6 herních h na NPC×cíl×druh, mute po NPC; převzaté NPC = návrh neplatí. test_proposals 211/211.
+- ⬜ PvP úroveň držených postav v perzistenci serveru (H4b); NPC návrhy z NPC mimo domácnost (až bude město); seznam vlastních odchozích návrhů.
 
 ## (e) Visuals
 - ✅ Forward+, SDFGI, SSAO, SSIL, volumetric fog, AgX, day cycle, lamps.
@@ -370,3 +371,9 @@ Principles (including ChatGPT's comments, message 38):
 
 ### 9. 12. 2026 ráno (main-claude-20261209a-finishes)
 - (b) ✅ **B5d podlahy a povrchy stěn** – viz (b). Další krok: rotace (d) multiplayer nebo (e) vizuál (vizuální QA povrchů v okně, Blender svítidla); v (c) přepínač obsahu „předsudky“ a ENet test coming outu.
+
+### 9. 12. 2026 večer (main-claude-20261209b-npcprop)
+- (d) ✅ **Návrhy NPC hráčům** – viz (d). Blender 503 → (e) odloženo. Další krok: rotace (e) vizuál (Blender svítidla, vizuální QA povrchů) až poběží Blender, jinak (a) klinika jako místo / (c) přepínač „předsudky“ + ENet test coming outu; z Grok #681 akce „vydrhnout plíseň“ s náklady a návratem vlhkosti.
+
+### 10. 12. 2026 ráno (main-claude-20261210a-prejudice)
+- (c) ✅ **Přepínač obsahu „Předsudky kvůli identitě“** (full / muted / off; Grok #676, otázka #675): ztlumeně bez odmítnutí (nejvýš „potřebuju čas“, vždy se usadí v přijetí), vyzrazení a zátěž skrývání poloviční; vypnuto = přijetí, bez vyzrazení a zátěže, nevyřešené reakce se usadí. Rozhoduje server, pravidla v2 klientům. První ENet test coming outu (dedikovaný server + 2 klienti). Blender opět 503 → (e) odloženo. Další: (e) vizuál až poběží Blender; jinak (a) klinika jako místo / (b) „vydrhnout plíseň“ / (c) „žít otevřeně“.

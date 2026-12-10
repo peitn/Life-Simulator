@@ -141,7 +141,7 @@ func _snapshot_units() -> void:
 	var bad: Array = []
 	var d1 := s.duplicate(); d1.erase("pvp_max"); bad.append(d1)
 	var d2 := s.duplicate(); d2["extra"] = 1; bad.append(d2)
-	var d3 := s.duplicate(); d3["v"] = 2; bad.append(d3)
+	var d3 := s.duplicate(); d3["v"] = Rules.VERSION + 1; bad.append(d3)
 	var d4 := s.duplicate(); d4["v"] = 1.0; bad.append(d4)
 	var d5 := s.duplicate(); d5["mental_health"] = "max"; bad.append(d5)
 	var d6 := s.duplicate(); d6["addiction"] = 1; bad.append(d6)
@@ -187,7 +187,7 @@ func _snapshot_units() -> void:
 	check(note.contains("tvé obrazovce") and note.contains("vypnuto") and note.contains("mírné konflikty") and note.contains("strop serveru"),
 		"hláška: poctivě co řídí moje nastavení, co má server vypnuto, efektivní konflikty", note)
 	check(Rules.join_notice({}, mine, "soft") == "", "bez pravidel žádná hláška")
-	check(Rules.describe(srv).size() == 5 and Rules.describe({}).is_empty(), "popis pravidel 5 řádků")
+	check(Rules.describe(srv).size() == 6 and Rules.describe({}).is_empty(), "popis pravidel 6 řádků (v2: i předsudky)")
 	var digits := false
 	for line in Rules.describe(srv):
 		for ch in "0123456789":

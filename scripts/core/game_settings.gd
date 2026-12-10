@@ -20,7 +20,7 @@ const HELPLINE_URL := "https://findahelpline.com"
 
 const CONTENT_WARNING := """Life Simulator je hra pro dospělé. Zobrazuje syrový život včetně temných stránek:
 konflikty a hádky, sprostou mluvu, nevěru, chudobu a dluhy, závislosti (alkohol, hazard),
-drobnou kriminalitu, nemoc a smrt.
+drobnou kriminalitu, nemoc a smrt, předsudky a odmítnutí kvůli tomu, kdo člověk je.
 
 Postavy mohou prožívat duševní potíže – stres, úzkost, panické ataky, depresi a později i další stavy.
 Snažíme se je zobrazovat citlivě a realisticky: jako stavy, které se mění, mají spouštěče
@@ -37,6 +37,15 @@ const MH_MUTED := "muted"
 const MH_OFF := "off"
 const MH_MODES := [MH_FULL, MH_MUTED, MH_OFF]
 const MH_LABELS := {"full": "Plně", "muted": "Ztlumeně", "off": "Vypnuto"}
+## (c) Předsudky kvůli identitě (orientace, genderová identita): jak tvrdě na coming out a vyzrazení reaguje okolí.
+## full = i odmítnutí a vyzrazení; muted = bez odmítnutí (nejhorší je „potřebuju čas“, které se vždy usadí
+## v přijetí), vyzrazení vzácné, menší zátěž skrývání; off = okolí přijímá, nikdo nic nevyzrazuje, skrývání nezatěžuje.
+## Rozhoduje o SIMULACI – v multiplayeru platí nastavení serveru.
+const PREJ_FULL := "full"
+const PREJ_MUTED := "muted"
+const PREJ_OFF := "off"
+const PREJ_MODES := [PREJ_FULL, PREJ_MUTED, PREJ_OFF]
+const PREJ_LABELS := {"full": "Plně (i odmítnutí a vyzrazení)", "muted": "Ztlumeně (bez odmítnutí)", "off": "Vypnuto (okolí přijímá)"}
 ## Intenzita rušivých myšlenek: 0 vypnuto … 3 silná.
 const THOUGHT_LABELS := ["Vypnuto", "Jemně", "Normálně", "Silně"]
 const THOUGHT_RATE := [0.0, 0.4, 1.0, 1.6]
@@ -64,6 +73,8 @@ const VOICE_LABELS := {"wordless": "Beze slov", "tts": "Řeč z textu (syntetick
 const DEFAULTS := {
 	"audio_enabled": true,
 	"mental_health": "full",
+	## (c) Předsudky kvůli identitě – viz PREJ_MODES. Simulace (server).
+	"prejudice": "full",
 	"intrusive_thoughts": 2,
 	"distortion_fx": true,
 	"distortion_strength": 1.0,
@@ -143,6 +154,10 @@ func set_value(key: String, v: Variant, save := true) -> bool:
 	match key:
 		"mental_health":
 			if typeof(v) != TYPE_STRING or not MH_MODES.has(String(v)):
+				return false
+			nv = String(v)
+		"prejudice":
+			if typeof(v) != TYPE_STRING or not PREJ_MODES.has(String(v)):
 				return false
 			nv = String(v)
 		"character_voices":
@@ -231,6 +246,12 @@ func thought_rate() -> float:
 	return r
 
 
+## (c) Režim předsudků kvůli identitě ("full" / "muted" / "off"); neplatná hodnota = "full" nenastane (set_value validuje).
+func prejudice_mode() -> String:
+	var m := String(values.get("prejudice", PREJ_FULL))
+	return m if PREJ_MODES.has(m) else PREJ_FULL
+
+
 func allows_addiction() -> bool:
 	return bool(values["addiction"])
 
@@ -255,6 +276,8 @@ func allows_content(tag: String) -> bool:
 			return allows_conditions()
 		"sh_ed":
 			return bool(values["sh_ed_topics"])
+		"prejudice":
+			return prejudice_mode() == PREJ_FULL
 		"adult_intimacy":
 			return bool(values["adult_intimacy"])
 	return true

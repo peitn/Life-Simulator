@@ -17,6 +17,15 @@ extends RefCounted
 ## Odmítnutí NENÍ nevyhnutelné: vyžaduje kombinaci jistého tradičního postoje, stigmatu a slabého vztahu.
 ## Blízcí lidé bez takových postojů reagují téměř vždy přijetím – radost a úleva jsou stejně skutečné jako bolest.
 ## Vlastní generátor náhody (ukládá se) – nespotřebovává náhodu postav, takže starší kalibrované běhy se nemění.
+##
+## Nastavení obsahu „Předsudky kvůli identitě“ (GameSettings.prejudice, 10. 12. 2026; Grok #676, otázka #675) se
+## předává jako inputs["prejudice"] / parametr `mode`:
+##   * "full"  – vše výše (odmítnutí, vyzrazení),
+##   * "muted" – žádné nové odmítnutí: jeho váha připadne na „potřebuju čas“, které se vždy usadí v přijetí; dřívější
+##               odmítnutí měkne snáz; vyzrazení poloviční (hooks: zátěž skrývání poloviční),
+##   * "off"   – okolí přijímá; nevyřešené „čas“/„odmítnutí“ se při nejbližším denním kroku usadí v přijetí;
+##               nikdo nic nevyzrazuje (hooks: skrývání nezatěžuje).
+## Výchozí (bez klíče / neplatná hodnota) = "full" – stejné chování a stejná spotřeba náhody jako dřív.
 
 const VERSION := 1
 const FACETS := ["orientation", "gender"]
@@ -42,6 +51,10 @@ const SEED_REL := 50.0
 const SEED_P := 0.6
 ## Vyzrazení: základní denní pravděpodobnost na dvojici (kdo ví → kdo neví).
 const OUTING_BASE := 0.02
+## Režimy nastavení „Předsudky kvůli identitě“ (shodné s GameSettings.PREJ_MODES; test hlídá shodu).
+const PREJUDICE_MODES := ["full", "muted", "off"]
+## Ztlumený režim: odmítnutí, které už padlo, se při novém zvážení zmírní aspoň s touto pravděpodobností.
+const MUTED_SOFTEN_P := 0.5
 
 var people := {}
 var rng := RandomNumberGenerator.new()
@@ -187,8 +200,12 @@ static func block_text(code: String) -> String:
 # ------------------------------------------------------------------ reakce
 
 ## Pravděpodobnosti reakce posluchače. inputs: rel (posluchač → subjekt, −100..100), trad (tradiční postoj ×
-## jistota, 0..1), stigma (rys, 0..~0,5), care (hodnota péče 0..1). Pure – testovatelné.
+## jistota, 0..1), stigma (rys, 0..~0,5), care (hodnota péče 0..1), prejudice (režim nastavení, výchozí "full").
+## Pure – testovatelné.
 static func reaction_p(inputs: Dictionary) -> Dictionary:
+	var mode := prej_mode(inputs.get("prejudice", "full"))
+	if mode == "off":
+		return {"accept": 1.0, "time": 0.0, "reject": 0.0}
 	var rel := _f(inputs.get("rel", 0.0), -100.0, 100.0, 0.0)
 	var trad := _f(inputs.get("trad", 0.0), 0.0, 1.0, 0.0)
 	var stigma := _f(inputs.get("stigma", 0.0), 0.0, 1.0, 0.0)
@@ -196,9 +213,20 @@ static func reaction_p(inputs: Dictionary) -> Dictionary:
 	var reject := clampf(0.02 + 0.45 * trad + 0.35 * stigma - maxf(rel, 0.0) / 250.0 + maxf(-rel, 0.0) / 200.0
 		- 0.1 * (care - 0.5), 0.01, 0.6)
 	var time := clampf(0.12 + 0.25 * trad + 0.1 * (1.0 - care) - maxf(rel, 0.0) / 400.0, 0.03, 0.45)
+	if mode == "muted":
+		# Bez odmítnutí: kdo by odmítl, potřebuje čas (a ten se usadí v přijetí – viz settle).
+		time = minf(time + reject, 0.6)
+		reject = 0.0
 	var accept := maxf(1.0 - reject - time, 0.1)
 	var s := accept + reject + time
 	return {"accept": accept / s, "time": time / s, "reject": reject / s}
+
+
+## Bezpečný režim předsudků: jen přesný řetězec z PREJUDICE_MODES, jinak "full".
+static func prej_mode(v: Variant) -> String:
+	if typeof(v) != TYPE_STRING or not PREJUDICE_MODES.has(String(v)):
+		return "full"
+	return String(v)
 
 
 static func _f(v: Variant, lo: float, hi: float, dflt: float) -> float:
@@ -261,13 +289,18 @@ func out_by(subject: String, f: String, knower: String, who: String, inputs: Dic
 
 
 ## Denní pravděpodobnost, že `knower` řekne dál (bez svolení). inputs: loyalty, honesty (0..1), rel (knower →
-## subjekt), rejected (knower sám reagoval odmítnutím).
+## subjekt), rejected (knower sám reagoval odmítnutím), prejudice (režim: off = nikdy, muted = poloviční).
 static func outing_p(inputs: Dictionary) -> float:
+	var mode := prej_mode(inputs.get("prejudice", "full"))
+	if mode == "off":
+		return 0.0
 	var loyalty := _f(inputs.get("loyalty", 0.5), 0.0, 1.0, 0.5)
 	var rel := _f(inputs.get("rel", 0.0), -100.0, 100.0, 0.0)
 	var p := OUTING_BASE * (1.6 - loyalty) * (1.0 + maxf(-rel, 0.0) / 40.0) * (1.0 - maxf(rel, 0.0) / 140.0)
 	if typeof(inputs.get("rejected")) == TYPE_BOOL and bool(inputs["rejected"]):
 		p *= 2.0
+	if mode == "muted":
+		p *= 0.5
 	return clampf(p, 0.0, 0.15)
 
 
@@ -276,7 +309,8 @@ func roll(p: float) -> bool:
 
 
 ## Záznamy „time“/„reject“, kterým uplynula lhůta: [[subjekt, faseta, posluchač, reakce], …] (seřazeno – deterministické).
-func due_entries(now: float) -> Array:
+## all = true: všechny nevyřešené „time“/„reject“ bez ohledu na lhůtu (i trvalá odmítnutí) – režim předsudků "off".
+func due_entries(now: float, all := false) -> Array:
 	var out: Array = []
 	var subs := people.keys()
 	subs.sort()
@@ -287,18 +321,27 @@ func due_entries(now: float) -> Array:
 			ws.sort()
 			for w in ws:
 				var e: Dictionary = m[w]
-				if String(e["r"]) in ["time", "reject"] and float(e["due"]) >= 0.0 and now >= float(e["due"]):
+				if String(e["r"]) in ["time", "reject"] and (all or (float(e["due"]) >= 0.0 and now >= float(e["due"]))):
 					out.append([String(s), f, String(w), String(e["r"])])
 	return out
 
 
 ## Usazení „potřebuju čas“ (přijetí s pravděpodobností podle vztahu) nebo nové zvážení odmítnutí (změkne / zůstane).
-## Vrací novou reakci ("accept" / "reject" / "" = beze změny, další lhůta).
-func settle(subject: String, f: String, who: String, rel: float, now: float) -> String:
+## mode = režim předsudků: "muted" → „čas“ se vždy usadí v přijetí, odmítnutí měkne aspoň s MUTED_SOFTEN_P;
+## "off" → obojí rovnou přijetí (bez hodu). Vrací novou reakci ("accept" / "reject" / "" = beze změny, další lhůta).
+func settle(subject: String, f: String, who: String, rel: float, now: float, mode := "full") -> String:
 	var e = rec(subject).get("known", {}).get(f, {}).get(who, null)
 	if typeof(e) != TYPE_DICTIONARY:
 		return ""
 	var r0 := String(e["r"])
+	if not r0 in ["time", "reject"]:
+		return ""
+	var pm := prej_mode(mode)
+	if pm == "off" or (pm == "muted" and r0 == "time"):
+		e["r"] = "accept"
+		e["due"] = -1.0
+		stats["settled" if r0 == "time" else "softened"] += 1
+		return "accept"
 	var relf := _f(rel, -100.0, 100.0, 0.0)
 	if r0 == "time":
 		var p := clampf(0.72 + relf / 400.0, 0.4, 0.95)
@@ -309,6 +352,8 @@ func settle(subject: String, f: String, who: String, rel: float, now: float) -> 
 	if r0 == "reject":
 		e["n"] = int(e["n"]) + 1
 		var p2 := clampf(0.22 + maxf(relf, 0.0) / 200.0 - 0.04 * float(e["n"]), 0.03, 0.6)
+		if pm == "muted":
+			p2 = maxf(p2, MUTED_SOFTEN_P)
 		if rng.randf() < p2:
 			e["r"] = "accept"
 			e["due"] = -1.0

@@ -247,6 +247,8 @@ func join(address: String, port: int, player_name := "", character_code := "", r
 func shutdown() -> void:
 	_edit_limiters.clear()
 	_public_resync_limiters.clear()
+	_npc_prop_last.clear()
+	_npc_prop_target.clear()
 	# Before close(): closing a server host emits peer_disconnected for every peer, and the handler's
 	# roster/chat/clock broadcasts must not rpc_id() into the already closed ENet host ("Unable to
 	# send packet ... max channels: 0"). _remote_players() is empty while not connected.
@@ -551,6 +553,118 @@ func _open_proposal(id: int, sim: Node, tgt: Node, kind: String) -> String:
 	return ""
 
 
+# ---------------------------------------------------------------- (d) návrhy NPC hráčům (9. 12. 2026)
+
+## AI postava bez hráče (NPC) dřív na postavu hráče rande/flirt/tajnou schůzku vůbec nezkusila a u usmíření
+## odpověděla „teď ne“ AI ZA hráče. Teď NPC otevře stejný návrh jako hráč (ProposalPolicy) a vlastník cílové
+## postavy odpoví v dialogu; odpověď se vrátí jako příkaz NPC s consent klíči (_proposal_deliver).
+## Ochrana před spamem (AI běží v herním čase, rychlost 4 = mnoho herních hodin za pár minut):
+## - odstup NPC → tatáž postava a tentýž druh NPC_PROPOSAL_GAP_MIN herních minut,
+## - mezi NPC návrhy na tutéž postavu (od kohokoli) NPC_PROPOSAL_TARGET_GAP_S reálných sekund,
+## - nejvýš NPC_PROPOSAL_MAX_PENDING čekající NPC návrh na postavu; mute/odstupy/fronta ProposalPolicy platí také.
+## Navrhovat smí jen postava, kterou nikdo neovládá ani nedrží (držená postava odpojeného hráče ne – zavázala
+## by nepřítomného hráče). Klient nic z toho poslat nemůže – rozhoduje AI na serveru.
+const NPC_PROPOSAL_GAP_MIN := 360.0
+const NPC_PROPOSAL_TARGET_GAP_S := 180.0
+const NPC_PROPOSAL_MAX_PENDING := 1
+const NPC_PROPOSAL_MAX_KEYS := 512
+const NPC_PROPOSAL_HINT := "Postava bez hráče."
+## "uzel NPC|uzel cíle|druh" -> herní minuta posledního NPC návrhu
+var _npc_prop_last := {}
+## uzel cílové postavy -> reálný čas serveru posledního NPC návrhu
+var _npc_prop_target := {}
+
+
+## Server: smí NPC `actor` teď navrhnout `kind` postavě hráče `tgt`? "" = ano, jinak kód důvodu
+## ("offline" / "self" / "kind" / "actor_owned" / "actor_held" / "target_free" / "target_gap" / "pair_gap" /
+## "npc_pending" / důvody ProposalPolicy.open_block / "blocked" / "auto"). Volá ho i skóre AI – levné kontroly první.
+func npc_proposal_block(actor: Node, tgt: Node, kind: String) -> String:
+	if not is_authority() or mode == Mode.OFFLINE or world == null:
+		return "offline"
+	if actor == null or tgt == null or not is_instance_valid(actor) or not is_instance_valid(tgt) or actor == tgt:
+		return "self"
+	if not ProposalPolicy.valid_kind(kind):
+		return "kind"
+	var an := String(actor.name)
+	var tn := String(tgt.name)
+	if owner_peer_of(an) != 0:
+		return "actor_owned"
+	if is_held(an):
+		return "actor_held"
+	var tpeer := owner_peer_of(tn)
+	if tpeer == 0:
+		return "target_free"
+	if not (tpeer == 1 and mode == Mode.HOST) and not _connected:
+		return "offline"
+	var now_s := _now()
+	var lt_s := float(_npc_prop_target.get(tn, -INF))
+	if lt_s <= now_s and now_s - lt_s < NPC_PROPOSAL_TARGET_GAP_S:
+		return "target_gap"
+	var gm := float(clock.total_minutes) if clock != null else 0.0
+	var lt_g := float(_npc_prop_last.get("%s|%s|%s" % [an, tn, kind], -INF))
+	if lt_g <= gm and gm - lt_g < NPC_PROPOSAL_GAP_MIN:
+		return "pair_gap"
+	if proposal_policy.npc_pending_for(tn) >= NPC_PROPOSAL_MAX_PENDING:
+		return "npc_pending"
+	var pb: String = proposal_policy.open_block(an, tn, kind, now_s)
+	if pb != "":
+		return pb
+	if not world.has_method("proposal_info"):
+		return "blocked"
+	var info: Dictionary = world.proposal_info(actor, tgt, kind)
+	if String(info.get("block", "")) != "":
+		return "blocked"
+	if bool(info.get("auto", false)):
+		return "auto"  # strukturálně daný výsledek (zadaný cíl, dotírání) – NPC to nezkouší vůbec
+	return ""
+
+
+## Server: NPC `actor` navrhne `kind` postavě hráče `tgt` (volá SimAgent._npc_propose). "" = návrh otevřen.
+func npc_propose(actor: Node, tgt: Node, kind: String) -> String:
+	var b := npc_proposal_block(actor, tgt, kind)
+	if b != "":
+		stats["npc_proposals_blocked"] = int(stats.get("npc_proposals_blocked", 0)) + 1
+		return b
+	var info: Dictionary = world.proposal_info(actor, tgt, kind)
+	var hint := NPC_PROPOSAL_HINT
+	if String(info.get("hint", "")) != "":
+		hint += " " + String(info["hint"])
+	var an := String(actor.name)
+	var tn := String(tgt.name)
+	var res: Dictionary = proposal_policy.open(an, tn, kind,
+		{"actor_name": String(actor.sim_name), "target_name": String(tgt.sim_name), "hint": hint, "npc": true}, _now())
+	if int(res["pid"]) == 0:
+		stats["npc_proposals_blocked"] = int(stats.get("npc_proposals_blocked", 0)) + 1
+		return String(res["reason"])
+	_npc_prop_note(an, tn, kind)
+	stats["npc_proposals"] = int(stats.get("npc_proposals", 0)) + 1
+	_proposal_push(owner_peer_of(tn), tn)
+	return ""
+
+
+func _npc_prop_note(an: String, tn: String, kind: String) -> void:
+	var gm := float(clock.total_minutes) if clock != null else 0.0
+	var now_s := _now()
+	if _npc_prop_last.size() >= NPC_PROPOSAL_MAX_KEYS:
+		for k in _npc_prop_last.keys():
+			var v := float(_npc_prop_last[k])
+			if v > gm or gm - v >= NPC_PROPOSAL_GAP_MIN:
+				_npc_prop_last.erase(k)
+	if _npc_prop_last.size() >= NPC_PROPOSAL_MAX_KEYS:
+		var ks: Array = _npc_prop_last.keys()
+		ks.sort_custom(func(x, y): return float(_npc_prop_last[x]) < float(_npc_prop_last[y]) or (float(_npc_prop_last[x]) == float(_npc_prop_last[y]) and str(x) < str(y)))
+		_npc_prop_last.erase(ks[0])
+	_npc_prop_last["%s|%s|%s" % [an, tn, kind]] = gm
+	if _npc_prop_target.size() >= NPC_PROPOSAL_MAX_KEYS and not _npc_prop_target.has(tn):
+		for k in _npc_prop_target.keys():
+			var v := float(_npc_prop_target[k])
+			if v > now_s or now_s - v >= NPC_PROPOSAL_TARGET_GAP_S:
+				_npc_prop_target.erase(k)
+		if _npc_prop_target.size() >= NPC_PROPOSAL_MAX_KEYS:
+			return  # cílů je víc než postav na serveru – nemůže nastat; záznam se jen nepřidá (návrh už je otevřený)
+	_npc_prop_target[tn] = now_s
+
+
 ## Server: příkaz s odpovědí hráče cílové postavy. Klíče consent_* přidává JEN server – klient akci posílá
 ## jen jako id z ActionLibrary, takže odpověď podvrhnout nemůže.
 func _enqueue_consented(sim: Node, tgt: Node, kind: String, answer: String, tgt_peer: int) -> String:
@@ -663,8 +777,12 @@ func _proposal_deliver(e: Dictionary, answer: String, answerer: int) -> void:
 			_notify(tpeer, "Návrh už neplatí.")
 		return
 	var apeer := owner_peer_of(String(actor.name))
+	# NPC návrh (9. 12.): navrhovatel musí být pořád bez hráče – když ho mezitím převzal hráč (nebo ho drží
+	# odpojený hráč), odpověď by zavázala člověka, který nic nenavrhl. Návrh hráče naopak potřebuje hráče.
+	var npc := bool((e.get("data", {}) as Dictionary).get("npc", false))
+	var actor_ok := (apeer == 0 and not is_held(String(actor.name))) if npc else apeer != 0
 	var info: Dictionary = world.proposal_info(actor, tgt, String(e["kind"])) if world.has_method("proposal_info") else {"block": "x"}
-	if apeer == 0 or String(info.get("block", "")) != "":
+	if not actor_ok or String(info.get("block", "")) != "":
 		if tpeer != 0:
 			_notify(tpeer, "Návrh už neplatí.")
 		if apeer != 0:
@@ -673,7 +791,14 @@ func _proposal_deliver(e: Dictionary, answer: String, answerer: int) -> void:
 		return
 	var err := _enqueue_consented(actor, tgt, String(e["kind"]), answer, tpeer)
 	if err != "":
-		_notify(apeer, err)
+		if apeer != 0:
+			_notify(apeer, err)
+		else:
+			stats["proposals_stale"] = int(stats.get("proposals_stale", 0)) + 1
+			_notify(tpeer, "%s teď nemůže – návrh nevyšel." % actor.first_name())
+		return
+	if npc:
+		stats["npc_proposals_answered"] = int(stats.get("npc_proposals_answered", 0)) + 1
 		return
 	_notify(apeer, tgt.gendered("%s ti na návrh odpověděl(a).") % tgt.first_name())
 
@@ -709,6 +834,12 @@ func _proposal_cancel_actor(sim_node: String, id: int) -> void:
 
 
 func _proposal_drop_sim(sim_node: String) -> void:
+	# Audit Gemini 9. 12.: jméno uzlu se může recyklovat – odstupy NPC návrhů odcházející postavy se zahodí.
+	_npc_prop_target.erase(sim_node)
+	for k in _npc_prop_last.keys():
+		var parts: PackedStringArray = String(k).split("|")
+		if parts.size() == 3 and (parts[0] == sim_node or parts[1] == sim_node):
+			_npc_prop_last.erase(k)
 	for e in proposal_policy.drop_sim(sim_node):
 		if String(e["actor"]) == sim_node:
 			_proposal_sync(String(e["target"]))
@@ -2030,7 +2161,7 @@ func _on_game_setting_changed(key: String) -> void:
 		var v: Variant = gs.get_value("pvp_pref")
 		if ServerRulesScript.valid_mode(v):
 			request_pvp_pref(String(v))
-	elif key in ["mental_health", "addiction", "sh_ed_topics", "adult_intimacy", "server_pvp_max"]:
+	elif key in ServerRulesScript.SERVER_KEYS:
 		broadcast_server_rules()
 
 

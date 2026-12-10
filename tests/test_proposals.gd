@@ -6,7 +6,9 @@ extends "res://tests/test_base.gd"
 ## sanitizace paketu), fuzz, pojistky v simulaci (bez odpovědi AI za hráče nerozhoduje, podvržené klíče
 ## nepomohou), offline beze změny, skutečné ENet (dedikovaný server + 2 klienti): flirt/usmíření/rande se
 ## všemi odpověďmi, soukromí seznamu, podvržené odpovědi, mute/unmute, vypršení bez postihu, stažení,
-## odchod postavy; hostitel jako cíl tajné schůzky (lokální seznam, soukromá nápověda o nevěře).
+## odchod postavy; hostitel jako cíl tajné schůzky (lokální seznam, soukromá nápověda o nevěře);
+## (d) 9. 12. 2026: návrhy AI postav bez hráče (NPC) hráčům přes stejný dialog – brána serveru, odpovědi,
+## limity a odstupy, mute, převzetí NPC hráčem.
 ## Spuštění: godot_run scene=res://tests/test_proposals.tscn
 
 const Main := preload("res://main.gd")
@@ -29,7 +31,7 @@ class _DenyContent extends Node:
 
 
 func _ready() -> void:
-	watchdog_seconds = 170.0
+	watchdog_seconds = 230.0
 	randomize()
 	port = 28400 + randi() % 600
 	clock = get_node("/root/GameClock")
@@ -526,8 +528,179 @@ func _multiplayer() -> void:
 		pb.pending_for("T%d" % (i % 7))
 	var us := float(Time.get_ticks_usec() - t0) / 1000.0
 	check(us < 200.0, "1000 × open/resolve/pending_for: %.1f µs na krok" % us)
+	await _npc_proposals(server, ca, cb, sa, sb, pid_a, pid_b)
 	await _teardown([ca, cb, server])
 	await _host_mode()
+
+
+## (d) Návrhy NPC hráčům (9. 12. 2026): AI postava bez hráče otevře stejný návrh jako hráč, vlastník cílové
+## postavy odpoví v dialogu. Server rozhoduje o všem (kdo smí, odstupy, limity), převzaté NPC návrh ruší.
+func _npc_proposals(server: Node, ca: Node, cb: Node, sa: Node, sb: Node, pid_a: int, pid_b: int) -> void:
+	section("NPC → hráč: kdo smí navrhnout (rozhoduje server)")
+	var net = server.net
+	var pol = net.proposal_policy
+	var ro = server.dynamics.romance
+	var rv = server.dynamics.rivalry
+	var inf = server.dynamics.infidelity
+	var npcs: Array = []
+	for s in server.sims:
+		if is_instance_valid(s) and s.has_method("command") and s != sa and s != sb and int(net.owner_peer_of(String(s.name))) == 0 \
+				and not net.is_held(String(s.name)) and int(s.romance_profile().get("age", 0)) >= 18:
+			npcs.append(s)
+	check(npcs.size() >= 1, "na serveru je dospělá AI postava bez hráče (%d)" % npcs.size())
+	if npcs.is_empty():
+		return
+	var x: Node = npcs[0]
+	sa.command({"id": "cancel"}, null)
+	pol._pending.clear()
+	pol._cooldowns.clear()
+	pol._mutes.clear()
+	net._npc_prop_last.clear()
+	net._npc_prop_target.clear()
+	for k in [Romance.key(x.sim_name, sb.sim_name), Romance.key(sa.sim_name, sb.sim_name)]:
+		ro.pairs.erase(k)
+	await wait_seconds(1.1)
+	var now := float(clock.total_minutes)
+	check(net.npc_proposal_block(sa, sb, "flirt") == "actor_owned", "postava hráče (ani autonomní AI) za svého hráče nenavrhuje")
+	if npcs.size() >= 2:
+		check(net.npc_proposal_block(x, npcs[1], "flirt") == "target_free", "NPC → NPC dál jen přes AI (bez dialogu)")
+	var saved_b: String = String(net.players[pid_b]["sim"])
+	net.players[pid_b]["sim"] = ""
+	check(net.npc_proposal_block(x, sb, "flirt") == "target_free", "postava bez hráče jako cíl → žádný dialog (AI jako dřív)")
+	net.players[pid_b]["sim"] = saved_b
+	check(net.npc_proposal_block(x, sb, "insult") == "kind" and net.npc_proposal_block(x, x, "flirt") == "self", "jen druhy návrhů, ne sám sobě")
+	check(net.npc_proposal_block(x, sb, "bury_hatchet") == "blocked", "usmíření bez rivality → blokace (proposal_info)")
+	check(cb.net.npc_proposal_block(x, sb, "flirt") == "offline", "klient o NPC návrzích nerozhoduje (jen autorita)")
+	check(x.npc_can_propose(sb, "flirt") == (net.npc_proposal_block(x, sb, "flirt") == "") and not sa.npc_can_propose(sb, "flirt"),
+		"SimAgent.npc_can_propose = verdikt serveru; postava hráče nikdy")
+	rv.feel(sa.sim_name, sb.sim_name, "status", 0.8, now)
+	check(rv.ai_hatchet_score(sa, sb, 1.0, 1.0, now) == 0.0, "autonomní AI postavy hráče usmíření s jiným hráčem nezkouší (dřív AI odpověděla za hráče)")
+
+	section("NPC → hráč: usmíření – návrh, soukromý seznam, „přijmout“")
+	rv.feel(x.sim_name, sb.sim_name, "status", 0.8, now)
+	check(net.npc_proposal_block(x, sb, "bury_hatchet") == "", "s rivalitou NPC smí navrhnout")
+	check(_ready_pair(x, sb), "volné")
+	x.last_rivalry = {}
+	x.by_player = false
+	x.start_plan(ActionLibrary.get_action("bury_hatchet").duplicate(true), sb)
+	check(_wait_field(x, "last_rivalry") and String(x.last_rivalry.get("outcome", "")) == "proposed",
+		"AI NPC místo odpovědi za hráče otevřela návrh", str(x.last_rivalry))
+	check(pol.npc_pending_for(String(sb.name)) == 1 and int(net.stats.get("npc_proposals", 0)) >= 1, "návrh čeká jako NPC návrh")
+	check(rv.hatchet_block(x.sim_name, sb.sim_name, float(clock.total_minutes)) == "" and rv.heat(x.sim_name, sb.sim_name, float(clock.total_minutes)) > 0.0,
+		"zatím se nic nerozhodlo (rivalita trvá)")
+	check(await wait_until(func(): return (cb.net.proposal_inbox["items"] as Array).size() == 1, 3.0), "hráč B dostal soukromý seznam")
+	var pid := 0
+	if (cb.net.proposal_inbox["items"] as Array).size() == 1:
+		var it: Array = cb.net.proposal_inbox["items"][0]
+		pid = int(it[0])
+		check(String(it[1]) == "bury_hatchet" and String(it[2]) == String(x.sim_name) and String(it[3]).begins_with(net.NPC_PROPOSAL_HINT),
+			"položka: usmíření, jméno NPC, nápověda „Postava bez hráče.“ (%s)" % str(it))
+	await wait_seconds(0.5)
+	check((ca.net.proposal_inbox["items"] as Array).is_empty(), "hráč A cizí seznam nevidí")
+	check(net.npc_proposal_block(x, sb, "flirt") == "target_gap", "další NPC návrh na tutéž postavu hned ne (reálný odstup %d s)" % int(net.NPC_PROPOSAL_TARGET_GAP_S))
+	net._npc_prop_target.clear()
+	check(net.npc_proposal_block(x, sb, "flirt") == "npc_pending", "nejvýš 1 čekající NPC návrh na postavu (%s)" % net.npc_proposal_block(x, sb, "flirt"))
+	check(_ready_pair(x, sb), "volné k usmíření")
+	x.last_rivalry = {}
+	cb.net.request_proposal_answer(pid, "accept")
+	check(await wait_until(func(): return pol.pending_count() == 0, 3.0), "odpověď hráče doručena")
+	check(_wait_field(x, "last_rivalry") and String(x.last_rivalry.get("outcome", "")) == "accepted",
+		"hráč přijal → NPC a postava hráče zakopaly sekeru", str(x.last_rivalry))
+	check(int(net.stats.get("npc_proposals_answered", 0)) >= 1, "statistika odpovědí na NPC návrhy")
+	net._npc_prop_target.clear()
+	check(net.npc_proposal_block(x, sb, "bury_hatchet") == "pair_gap", "odstup NPC → postava a druh v herním čase (%d min)" % int(net.NPC_PROPOSAL_GAP_MIN))
+	for i in 20:
+		clock.advance(1.0)
+
+	section("NPC → hráč: rande – „ano“ hráče platí bez ohledu na hod AI")
+	net._npc_prop_target.clear()
+	pol._cooldowns.clear()
+	for nm in [x.sim_name, sb.sim_name]:
+		var pp: String = ro.partner_of(nm)
+		if pp != "":
+			ro.pairs.erase(Romance.key(nm, pp))
+	await wait_seconds(1.1)
+	check(net.npc_proposal_block(x, sb, "ask_out") == "", "NPC smí pozvat na rande")
+	check(_ready_pair(x, sb), "volné")
+	x.last_romance = {}
+	x.by_player = false
+	x.start_plan(ActionLibrary.get_action("ask_out").duplicate(true), sb)
+	check(_wait_field(x, "last_romance") and String(x.last_romance.get("outcome", "")) == "proposed", "návrh rande otevřen", str(x.last_romance))
+	check(ro.status(x.sim_name, sb.sim_name) == "", "bez odpovědi nic")
+	var pa: int = pol.outgoing_of(String(x.name))
+	check(_ready_pair(x, sb), "volné")
+	x.last_romance = {}
+	check(net.handle_proposal_answer(pid_a, pa, "yes") != "" and pol.pending_count() == 1, "cizí hráč (A) za B neodpoví")
+	await wait_seconds(1.1)
+	check(net.handle_proposal_answer(pid_b, pa, "yes") == "", "B: ano")
+	check(_wait_field(x, "last_romance") and String(x.last_romance.get("outcome", "")) == "yes" and ro.status(x.sim_name, sb.sim_name) == "dating",
+		"NPC a postava hráče spolu chodí", str(x.last_romance))
+	ro.pairs.erase(Romance.key(x.sim_name, sb.sim_name))
+	for i in 20:
+		clock.advance(1.0)
+
+	section("NPC → hráč: flirt → mute; zablokované NPC nic nenavrhne a AI ho nezkouší")
+	net._npc_prop_target.clear()
+	net._npc_prop_last.clear()
+	pol._cooldowns.clear()
+	inf._last_ai.erase(x.sim_name)
+	await wait_seconds(1.1)
+	var fb: String = net.npc_proposal_block(x, sb, "flirt")
+	check(fb == "", "NPC smí flirtovat (%s)" % fb)
+	check(_ready_pair(x, sb), "volné")
+	x.last_infidelity = {}
+	x.by_player = false
+	x.start_plan(ActionLibrary.get_action("flirt").duplicate(true), sb)
+	check(_wait_field(x, "last_infidelity") and String(x.last_infidelity.get("outcome", "")) == "proposed", "návrh flirtu otevřen", str(x.last_infidelity))
+	var pm: int = pol.outgoing_of(String(x.name))
+	check(_ready_pair(x, sb), "volné")
+	x.last_infidelity = {}
+	cb.net.request_proposal_answer(pm, "mute")
+	check(await wait_until(func(): return pol.muted(String(sb.name), String(x.name)), 3.0), "blokace NPC zapsána")
+	check(_wait_field(x, "last_infidelity") and String(x.last_infidelity.get("outcome", "")) == "brushed_off",
+		"mute = odbýt (NPC dostane košem, žádná jiskra)", str(x.last_infidelity))
+	net._npc_prop_target.clear()
+	net._npc_prop_last.clear()
+	pol._cooldowns.clear()
+	inf._last_ai.erase(x.sim_name)
+	check(net.npc_proposal_block(x, sb, "flirt") == "muted", "zablokované NPC nic nenavrhne")
+	check(inf.ai_flirt_score(x, sb, 1.0, ro, float(clock.total_minutes)) == 0.0, "skóre AI flirtu na zablokovanou postavu hráče = 0")
+	await wait_seconds(1.1)
+	cb.net.request_proposal_unmute(String(x.name))
+	check(await wait_until(func(): return not pol.muted(String(sb.name), String(x.name)), 3.0), "hráč blokaci NPC zrušil(a)")
+
+	section("NPC → hráč: převzetí navrhovatele hráčem, starý návrh hráče bez hráče")
+	pol._cooldowns.clear()
+	var o: Dictionary = pol.open(String(x.name), String(sb.name), "flirt", {"actor_name": String(x.sim_name), "hint": "", "npc": true}, net._now())
+	check(int(o["pid"]) > 0, "NPC návrh otevřen")
+	var saved: String = String(net.players[pid_a]["sim"])
+	net.players[pid_a]["sim"] = String(x.name)
+	var q0: int = x.player_queue.size()
+	var st0: int = int(net.stats.get("proposals_stale", 0))
+	await wait_seconds(1.1)
+	check(net.handle_proposal_answer(pid_b, int(o["pid"]), "reciprocate") == "", "B odpověděl(a)")
+	net.players[pid_a]["sim"] = saved
+	check(int(net.stats.get("proposals_stale", 0)) == st0 + 1 and x.player_queue.size() == q0,
+		"NPC mezitím převzal hráč → odpověď neplatí (nezaváže člověka, který nic nenavrhl)")
+	var st1: int = int(net.stats.get("proposals_stale", 0))
+	net._proposal_deliver({"actor": String(x.name), "target": String(sb.name), "kind": "flirt", "data": {}}, "reciprocate", pid_b)
+	check(int(net.stats.get("proposals_stale", 0)) == st1 + 1 and x.player_queue.size() == q0, "hráčský návrh od postavy bez hráče se nedoručí (beze změny)")
+
+	section("NPC → hráč: odchod postavy zahodí její odstupy (recyklace jmen, audit Gemini)")
+	net._npc_prop_note(String(x.name), String(sb.name), "flirt")
+	net._npc_prop_note("JinyNPC", "JinyCil", "flirt")
+	net._proposal_drop_sim(String(sb.name))
+	check(not net._npc_prop_target.has(String(sb.name)) and not net._npc_prop_last.has("%s|%s|flirt" % [x.name, sb.name])
+		and net._npc_prop_last.has("JinyNPC|JinyCil|flirt"), "odstupy odcházející postavy pryč, ostatní zůstávají")
+	net._npc_prop_last.clear()
+	net._npc_prop_target.clear()
+
+	section("NPC → hráč: paměť odstupů je omezená")
+	for i in 700:
+		net._npc_prop_note("N%d" % i, "T%d" % (i % 5), "flirt")
+	check(net._npc_prop_last.size() <= net.NPC_PROPOSAL_MAX_KEYS and net._npc_prop_target.size() <= 5, "nejvýš %d záznamů (%d)" % [net.NPC_PROPOSAL_MAX_KEYS, net._npc_prop_last.size()])
+	net._npc_prop_last.clear()
+	net._npc_prop_target.clear()
 
 
 ## Listen server: hostitel (peer 1) je cíl – seznam návrhů žije lokálně (bez RPC). Tajná schůzka se

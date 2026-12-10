@@ -14,6 +14,9 @@ extends RefCounted
 ## Skrývání: mírná zátěž (moodlet, stres) jen když doma žijí blízcí (vztah ≥ 30), kteří nevědí.
 ## Psychické dopady × psy.k (ztlumená témata slabší, vypnutá žádné); vztahy a vzpomínky platí vždy.
 ## Soukromí: veřejně jen „Svěřuje se: X“ a obecné repliky (bez fasety); graf a reakce jen v soukromých HUD řádcích.
+## Nastavení „Předsudky kvůli identitě“ (GameSettings.prejudice na autoritě – v MP rozhoduje server): full / muted /
+## off – viz Disclosure. Tady navíc: zátěž skrývání × STRAIN_SCALE, v „off“ se nic nevyzrazuje a nevyřešená
+## „potřebuju čas“ / odmítnutí se při nejbližším denním kroku usadí v přijetí (postava za subjektem přijde).
 
 const Disclosure := preload("res://scripts/sim/disclosure.gd")
 const BillsHooks := preload("res://scripts/sim/bills_hooks.gd")
@@ -24,6 +27,8 @@ const CLOSE_REL := 30.0
 ## AI: s kým to zvažuje (vztah subjektu k posluchači) a nejvyšší odhad odmítnutí, kdy to ještě riskne.
 const AI_REL := 40.0
 const AI_MAX_FEAR := 0.25
+## Zátěž skrývání podle režimu předsudků (kolik z cíle „blízcí nevědí“ se počítá).
+const STRAIN_SCALE := {"full": 1.0, "muted": 0.5, "off": 0.0}
 
 const LINES := {
 	"open": ["Potřebuju ti něco říct. Je to o tom, kdo jsem.", "Chci, abys to o mně věděl(a). Bojím se, ale chci."],
@@ -43,6 +48,16 @@ static func disclosure_of(world):
 
 static func _now(world) -> float:
 	return float(world.clock.total_minutes)
+
+
+## Režim předsudků autority (GameSettings.prejudice). Bez nastavení (holé testy) = "full".
+static func prejudice_mode(world) -> String:
+	var gs: Node = null
+	if world != null and is_instance_valid(world) and world is Node and (world as Node).is_inside_tree():
+		gs = (world as Node).get_node_or_null("/root/GameSettings")
+	if gs == null or not gs.has_method("prejudice_mode"):
+		return "full"
+	return Disclosure.prej_mode(gs.prejudice_mode())
 
 
 static func _age(s) -> int:
@@ -90,7 +105,7 @@ static func _player_owned(world, s, x) -> bool:
 	return ox != 0 and ox != _owner(world, s)
 
 
-static func _inputs(x, subject_name: String) -> Dictionary:
+static func _inputs(x, subject_name: String, mode := "full") -> Dictionary:
 	var trad := 0.0
 	var care := 0.5
 	var loyalty := 0.5
@@ -100,7 +115,8 @@ static func _inputs(x, subject_name: String) -> Dictionary:
 		care = float(wv.value("care"))
 		loyalty = float(wv.value("loyalty"))
 	return {"rel": float(x.relationships.get(subject_name, 0.0)), "trad": trad,
-		"stigma": clampf(float(Traits.sum_param(x.trait_profile, "stigma")), 0.0, 1.0), "care": care, "loyalty": loyalty}
+		"stigma": clampf(float(Traits.sum_param(x.trait_profile, "stigma")), 0.0, 1.0), "care": care, "loyalty": loyalty,
+		"prejudice": Disclosure.prej_mode(mode)}
 
 
 static func _household(world, s) -> Array:
@@ -153,7 +169,7 @@ static func come_out(world, s, x) -> Dictionary:
 		return {"outcome": "blocked", "block": block}
 	var n := String(s.sim_name)
 	var now := _now(world)
-	var ev: Dictionary = dc.come_out(n, String(x.sim_name), facets(s), _inputs(x, n), now, _player_owned(world, s, x))
+	var ev: Dictionary = dc.come_out(n, String(x.sim_name), facets(s), _inputs(x, n, prejudice_mode(world)), now, _player_owned(world, s, x))
 	if ev.is_empty():
 		return {"outcome": "blocked", "block": "already"}
 	_apply_reaction(world, s, x, String(ev["outcome"]), ev["facets"], false, now)
@@ -257,11 +273,12 @@ static func tick(world) -> void:
 	var dm := clampf(now - last, 0.0, 1440.0) if last > -1.0e11 else 0.0
 	dc.set_meta("tick_t", now)
 	var live: Array = BillsHooks._live(world)
+	var mode := prejudice_mode(world)
 	for s in live:
 		var fs := _ensure(world, dc, s)
 		if fs.is_empty():
 			continue
-		_strain_step(world, dc, s, fs, live, dm)
+		_strain_step(world, dc, s, fs, live, dm, mode)
 	var day := int(floor(now / Disclosure.DAY))
 	if int(dc.get_meta("day", -1)) != day:
 		var first := int(dc.get_meta("day", -1)) < 0
@@ -270,7 +287,7 @@ static func tick(world) -> void:
 			_daily(world, dc, live, now)
 
 
-static func _strain_step(world, dc, s, fs: Array, live: Array, dm: float) -> void:
+static func _strain_step(world, dc, s, fs: Array, live: Array, dm: float, mode := "full") -> void:
 	var n := String(s.sim_name)
 	var close := 0
 	var hidden := 0
@@ -283,6 +300,7 @@ static func _strain_step(world, dc, s, fs: Array, live: Array, dm: float) -> voi
 		if not dc.unknown_facets(n, fs, String(x.sim_name)).is_empty():
 			hidden += 1
 	var target := float(hidden) / float(close) if close > 0 and s.get("away") != true else 0.0
+	target *= float(STRAIN_SCALE.get(Disclosure.prej_mode(mode), 1.0))
 	var st: float = dc.update_strain(n, target, dm)
 	var k := _k(s)
 	if st >= 0.4 and k > 0.0:
@@ -291,8 +309,9 @@ static func _strain_step(world, dc, s, fs: Array, live: Array, dm: float) -> voi
 
 
 static func _daily(world, dc, live: Array, now: float) -> void:
-	# 1) Lhůty: „potřebuju čas“ se usadí, odmítnutí se znovu zváží.
-	for row in dc.due_entries(now):
+	var mode := prejudice_mode(world)
+	# 1) Lhůty: „potřebuju čas“ se usadí, odmítnutí se znovu zváží. Při vypnutých předsudcích všechno nevyřešené hned.
+	for row in dc.due_entries(now, mode == "off"):
 		var s = BillsHooks._sim_by_name(world, String(row[0]))
 		var x = BillsHooks._sim_by_name(world, String(row[2]))
 		if s == null or x == null:
@@ -301,7 +320,7 @@ static func _daily(world, dc, live: Array, now: float) -> void:
 		if _player_owned(world, s, x):
 			continue
 		var r0 := String(row[3])
-		var r1: String = dc.settle(String(row[0]), String(row[1]), String(row[2]), float(x.relationships.get(String(s.sim_name), 0.0)), now)
+		var r1: String = dc.settle(String(row[0]), String(row[1]), String(row[2]), float(x.relationships.get(String(s.sim_name), 0.0)), now, mode)
 		if r1 == "accept":
 			var xn := String(x.first_name())
 			s.add_joy_moodlet("coming_out_usazeni_" + String(x.name),
@@ -317,7 +336,9 @@ static func _daily(world, dc, live: Array, now: float) -> void:
 		elif r1 == "reject" and r0 == "time":
 			_reject_effects(s, x, _k(s), 0.7, now)
 			s.remember(s.gendered("%s to nakonec nepřijal%s." % [String(x.first_name()), String(x.gendered("(a)"))]))
-	# 2) Vyzrazení: nejvýš jedno na subjekt a den (deterministické pořadí).
+	# 2) Vyzrazení: nejvýš jedno na subjekt a den (deterministické pořadí). Při vypnutých předsudcích nikdy.
+	if mode == "off":
+		return
 	var by_name := {}
 	for x in live:
 		by_name[String(x.sim_name)] = x
@@ -339,7 +360,7 @@ static func _daily(world, dc, live: Array, now: float) -> void:
 				# Postava JINÉHO hráče nic nevyzradí sama od sebe (AI by jednala za hráče).
 				if _player_owned(world, s, knower):
 					continue
-				var ki := _inputs(knower, sn)
+				var ki := _inputs(knower, sn, mode)
 				ki["rejected"] = dc.reaction(sn, f, kn) == "reject"
 				if not dc.roll(Disclosure.outing_p(ki)):
 					continue
@@ -349,7 +370,7 @@ static func _daily(world, dc, live: Array, now: float) -> void:
 					var w = by_name[wn]
 					if w.get("away") == true or _age(w) < 18:
 						continue
-					var ev: Dictionary = dc.out_by(sn, f, kn, wn, _inputs(w, sn), now, _player_owned(world, knower, w))
+					var ev: Dictionary = dc.out_by(sn, f, kn, wn, _inputs(w, sn, mode), now, _player_owned(world, knower, w))
 					if ev.is_empty():
 						continue
 					_apply_outing(s, knower, w, String(ev["outcome"]), f, now, String(dc.rec(sn)["known"][f][kn]["via"]) == "rumor")
@@ -404,6 +425,7 @@ static func ai_choice(world, s) -> Variant:
 	if now - float(r["ai_t"]) < Disclosure.AI_COOLDOWN and now >= float(r["ai_t"]):
 		return null
 	r["ai_t"] = now
+	var mode := prejudice_mode(world)
 	var best = null
 	var best_rel := AI_REL
 	for x in BillsHooks._live(world):
@@ -414,7 +436,7 @@ static func ai_choice(world, s) -> Variant:
 		var rel := float(s.relationships.get(String(x.sim_name), 0.0))
 		if rel < best_rel:
 			continue
-		var est := _inputs(x, n)
+		var est := _inputs(x, n, mode)
 		est["rel"] = rel   # subjekt vidí jen svou stranu vztahu
 		if x.get("psy") == null or x.psy.get("worldview") == null or not bool(x.psy.worldview.voice_opinions):
 			est["trad"] = 0.2   # neví, co si druhý myslí – trocha obavy

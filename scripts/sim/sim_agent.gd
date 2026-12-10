@@ -3910,6 +3910,63 @@ static func _owner_peer(s: Node) -> int:
 	return int(n.owner_peer_of(String(s.name)))
 
 
+## (d) Návrhy NPC hráčům (9. 12. 2026): smí tahle AI postava bez hráče (NPC) navrhnout `kind` postavě JINÉHO
+## hráče? Rozhoduje jen server (NetSession.npc_proposal_block: vlastnictví, dospělost, blokace, odstupy, mute).
+## Offline, na klientu a u postav ovládaných hráčem vždy false – skóre AI pak zůstane 0 jako dřív.
+func npc_can_propose(other: Node, kind: String) -> bool:
+	if other == null or world == null or not is_instance_valid(world):
+		return false
+	var n = world.get("net")
+	if n == null or not is_instance_valid(n) or not n.has_method("npc_proposal_block"):
+		return false
+	return String(n.npc_proposal_block(self, other, kind)) == ""
+
+
+## Úvodní replika NPC podle druhu návrhu (stejné věty jako u skutečné akce).
+const NPC_PROPOSE_OPENER := {"ask_out": "ask_out", "flirt": "flirt", "secret_date": "secret_date", "bury_hatchet": "hatchet"}
+
+
+## NPC místo „odpovědi AI za hráče“ otevře návrh (ProposalPolicy) – hráč cílové postavy odpoví sám v dialogu
+## a jeho odpověď se vrátí jako příkaz NPC s consent klíči (NetSession._proposal_deliver). NPC zatím jen
+## krátce osloví a jde dál (bez změny vztahu). Spotřebuje odstup AI pro daný druh, aby to NPC hned nezkoušelo
+## znovu. true = návrh otevřen. Jen vlastní rozhodnutí AI (ne příkaz) a jen bez přiložené odpovědi.
+func _npc_propose(partner: Node3D, act: Dictionary, kind: String) -> bool:
+	if by_player or String(act.get("consent_by", "")) != "" or partner == null or not is_instance_valid(partner):
+		return false
+	if world == null or not is_instance_valid(world):
+		return false
+	var n = world.get("net")
+	if n == null or not is_instance_valid(n) or not n.has_method("npc_propose"):
+		return false
+	if String(n.npc_propose(self, partner, kind)) != "":
+		return false
+	var t := now()
+	match kind:
+		"ask_out":
+			var ro = _romance()
+			if ro != null:
+				ro.note_ai_ask(sim_name, t)
+			last_romance = {"action": kind, "target": partner.sim_name, "outcome": "proposed", "p": 0.0}
+		"flirt", "secret_date":
+			var inf = _infidelity()
+			if inf != null:
+				inf.note_ai(sim_name, "flirt" if kind == "flirt" else "date", t)
+			last_infidelity = {"action": kind, "target": partner.sim_name, "outcome": "proposed", "p": 0.0, "betrays": {}}
+		"bury_hatchet":
+			var rv = _rivalry()
+			if rv != null:
+				rv.note_ai(sim_name, "hatchet", t)
+			last_rivalry = {"action": kind, "target": String(partner.sim_name), "outcome": "proposed", "p": 0.0}
+	say(ActionLibrary.random_line(String(NPC_PROPOSE_OPENER.get(kind, "ask_out")), rng, true).replace("(a)", Grammar.past(grammar)), partner)
+	act["label"] = "Čeká na odpověď: " + partner.first_name()
+	act["duration"] = 6.0
+	act["effects"] = {}
+	current_action = act
+	target = null
+	_begin_acting()
+	return true
+
+
 ## Krátká výměna bez změny vztahu (blokace pozvání / rozchod s někým, s kým postava nechodí).
 func _romance_short_reply(partner: Node3D, act: Dictionary, opener: String, reply: String, label: String, outcome: String) -> void:
 	say(ActionLibrary.random_line(opener, rng).replace("(a)", Grammar.past(grammar)))
@@ -3937,6 +3994,8 @@ func _start_ask_out(partner: Node3D, act: Dictionary) -> void:
 	# změnilo mezi zadáním a provedením příkazu (server takový příkaz odmítá už při zadání).
 	var consent := _consent_answer(partner, act)
 	if block == "" and consent == "" and partner.romance_owned_by_player() and _owner_peer(partner) != _owner_peer(self):
+		if _npc_propose(partner, act, "ask_out"):
+			return
 		block = "not_now"
 	if block != "":
 		ro.stats["blocked"] += 1
@@ -4176,6 +4235,8 @@ func _start_hatchet(partner: Node3D, act: Dictionary) -> void:
 	# Pojistka: postava JINÉHO hráče v MP za něj AI nepřijme ani neodmítne (server to odmítá už při zadání).
 	if block == "" and consent == "" and partner.has_method("romance_owned_by_player") and partner.romance_owned_by_player() \
 			and _owner_peer(partner) != _owner_peer(self):
+		if _npc_propose(partner, act, "bury_hatchet"):
+			return
 		block = "not_now"
 	if not by_player:
 		rv.note_ai(sim_name, "hatchet", t)
@@ -4337,6 +4398,8 @@ func _start_flirt(partner: Node3D, act: Dictionary) -> void:
 	# MP pojistka: postava JINÉHO hráče na flirt automaticky neodpovídá (server příkaz odmítá už při zadání).
 	var consent := _consent_answer(partner, act)
 	if not own and consent == "" and partner.romance_owned_by_player() and _owner_peer(partner) != _owner_peer(self):
+		if _npc_propose(partner, act, "flirt"):
+			return
 		_infidelity_short_reply(partner, act, "flirt", "flirt_brushed_off", "Flirtuje: ", "blocked")
 		return
 	var fits_ba := Romance.fits(romance_profile(), partner.romance_profile())
@@ -4448,6 +4511,8 @@ func _start_secret_date(partner: Node3D, act: Dictionary) -> void:
 	var block: String = inf.date_block(sim_name, partner.sim_name, ro, t)
 	var consent := _consent_answer(partner, act)
 	if block == "" and consent == "" and partner.romance_owned_by_player() and _owner_peer(partner) != _owner_peer(self):
+		if _npc_propose(partner, act, "secret_date"):
+			return
 		block = "not_now"
 	if block != "":
 		_infidelity_short_reply(partner, act, "secret_date", "secret_date_blocked", "Navrhuje schůzku: ", block)

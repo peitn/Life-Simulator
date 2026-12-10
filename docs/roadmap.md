@@ -100,7 +100,9 @@ Eight steps, each one complete and tested. Principles and details are in
 - ✅ Proposals between players (4 Dec 2026): date, flirt, secret date and reconciliation towards another
   player's character wait for that player's answer (yes / not yet / no, reciprocate / brush off / uncomfortable,
   accept / refuse, refuse and block); silence is not a refusal; see [relationships.md](relationships.md).
-- ⬜ Rules snapshot inside the settings panel; NPC proposals to players through the same dialog.
+- ✅ Rules snapshot inside the settings panel (7 Dec 2026).
+- ✅ NPC proposals to players through the same dialog (9 Dec 2026): NPCs ask out, flirt, propose secret dates and
+  reconciliation to player characters; the player answers, the AI never answers for them; anti-spam limits.
 
 ## (e) Visuals
 
@@ -304,3 +306,7 @@ Character creation is the priority again until it is finished. Remaining runs, e
 ## Update 9 Dec 2026
 - ✅ (b) B5d floors and wall finishes (see [world-building.md](world-building.md#floors-and-wall-finishes-b5d-9-dec-2026)).
 - Next: rotation to (d) multiplayer or (e) visuals; in (c) the "prejudice" content switch and an ENet test of coming out.
+
+## Update 10 Dec 2026
+- ✅ (c) "Prejudice about identity" content setting (full / muted / off) for the coming-out system, decided by the server in multiplayer and shown in the server rules (ServerRules v2); first ENet test of coming out to another player's character. See [relationships.md](relationships.md#prejudice-about-identity-content-setting-10-december-2026).
+- Next: (e) visuals when Blender is reachable (light fittings, visual QA of finishes); otherwise (a) the clinic as a place, (b) a "scrub the mould" action with costs, or (c) a "live openly" action.

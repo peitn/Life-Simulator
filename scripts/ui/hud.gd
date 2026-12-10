@@ -624,7 +624,7 @@ func _on_proposal_inbox(packet: Dictionary) -> void:
 	_cmd_refresh = 0.0
 	var n := (packet.get("items", []) as Array).size()
 	if n > _proposal_seen:
-		show_notice("Máš návrh od jiného hráče – odpověď najdeš nahoře v příkazech.")
+		show_notice("Máš nový návrh (od jiného hráče nebo od postavy bez hráče) – odpověď najdeš nahoře v příkazech.")
 	_proposal_seen = n
 
 

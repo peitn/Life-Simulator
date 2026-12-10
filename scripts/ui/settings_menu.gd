@@ -13,6 +13,9 @@ var _root: Control
 var _warning: PanelContainer
 var _menu: PanelContainer
 var _mh: OptionButton
+## (c) Předsudky kvůli identitě (coming out: odmítnutí, vyzrazení).
+var _prejudice: OptionButton
+const PREJ_IDS := ["full", "muted", "off"]
 var _thoughts: OptionButton
 var _fx: CheckBox
 var _fx_strength: HSlider
@@ -185,6 +188,8 @@ func _ack_warning(mh_mode: String) -> void:
 		if mh_mode != "":
 			_settings.set_value("mental_health", mh_mode, false)
 			_settings.set_value("intrusive_thoughts", 1, false)
+			# Ztlumit citlivá témata ztlumí i předsudky kvůli identitě (bez odmítnutí).
+			_settings.set_value("prejudice", "muted", false)
 		_settings.set_value("warning_ack", true)
 	_warning.visible = false
 
@@ -224,6 +229,12 @@ func _build_menu() -> void:
 	_mh = _option(v, "Duševní zdraví (úzkost, panické ataky…)", ["Plně", "Ztlumeně (bez atak, méně myšlenek)", "Vypnuto (jen běžný stres)"])
 	_mh.item_selected.connect(func(i: int): _apply("mental_health", ["full", "muted", "off"][i]))
 	_scope_note(v, "mental_health")
+	_prejudice = _option(v, "Předsudky kvůli identitě (coming out – odmítnutí, vyzrazení)",
+		["Plně (i odmítnutí a vyzrazení)", "Ztlumeně (bez odmítnutí, nejvýš „potřebuju čas“)", "Vypnuto (okolí přijímá)"])
+	_prejudice.name = "Prejudice"
+	_prejudice.tooltip_text = "Jak okolí reaguje, když postava řekne, kdo je (orientace, genderová identita). Plně: někdo může odmítnout nebo to říct dál bez svolení. Ztlumeně: nikdo neodmítne, nanejvýš potřebuje čas. Vypnuto: okolí přijímá, nic se nevyzrazuje a skrývání nezatěžuje. Mění jen reakce okolí – postavy všech identit a orientací ve hře zůstávají a coming out jde vždy."
+	_prejudice.item_selected.connect(func(i: int): _apply("prejudice", PREJ_IDS[clampi(i, 0, 2)]))
+	_scope_note(v, "prejudice")
 	_thoughts = _option(v, "Rušivé myšlenky v UI", ["Vypnuto", "Jemně", "Normálně", "Silně"])
 	_thoughts.item_selected.connect(func(i: int): _apply("intrusive_thoughts", i))
 	_fx = _check(v, "Zkreslení obrazu a zvuku při úzkosti (vinětace, tlumení, tlukot srdce)")
@@ -490,6 +501,8 @@ func _sync_from_settings() -> void:
 		return
 	_syncing = true
 	_mh.select(maxi(["full", "muted", "off"].find(String(_settings.get_value("mental_health"))), 0))
+	if _prejudice != null:
+		_prejudice.select(maxi(PREJ_IDS.find(String(_settings.get_value("prejudice"))), 0))
 	_thoughts.select(clampi(int(_settings.get_value("intrusive_thoughts")), 0, 3))
 	_fx.button_pressed = bool(_settings.get_value("distortion_fx"))
 	_fx_strength.value = float(_settings.get_value("distortion_strength"))

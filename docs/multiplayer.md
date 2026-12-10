@@ -281,6 +281,29 @@ three per target, 128 per server, 60 s expiry, 90 s pair pause after a refusal o
 (32) with unblock through `_c2s_proposal_unmute`. Proposals are runtime state, like rate limits. Details and design
 reasons: [relationships.md](relationships.md#proposals-between-players-4-december-2026).
 
+### NPC proposals to players (9 Dec 2026)
+
+AI characters that no player controls (NPCs) now use the same dialog. Before, an NPC never asked a player's
+character out or flirted with it (the AI score was 0), and an NPC's reconciliation attempt ended with the AI answering
+"not now" on the human's behalf. Now:
+- `NetSession.npc_proposal_block(actor, target, kind)` decides on the authority only. The actor must be uncontrolled
+  and not held for a disconnected player; the target must be controlled by a connected player. `main.proposal_info`
+  applies the same 18+, blocking and "structurally decided" rules as for players.
+- Anti-spam limits on top of `ProposalPolicy`: 360 game minutes between proposals of the same kind from one NPC to
+  one character, 180 s of real time between NPC proposals to the same character from any NPC, at most one waiting NPC
+  proposal per character. Mute, pair pause, TTL and the inbox cap apply as for players. Both maps are bounded (512)
+  and are cleared when a character leaves (recycled node names) and on shutdown.
+- The AI scores (`Romance.ai_ask_score`, `Infidelity.ai_flirt_score` / `ai_date_score`, `Rivalry.ai_hatchet_score`)
+  consider a player's character only when `SimAgent.npc_can_propose` says the server would allow it. Autonomous AI of
+  a character that *is* controlled by a player never proposes to another player (it would bind its own player).
+- `SimAgent._npc_propose` replaces the old "not now" in the four action starts: the NPC says its opening line, waits
+  6 s and moves on; its AI cooldown is spent. The player's answer is queued as an NPC command with the usual
+  server-added consent keys.
+- `_proposal_deliver` accepts an NPC proposal only while the actor is still uncontrolled and not held; if a player
+  took the NPC over in the meantime, the answer is dropped as stale (it would bind someone who proposed nothing).
+- The client packet is unchanged (`[pid, kind, name, hint]`); the hint starts with "Postava bez hráče." (character
+  without a player). Test: `tests/test_proposals.tscn` (211 checks, NPC section over real ENet).
+
 ## Server rules in the Settings panel (7 Dec 2026)
 
 The Settings panel (Esc) now has a **Server and players** section driven by `NetSession.rules_view()`:
@@ -312,3 +335,7 @@ Tests: `tests/test_settings_server_rules.tscn` (78 checks) – see [testing.md](
 ## Lamp state (B5c, 7 Dec 2026)
 
 The server decides which bought lamps are lit (occupied rooms after dusk) and whether the household has power. `NetSession.broadcast_lamps` sends `_s2c_lamps(PackedInt32Array uids, bool power_off)` to all connected players when the state changes and to a player right after the lot snapshot on join. `main.lamps_apply_remote` accepts only an array of at most 64 unique positive integers and a bool; anything else is ignored. The packet only changes visuals; mood effects and the energy bill stay on the server. A power cut is visible to everyone on the lot (a dark house is visible in reality too); the debt behind it is not sent. Tests: `tests/test_room_lighting.tscn`.
+
+### Server rules v2 – prejudice about identity (10 Dec 2026)
+
+The public server-rules snapshot (`ServerRules.VERSION` 2) has a new key `prejudice` (`full` / `muted` / `off`). Validation stays strict: exactly the listed keys, the version must match, and the value must be one of the three strings; a v1 snapshot is rejected as a whole (client and server always run the same build). The settings panel describes the server's value, and the join notice lists the difference from the player's own choice. Any change of a key in `ServerRules.SERVER_KEYS` on the host is broadcast to all clients. The setting only changes simulation on the server; clients cannot influence it. Tests: `tests/test_prejudice_setting.tscn`, `tests/test_pvp_consent.tscn`.

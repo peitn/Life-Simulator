@@ -8,6 +8,7 @@ extends RefCounted
 ##   flirt        – flirt:          "reciprocate" / "brush_off" / "uncomfortable"
 ##   secret_date  – tajná schůzka:  "yes" / "no"
 ##   bury_hatchet – usmíření:       "accept" / "refuse"
+##   (od 9. 12. 2026 navrhovat může i AI postava bez hráče – NetSession.npc_propose, data["npc"] = true)
 ##   všechny druhy navíc "mute" = odmítnout (výchozí záporná odpověď druhu) a do konce relace od tohoto
 ##   navrhovatele žádné další návrhy nepřijímat (lze zrušit unmute). Ochrana proti obtěžování.
 ##
@@ -213,6 +214,15 @@ func get_entry(pid: int) -> Dictionary:
 
 func pending_count(target: String = "") -> int:
 	return _pending.size() if target == "" else _of_target(target).size()
+
+
+## Kolik čekajících návrhů cílové postavy přišlo od AI postav bez hráče (data["npc"], nastavuje jen server).
+func npc_pending_for(target: String) -> int:
+	var n := 0
+	for pid in _of_target(target):
+		if bool((_pending[pid]["data"] as Dictionary).get("npc", false)):
+			n += 1
+	return n
 
 
 func outgoing_of(actor: String) -> int:

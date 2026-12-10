@@ -320,8 +320,9 @@ func ai_ask_score(sim, other, base: float, now: float) -> float:
 			return 0.0
 		if noes(a, b, now) > 0:
 			return 0.0  # AI respektuje „ne“ (hráč může – ale nese následky)
-	if other.has_method("romance_owned_by_player") and other.romance_owned_by_player():
-		return 0.0  # postava jiného hráče odpovídá sama (v MP zatím bez potvrzovacího dialogu)
+	if other.has_method("romance_owned_by_player") and other.romance_owned_by_player() \
+			and not (sim.has_method("npc_can_propose") and sim.npc_can_propose(other, "ask_out")):
+		return 0.0  # postava jiného hráče odpovídá sama – NPC jen přes návrh (dialog), jinak vůbec
 	var pa: Dictionary = sim.romance_profile()
 	var pb: Dictionary = other.romance_profile()
 	if bool(pa.get("aromantic", false)) or not fits(pb, pa) or not fits(pa, pb):

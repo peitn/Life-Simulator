@@ -488,8 +488,9 @@ func ai_flirt_score(sim, other, base: float, ro, now: float) -> float:
 	var b := String(other.sim_name)
 	if _ai_recent(a, "flirt", AI_FLIRT_EVERY, now):
 		return 0.0
-	if other.has_method("romance_owned_by_player") and other.romance_owned_by_player():
-		return 0.0
+	if other.has_method("romance_owned_by_player") and other.romance_owned_by_player() \
+			and not (sim.has_method("npc_can_propose") and sim.npc_can_propose(other, "flirt")):
+		return 0.0  # postava jiného hráče: NPC jen přes návrh (dialog), postava hráče vůbec
 	var pa: Dictionary = sim.romance_profile()
 	var pb: Dictionary = other.romance_profile()
 	if bool(pa.get("aromantic", false)) or not Romance.fits(pb, pa) or not Romance.fits(pa, pb):
@@ -515,7 +516,8 @@ func ai_date_score(sim, other, base: float, ro, now: float) -> float:
 	var b := String(other.sim_name)
 	if date_block(a, b, ro, now) != "" or _ai_recent(a, "date", AI_DATE_EVERY, now):
 		return 0.0
-	if other.has_method("romance_owned_by_player") and other.romance_owned_by_player():
+	if other.has_method("romance_owned_by_player") and other.romance_owned_by_player() \
+			and not (sim.has_method("npc_can_propose") and sim.npc_can_propose(other, "secret_date")):
 		return 0.0
 	if not Romance.fits(other.romance_profile(), sim.romance_profile()):
 		return 0.0
