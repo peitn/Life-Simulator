@@ -47,6 +47,11 @@ var _bars := {}
 var _moodlet_label: Label
 var _rel_label: Label
 var _mem_label: Label
+## (g) Deník a kapitoly života vlastní postavy (soukromé; LifeChronicle.detail_payload v net_detail).
+const LifeChronicleH := preload("res://scripts/sim/life_chronicle.gd")
+var _diary_label: Label
+var _diary_button: Button
+var _diary_full := false
 var _mind_label: Label
 var _stress_bar: ProgressBar
 var _arousal_bar: ProgressBar
@@ -259,6 +264,19 @@ func _ready() -> void:
 	_mem_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mem_label.add_theme_font_size_override("font_size", 12)
 	v.add_child(_mem_label)
+	_diary_label = Label.new()
+	_diary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_diary_label.add_theme_font_size_override("font_size", 12)
+	v.add_child(_diary_label)
+	_diary_button = Button.new()
+	_diary_button.text = "Celý deník a kapitoly"
+	_diary_button.focus_mode = Control.FOCUS_ALL
+	_diary_button.tooltip_text = "Poslední zápis z deníku, co se v životě táhne a uzavřené kapitoly. Vidíš je jen ty."
+	_diary_button.pressed.connect(func():
+		_diary_full = not _diary_full
+		_diary_button.text = "Zkrátit deník" if _diary_full else "Celý deník a kapitoly"
+		_refresh = 0.0)
+	v.add_child(_diary_button)
 	_cmd_title = Label.new()
 	_cmd_title.text = "Příkazy"
 	v.add_child(_cmd_title)
@@ -994,6 +1012,8 @@ func _process(delta: float) -> void:
 		_moodlet_label.text = "Pocity: soukromé"
 		_rel_label.text = "Vztahy: soukromé – vidí je jen hráč, který postavu ovládá"
 		_mem_label.text = ""
+		_diary_label.text = ""
+		_diary_button.visible = false
 		return
 	var nv: Dictionary = info.get("needs", {})
 	for k in _bars:
@@ -1062,6 +1082,12 @@ func _process(delta: float) -> void:
 		var tm := float(mems[i][0])
 		mem.append("den %d %02d:%02d – %s" % [int(tm / 1440.0) + 1, int(fmod(tm, 1440.0) / 60.0), int(fmod(tm, 60.0)), mems[i][1]])
 	_mem_label.text = "Vzpomínky:\n" + ("\n".join(mem) if not mem.is_empty() else "—")
+	# (g) Deník: data ze sítě znovu očištěná (typy, délky); sprostá slova podle nastavení tohoto hráče.
+	var diary_p := LifeChronicleH.sanitize_payload(info.get("diary", {}))
+	var diary_t := LifeChronicleH.render_payload(diary_p, _diary_full)
+	var diary_gs = get_node_or_null("/root/GameSettings")
+	_diary_label.text = diary_gs.filter_profanity(diary_t) if diary_gs != null else diary_t
+	_diary_button.visible = not diary_p.is_empty()
 
 
 func _render_roster() -> void:

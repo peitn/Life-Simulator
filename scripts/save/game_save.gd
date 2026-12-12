@@ -124,7 +124,9 @@ static func capture(world: Node, allow_authority: bool = false, max_sims: int = 
 			# C5-fin: co má postava na sobě (OutfitSituation v1; strict validate při načtení).
 			"outfit": sim.outfit.to_dict() if sim.get("outfit") != null else {},
 			# C7c: denní naplňování aspirací (AspirationGoals v1; strict validate při načtení).
-			"aspiration": sim.aspiration.to_dict() if sim.get("aspiration") != null else {}
+			"aspiration": sim.aspiration.to_dict() if sim.get("aspiration") != null else {},
+			# (g) Kronika života a deník (LifeChronicle v1; strict validate při načtení, starší save = prázdná kronika).
+			"chronicle": sim.chronicle.to_dict() if sim.get("chronicle") != null else {}
 		}
 		out.append({"node": key, "character": world._character_records[key].to_dict(),
 			"revision": int(world._character_revisions.get(key, 0)), "state": state})
@@ -156,7 +158,8 @@ static func capture(world: Node, allow_authority: bool = false, max_sims: int = 
 		"therapy": d.therapy.to_dict() if d.get("therapy") != null else {},
 		"medication": d.medication.to_dict() if d.get("medication") != null else {},
 		"privacy": d.privacy.to_dict() if d.get("privacy") != null else {},
-		"disclosure": d.disclosure.to_dict() if d.get("disclosure") != null else {}
+		"disclosure": d.disclosure.to_dict() if d.get("disclosure") != null else {},
+		"seen": d.seen.to_dict() if d.get("seen") != null else {}
 	}
 	var data := {
 		"version": VERSION,
@@ -374,6 +377,8 @@ static func _restore_state(world: Node, sim: Node, data: Dictionary) -> void:
 	# C7c: aspirace; starší save bez klíče nebo vadná data → čerstvý denní stav (nic se nevymýšlí).
 	if sim.has_method("restore_aspiration") and data.has("aspiration"):
 		sim.restore_aspiration(data["aspiration"])
+	if sim.has_method("restore_chronicle") and data.has("chronicle"):
+		sim.restore_chronicle(data["chronicle"])
 	for field in ["action_counts", "relationships", "last_talk", "last_tag_time", "insulted_by", "pending_complaints",
 			"last_coping_result", "last_experience", "last_apology"]:
 		if typeof(data.get(field)) == TYPE_DICTIONARY:
@@ -496,6 +501,10 @@ static func apply(world: Node, data: Variant, allow_authority: bool = false, max
 	# „Kdo co ví“ ((c) 8. 12.; starší save bez sekce → fasety se nasadí znovu deterministicky; neplatný/budoucí snímek se zahodí).
 	if world.dynamics.get("disclosure") != null:
 		world.dynamics.disclosure.from_dict(dy.get("disclosure", {}))
+	# Co z cizí skleslosti vidí lidé doma ((a) 10. 12. večer; starší save bez sekce → nikdo si zatím ničeho nevšiml,
+	# nikdo nemaskuje; neplatný/budoucí snímek se zahodí).
+	if world.dynamics.get("seen") != null:
+		world.dynamics.seen.from_dict(dy.get("seen", {}))
 	world.clock.total_minutes = float(data["clock"]["total_minutes"])
 	world.clock._last_hour = world.clock.get_hour()
 	world.clock._last_day = world.clock.get_day()

@@ -156,6 +156,10 @@ var nickname := ""
 ## C7c: životní aspirace (personality.aspirations; jen autorita) a jejich denní naplňování.
 var aspirations: Array = []
 var aspiration = AspirationGoals.new()
+## (g) Kronika života a deník (LifeChronicle + DiaryWriter): soukromé – jen vlastník přes net_detail; save „chronicle“.
+const LifeChronicle := preload("res://scripts/sim/life_chronicle.gd")
+const DiaryWriter := preload("res://scripts/sim/diary_writer.gd")
+var chronicle = LifeChronicle.new()
 var body_color := Color(0.85, 0.55, 0.45)
 var trait_ids: Array = [] # legacy/public list for compatibility
 var trait_profile: Variant = [] # Array[String] for old characters or weighted Dictionary for sliders
@@ -420,6 +424,8 @@ func _ready() -> void:
 func _on_day_changed(_day: int) -> void:
 	mental.new_day()
 	_aspiration_day(_day)
+	chronicle.new_day(_day)
+	_detail_dirty = true
 
 
 ## Česká slovesa podle gramatického rodu: „Uvařil(a)“ -> „Uvařil“ / „Uvařila“ / „Uvařilo“ / „Uvařili“.
@@ -498,6 +504,8 @@ func sim_tick(dm: float) -> void:
 	elif _crying_last != emotions.crying:
 		_crying_last = emotions.crying
 		crying_changed.emit(self, _crying_last)
+		if _crying_last:
+			_chronicle_note(gendered("Brečel(a) jsem."), {"kind": "cried"})
 	intimacy.tick(dm, {"safety": emotions.level("safety") / 100.0,
 		"stress": mental.stress, "energy": needs.values["energy"], "now": now()})
 	if speech != "" and _clock.total_minutes > speech_until:
@@ -1594,6 +1602,9 @@ func _finish(interrupted: bool) -> void:
 	# C7c: dokončená akce může naplnit životní aspiraci (moodlet „Žiju podle sebe“).
 	if not interrupted:
 		_aspiration_finished(id)
+	# (g) Kronika: dokončené činnosti, které patří do příběhu dne; „Píše si deník“ zápis skutečně napíše.
+	if not interrupted:
+		_chronicle_action(id)
 	if id == "adult_consensual_sex" and not interrupted and not _intimacy_resolved:
 		var gs := get_node_or_null("/root/GameSettings")
 		var enabled: bool = gs != null and gs.allows_content("adult_intimacy")
@@ -3581,6 +3592,7 @@ func remember(text: String) -> void:
 	memories.append({"t": _clock.total_minutes, "text": t})
 	if memories.size() > MAX_MEMORIES:
 		memories.pop_front()
+	_chronicle_note(t)
 	_detail_dirty = true
 	memory_added.emit(self, t)
 
@@ -3630,6 +3642,17 @@ func _update_net(dm: float) -> void:
 		net_detail = _build_detail()
 
 
+## (e) Soukromý mind detail + vstupy pro PsycheCinema (net_detail jde jen vlastníkovi postavy).
+## elev = zvýšená fáze nálady jen při projevu diagnóz; drunk = opilost jen s povolenými závislostmi. Zaokrouhleno
+## na 0,05, ať se detail neposílá kvůli šumu.
+func _mind_detail() -> Dictionary:
+	var cfg := mental_cfg()
+	var m: Dictionary = mental.detail(cfg)
+	m["elev"] = snappedf(clampf(float(psy.mood.elevation()), 0.0, 1.0), 0.05) if bool(cfg.get("conditions", true)) else 0.0
+	m["drunk"] = snappedf(clampf(float(mental.alcohol), 0.0, 1.0), 0.05) if content_allowed("addiction") else 0.0
+	return m
+
+
 func _build_detail() -> Dictionary:
 	var ml: Array = []
 	for m in mood.all_moodlets():
@@ -3645,7 +3668,7 @@ func _build_detail() -> Dictionary:
 		if float(ledger.grudges[n]) >= 10.0:
 			grudge[n] = true
 	var d := {"traits": trait_ids.duplicate(), "moodlets": ml, "rel": rel, "mem": mem,
-		"queue": player_queue.size(), "mind": mental.detail(mental_cfg()), "grudge": grudge}
+		"queue": player_queue.size(), "mind": _mind_detail(), "grudge": grudge}
 	# (a) Zúžené volby: jen stupně 0–3 podle druhu věty / osoby, jen vlastníkovi (net_detail je soukromý).
 	var sh := strain_hud()
 	if not sh.is_empty():
@@ -3657,6 +3680,10 @@ func _build_detail() -> Dictionary:
 	var ol: String = outfit.private_line(_clock.get_day()) if _clock != null else ""
 	if ol != "":
 		d["outfit"] = ol
+	# (g) Deník a kapitoly života – jen vlastníkovi (net_detail je soukromý), malý balík.
+	var dp: Dictionary = chronicle.detail_payload()
+	if not dp.is_empty():
+		d["diary"] = dp
 	# Sociální deprivace: jen slova, jen vlastníkovi (net_detail jde jen jemu); vypnutá témata = nic.
 	var iso: String = psy.socdep.private_line(psy.k(), grammar) if psy != null else ""
 	if iso != "":
@@ -4907,4 +4934,62 @@ func restore_aspiration(d) -> bool:
 	if aspiration.from_dict(d):
 		return true
 	aspiration = AspirationGoals.new()
+	return false
+
+# ---------------------------------------------------------------- (g) kronika života a deník
+
+## Dokončené činnosti, které se zapíšou do kroniky dne: [věta, druh, obsahový štítek ("" = vždy)].
+const CHRONICLE_ACTIONS := {
+	"drink": ["Dal(a) jsem si pivo na nervy.", "drinking", "addiction"],
+	"gamble": ["Sázel(a) jsem online.", "gambling_session", "addiction"],
+	"work_shift": ["Odpracoval(a) jsem směnu.", "work_shift", ""],
+	"work_hard": ["V práci jsem makal(a) naplno.", "work_shift", ""],
+	"work_slack": ["V práci jsem se flákal(a).", "work_shift", ""],
+	"work_scheme": ["V práci jsem kul(a) pikle.", "work_conflict", ""],
+	"therapy_session": ["Byl(a) jsem na terapii.", "therapy_session", ""],
+	"hustle_cash_job": ["Dělal(a) jsem fušku načerno.", "hustle", ""],
+	"hustle_fence": ["Překupoval(a) jsem kradené věci.", "hustle", ""],
+	"hustle_shoplift": ["Kradl(a) jsem v obchodě.", "hustle", ""],
+}
+
+
+## Zapíše událost do kroniky (text už je v rodě postavy).
+func _chronicle_note(text: String, meta: Dictionary = {}) -> void:
+	if _clock == null:
+		return
+	chronicle.record(_clock.get_day(), int(fmod(_clock.total_minutes, 1440.0)), text, meta)
+	_detail_dirty = true
+
+
+func _chronicle_action(id: String) -> void:
+	if id == "journal":
+		write_diary()
+		return
+	if not CHRONICLE_ACTIONS.has(id):
+		return
+	var c: Array = CHRONICLE_ACTIONS[id]
+	if String(c[2]) != "" and not content_allowed(String(c[2])):
+		return
+	_chronicle_note(gendered(String(c[0])), {"kind": String(c[1])})
+
+
+## Napíše zápis do deníku z událostí dne (akce „Píše si deník“). Deterministické: semínko ze jména, dne a pořadí.
+func write_diary() -> Dictionary:
+	if _clock == null:
+		return {}
+	var d: int = _clock.get_day()
+	var cfg := mental_cfg()
+	var opts := {"seed": hash([sim_name, d, chronicle.times_written(d)]), "allow_sensitive": content_allowed("sh_ed"),
+		"conditions": bool(cfg.get("conditions", true)), "mood": float(mood.value)}
+	var text := gendered(DiaryWriter.compose(chronicle, d, _mind_detail(), opts))
+	var e: Dictionary = chronicle.write_entry(d, text)
+	_detail_dirty = true
+	return e
+
+
+## Obnova kroniky ze savu (strict); vadná data → false a prázdná kronika.
+func restore_chronicle(d) -> bool:
+	if chronicle.from_dict(d):
+		return true
+	chronicle = LifeChronicle.new()
 	return false
