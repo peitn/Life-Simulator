@@ -118,6 +118,11 @@ var emergency_pause_seconds: float = Protocol.EMERGENCY_PAUSE
 var emergency_until := 0.0
 
 var _clock_timer := 0.0
+## Epocha rychlosti: server ji zvýší při každé změně rychlosti; klient přijme rychlost jen z epochy ≥ poslední
+## viděné. Změna rychlosti jde navíc spolehlivě (_s2c_clock_speed), takže ji nezahodí ztracený nespolehlivý paket
+## a starší nespolehlivý paket už ji nevrátí (flaky „klientské hodiny převzaly pauzu“, 12. 12. 2026).
+var _speed_epoch := 0
+var _seen_speed_epoch := -1
 var _private_timer := 0.0
 ## peer_id -> hash posledního odeslaného soukromého stavu
 var _private_sent := {}
@@ -2042,6 +2047,9 @@ func _update_speed() -> void:
 		eff = 0
 	if clock.speed_index != eff:
 		clock.set_speed(eff)
+		_speed_epoch += 1
+		for pid in _remote_players():
+			_s2c_clock_speed.rpc_id(pid, eff, _speed_epoch)
 	_broadcast_roster()
 	_send_clock()
 
@@ -2388,7 +2396,7 @@ func _notify(id: int, text: String) -> void:
 
 func _send_clock() -> void:
 	for pid in _remote_players():
-		_s2c_clock.rpc_id(pid, clock.total_minutes, clock.speed_index)
+		_s2c_clock.rpc_id(pid, clock.total_minutes, clock.speed_index, _speed_epoch)
 
 
 func _process(delta: float) -> void:
@@ -2476,8 +2484,8 @@ func _s2c_chat(from: Variant, text: Variant, system: Variant) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _s2c_clock(total: Variant, speed: Variant) -> void:
-	if typeof(total) != TYPE_FLOAT or typeof(speed) != TYPE_INT:
+func _s2c_clock(total: Variant, speed: Variant, epoch: Variant = 0) -> void:
+	if typeof(total) != TYPE_FLOAT or typeof(speed) != TYPE_INT or typeof(epoch) != TYPE_INT or not is_finite(float(total)):
 		return
 	stats["clock_syncs"] += 1
 	var diff: float = float(total) - clock.total_minutes
@@ -2485,6 +2493,23 @@ func _s2c_clock(total: Variant, speed: Variant) -> void:
 		clock.total_minutes = float(total)
 	else:
 		clock.total_minutes += diff * 0.25
+	_apply_speed(speed, epoch)
+
+
+## Spolehlivá změna rychlosti (pauza, nouzová pauza, hlasování) – nezávisle na nespolehlivé synchronizaci času.
+@rpc("authority", "call_remote", "reliable")
+func _s2c_clock_speed(speed: Variant, epoch: Variant) -> void:
+	if typeof(speed) != TYPE_INT or typeof(epoch) != TYPE_INT:
+		return
+	_apply_speed(speed, epoch)
+
+
+## Klient: rychlost jen z aktuální nebo novější epochy (starší paket ji nevrátí zpět).
+func _apply_speed(speed: Variant, epoch: Variant) -> void:
+	var ep := int(epoch)
+	if ep < 0 or ep < _seen_speed_epoch:
+		return
+	_seen_speed_epoch = ep
 	var sp := clampi(int(speed), 0, 4)
 	if clock.speed_index != sp:
 		clock.set_speed(sp)
@@ -2524,6 +2549,7 @@ func _add_chat(from: String, text: String, system: bool) -> void:
 # ---------------------------------------------------------------- klient: připojení
 
 func _on_connected_to_server() -> void:
+	_seen_speed_epoch = -1  # nový server = nová řada epoch
 	_connected = true
 	if my_reconnect_token != String():
 		var token := my_reconnect_token
