@@ -36,6 +36,14 @@ const HUNGER_CRITICAL := 15.0
 const HUNGER_CRITICAL_MULT := 0.25
 const ENERGY_CRITICAL := 12.0
 const ENERGY_CRITICAL_MULT := 0.3
+## Osamění (13. 12. 2026 večer, nález test_household_dynamics seedy 7–8): kdo je dlouho bez lidí a doma je
+## „studená válka“, sáhne po kontaktu MIMO domácnost – napíše kamarádovi. Pod SOCIAL_CRITICAL dostanou
+## bezpečné sociální akce na dálku (tag „solo“, ne nátlak) omezený tah nahoru. Rozhovory doma se NEposilují:
+## v nepřátelské domácnosti by to znamenalo víc hádek (ověřeno: seed 8 se s ×1,4 překlopil do studené války).
+## Deprese a úzkost tah dál tlumí (bariéra, stažení) – nic se nevynucuje.
+const SOCIAL_CRITICAL := 25.0
+const SOCIAL_REACH_REMOTE := 2.2
+const SOCIAL_REACH_NEAR := 1.0
 ## Hygiene needs a little lead time: the NPC must finish/walk to a shower,
 ## and both decay and object reservation continue during that delay.
 ## Do not change the strict <10 acceptance threshold to hide the problem.
@@ -178,6 +186,11 @@ static func score_action(sim, a: Dictionary, hour: int) -> float:
 	var energy: float = sim.needs.values["energy"]
 	if energy < ENERGY_CRITICAL and not eff.has("energy") and not eff.has("hunger"):
 		mult *= lerpf(ENERGY_CRITICAL_MULT, 1.0, energy / ENERGY_CRITICAL)
+	var social: float = sim.needs.values["social"]
+	if social < SOCIAL_CRITICAL and float(eff.get("social", 0.0)) > 0.0 and not tags.has("pressure") \
+			and not tags.has("mean") and not tags.has("intimacy"):
+		var reach := SOCIAL_REACH_REMOTE if tags.has("solo") else SOCIAL_REACH_NEAR
+		mult *= lerpf(reach, 1.0, social / SOCIAL_CRITICAL)
 	var night := hour >= 23 or hour < 6
 	# Cirkadiánní rytmus – v noci se spí, přes den jen když je postava opravdu vyčerpaná.
 	if tags.has("sleep"):
@@ -454,13 +467,18 @@ static func choose(sim, objects: Array, sims: Array, rng: RandomNumberGenerator,
 			var place_aware: bool = sim.has_method("trauma_place_weight")
 			# Kritická potřeba (hlad, vyčerpání, hygiena), kterou akce řeší: vyhýbání místu skoro nebrzdí (≥ 0,85) –
 			# tělo má přednost a stopa nesmí vést k tomu, že postava nespí ani nejí (audit Gemini 5. 12.).
-			var place_floor := 0.85 if _critical_need_action(sim, a) else 0.0
+			var critical := _critical_need_action(sim, a)
+			var place_floor := 0.85 if critical else 0.0
+			# (a) Vlastní místa: svou postel / své místo na gauči postava bere radši, cizí jen nerada (nikdy zákaz).
+			var terr_aware: bool = sim.has_method("territory_object_weight")
 			for o in objects:
 				if o.object_tag == obj_tag and o.is_available(sim):
 					var d: float = sim.global_position.distance_to(o.global_position)
 					var so: float = base / (1.0 + d / DISTANCE_SCALE)
 					if place_aware:
 						so *= maxf(float(sim.trauma_place_weight(o.global_position)), place_floor)
+					if terr_aware:
+						so *= float(sim.territory_object_weight(o, critical))
 					if so > best_s:
 						best_s = so
 						best_obj = o
