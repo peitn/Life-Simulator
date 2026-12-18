@@ -324,3 +324,38 @@ Separate published browser voice editor: https://peiti-godot-mcp.hf.space/play/l
 ## Neural Czech voices (30 October 2026)
 
 The owner reported persistent robotic sound of procedural CzechTTS despite resonance and multi-knob A/B attempts. Implemented **separate opt-in native Piper/ONNX voice mode** `tts_neural`: Czech Kasandra and Jirka medium speakers via Python CPU script `tools/audio/neural_tts.py`, managed by `scripts/audio/neural_voice.gd`; worker-thread 3D speech via AudioManager; explicit voice editor preview buttons; GameSettings and Esc menu. Defaults preserved as wordless. Web export disables neural choice because it cannot execute Python. Runtime Piper models live separately under /app/library/lifesim/neural_models, provision via tools/audio/setup_neural_voices.py --install-deps. Detailed architecture/limits/QA: [audio-neural-voice.md](audio-neural-voice.md). Tests: new 18/18, legacy TTS 82/82, Voice 110/110, Godot syntax 60/60. Sample links are in the linked document.
+
+## Psychological sound (PsycheSound, 11 December 2026)
+
+`scripts/audio/psyche_sound.gd` is the audio counterpart of PsycheCinema: the world sounds the way it feels from
+inside the **own** character's head. PsycheFX passes the same private mind detail it uses for the image (offline the
+selected character, online only the player's own character; anything else is an empty dictionary) to
+`AudioManager.step_psyche_sound` every frame. It is local presentation only: nothing is simulated, saved or sent over
+the network, and other peers never receive more data because of it.
+
+| State (mind detail) | What changes |
+|---|---|
+| depression (`low`) | SFX and Ambience low-pass (down to ≈ 2.2 kHz), world −4.5 dB, more interior reverb (distance), slightly fewer highs; music loses highs (≈ 8.7 kHz) and −3 dB – with `anhedonia` more (≈ 4.3 kHz, −4.5 dB: "music does nothing") |
+| rising anxiety (`aversive_arousal`) | hypervigilance as overload: harsher highs (high shelf ≤ 1.6×) and only +1 dB, a fast shallow breath loop; the sound carries no extra game information, so this is not an advantage |
+| panic (`panic`) | the world closes in instead (low-pass ≈ 1.6 kHz, −3 dB, harshness gone) and a quiet ringing in the ears (6.8 kHz, at most −27 dB on the Inner bus, mode *Full* only); the heartbeat stays with `set_psyche_level` |
+| elevated mood (`elev`) | brighter and louder perception (+1.5 dB, shelf 1.4×); no gameplay effect |
+| alcohol (`drunk`) | chorus "smear" (mode *Full* only), low-pass ≈ 3.8 kHz, music −1 dB |
+
+- A pure, deterministic `compute(mind, opts)` with `opts = {mh, body, mode}`; `mh` = `GameSettings.distortion_strength()`
+  (0 when mental-health topics or distortion are off, 0.4 when muted), `body` = `body_fx_strength()` (0 when addiction
+  content is off), `mode` = new setting `psyche_sound` (`full` / `soft` = half strength without ringing and chorus /
+  `off`). Invalid input (NaN, INF, text, arrays) is treated as neutral; all outputs are clamped.
+- Transitions are smooth (τ 1.2 s; inner sounds τ 0.6 s); frequencies blend in octaves. Switching to *Soft* or *Off*
+  takes effect within one frame for the world mix; the ringing and the breath fade out within ~0.2 s (no click).
+- Effects (`AudioEffectLowPassFilter`, `AudioEffectHighShelfFilter`, `AudioEffectChorus`) are added once to the SFX
+  and Ambience buses, tagged with metadata, and disabled while neutral; values are written only when they change
+  noticeably (indices cached and re-validated by metadata).
+- New bus **Inner** (→ Master, −2 dB) for heartbeat (moved from SFX), breath and ringing, so the world filters never
+  muffle the inner sounds. At game speed ≥ 3 inner sounds play at 0.6×.
+- The breath (3.2 s, band-limited noise, seeded) and the ringing (4 s, integer cycles) loops are synthesised
+  deterministically in the project; both loops are seamless. They were not rendered with the Audio Engine because
+  transfers from its file endpoint to the Godot server still return HTTP 429.
+- Settings menu: **Zvuk podle psychiky** (Full / Soft / Off) with an explanatory tooltip. Nobody has listened to the
+  result yet; all checks are measurements.
+
+Test: `tests/test_psyche_sound.tscn` (91 checks), see [testing.md](testing.md).

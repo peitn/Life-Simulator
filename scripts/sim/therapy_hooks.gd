@@ -19,6 +19,8 @@ const Traits := preload("res://scripts/sim/traits.gd")
 ## Psychiatr a léky (6. 12. večer): akce „med_*“ nesou příznak „therapy“ a jdou přes tento adaptér dál.
 const MedicationHooks := preload("res://scripts/sim/medication_hooks.gd")
 const Medication := preload("res://scripts/sim/medication.gd")
+## Poliklinika (13. 12. 2026): krizové centrum (akce „crisis_center“ nese příznak „therapy“) a čekárna.
+const ClinicHooks := preload("res://scripts/sim/clinic_hooks.gd")
 
 const TICK := 10.0
 ## Citlivost úzkosti po sezení klesá nejvýš na tento podíl výchozí (zranitelnost nezmizí).
@@ -72,6 +74,8 @@ static func _ctx(world, s) -> Dictionary:
 
 
 static func command_block(world, s, action_id: String) -> String:
+	if ClinicHooks.is_clinic(action_id):
+		return ClinicHooks.command_block(world, s, action_id)
 	if MedicationHooks.is_med(action_id):
 		return MedicationHooks.command_block(world, s, action_id)
 	var t = therapy_of(world)
@@ -87,6 +91,8 @@ static func block_text(code: String) -> String:
 		return "Teď nejsem doma."
 	if code.begins_with("med_"):
 		return Medication.block_text(code)
+	if code.begins_with("crisis_"):
+		return ClinicHooks.block_text(code)
 	return Therapy.block_text(code)
 
 
@@ -153,8 +159,13 @@ static func stigma_fear(s) -> float:
 
 ## Začátek sezení (SimAgent._begin_acting u akce s „away“ + „therapy“). Vrací {"ok", "reason", "line"}.
 static func begin(world, s, action_id: String) -> Dictionary:
+	if ClinicHooks.is_clinic(action_id):
+		return ClinicHooks.begin(world, s, action_id)
 	if action_id == "med_visit":
-		return MedicationHooks.begin(world, s, action_id)
+		var mr: Dictionary = MedicationHooks.begin(world, s, action_id)
+		if bool(mr.get("ok", false)):
+			ClinicHooks.arrive(world, s, "psychiatry")
+		return mr
 	var t = therapy_of(world)
 	if t == null or action_id != "therapy_session":
 		return {"ok": false, "reason": "unknown"}
@@ -170,6 +181,8 @@ static func begin(world, s, action_id: String) -> Dictionary:
 		return r
 	if int(r.get("fee", 0)) > 0:
 		BillsHooks._broadcast_lot(world)
+	# Na poliklinice: přítomnost a čekárna (koho tam potká).
+	ClinicHooks.arrive(world, s, "therapy")
 	# Nahlas nic o terapii – jen neutrální odchod (repliky slyší okolí i v multiplayeru).
 	r["line"] = "Jdu si něco vyřídit. Za dvě hodiny jsem zpátky."
 	return r
@@ -178,7 +191,13 @@ static func begin(world, s, action_id: String) -> Dictionary:
 # ------------------------------------------------------------------ konec akcí
 
 static func finished(world, s, act: Dictionary, frac: float, interrupted: bool) -> void:
-	if MedicationHooks.is_med(String(act.get("id", ""))):
+	var aid := String(act.get("id", ""))
+	if ClinicHooks.is_clinic(aid):
+		ClinicHooks.finished(world, s, act, frac, interrupted)
+		return
+	if ClinicHooks.VISIT_WING.has(aid):
+		ClinicHooks.depart(world, s)
+	if MedicationHooks.is_med(aid):
 		MedicationHooks.finished(world, s, act, frac, interrupted)
 		return
 	var t = therapy_of(world)
@@ -203,8 +222,13 @@ static func finished(world, s, act: Dictionary, frac: float, interrupted: bool) 
 	match id:
 		"therapy_book_public", "therapy_book_private":
 			var track := "public" if id == "therapy_book_public" else "private"
-			var r: Dictionary = t.book(n, track, now, [s.rng.randf(), s.rng.randf(), s.rng.randf()])
+			# Doporučení z krizového centra zkrátí čekání přes pojišťovnu (a spotřebuje se jen tím objednáním).
+			var cl = ClinicHooks.clinic_of(world)
+			var referral: bool = track == "public" and cl != null and cl.referral_active(n, now)
+			var r: Dictionary = t.book(n, track, now, [s.rng.randf(), s.rng.randf(), s.rng.randf()], referral)
 			if bool(r.get("ok", false)):
+				if referral:
+					cl.use_referral(n, now)
 				_apply_booked(s, r, now)
 		"therapy_homework":
 			if t.do_homework(n, now):
@@ -229,6 +253,8 @@ static func _apply_booked(s, r: Dictionary, now: float) -> void:
 	s.add_joy_moodlet("terapie_objednano", "Objednal(a) jsem se na terapii. Aspoň něco", "soustredeny", 3.0 + 2.0 * k, 1440.0)
 	s.mental.mastery = clampf(float(s.mental.mastery) + 0.01 * k, 0.0, 1.0)
 	s.remember(s.gendered("Objednal(a) jsem se na terapii (%s)." % Therapy.TRACK_LABEL[String(r["track"])]))
+	if bool(r.get("referral", false)):
+		s.remember("S doporučením z krizového centra jsem se dostal(a) na terapii dřív.")
 	if int(r.get("wait_days", 0)) >= 21:
 		_bad(s, "terapie_lhuta", "Na terapii se čeká týdny. Do té doby to musím nějak dát", "nesvuj", -3.0, 1440.0)
 	if k > 0.0 and s.has_method("inner_positive"):
@@ -289,6 +315,9 @@ static func _cut_cravings(s, amount: float) -> void:
 
 # ------------------------------------------------------------------ sezení – dopady
 
+const LearnedSilenceHooks := preload("res://scripts/sim/learned_silence_hooks.gd")
+
+
 static func _apply_session(world, s, ev: Dictionary, now: float) -> void:
 	var k := _k(s)
 	if bool(ev.get("cut_short", false)):
@@ -335,6 +364,10 @@ static func _apply_session(world, s, ev: Dictionary, now: float) -> void:
 				s.psy.eating.on_support(clampf(e, 0.0, 1.0))
 		if focus == "addiction":
 			_cut_cravings(s, CRAVING_CUT * e)
+		# Naučené mlčení: terapie je bezpečný prostor – tlumí obecné „stejně to nikoho nezajímá“ a témata
+		# (ne mlčení vůči konkrétním lidem; to se řeší s nimi). Při roztržce ne.
+		if not bool(ev.get("rupture", false)) and world != null and world.has_method("silence_active") and world.silence_active():
+			LearnedSilenceHooks.on_therapy(world, s, e)
 	# Podlahy: terapie zranitelnost nevymaže – citlivost ani zátěž ji nikdy nesrazí pod podlahu (byla-li už pod ní,
 	# zůstane, kde byla). Platí pro součet všech kroků výše včetně copingu a kontaktu.
 	s.mental.sensitivity = maxf(float(s.mental.sensitivity), minf(sens_before, floor_s))
@@ -387,10 +420,12 @@ static func _tell(world, s, t, now: float) -> void:
 	var supported := 0
 	for x in listeners:
 		var rel := float(x.relationships.get(n, 0.0))
-		var stigma_p := clampf(0.12 + float(Traits.sum_param(x.trait_profile, "stigma")) - rel / 120.0
+		# Kdo tě potkal na poliklinice, ví, jaké to je – nezlehčuje (Clinic, 13. 12. 2026).
+		var met_there := ClinicHooks.met(world, n, String(x.sim_name))
+		var stigma_p := 0.0 if met_there else clampf(0.12 + float(Traits.sum_param(x.trait_profile, "stigma")) - rel / 120.0
 			+ float(x.mental.stress) / 250.0, 0.03, 0.85)
 		var suf := BillsHooks._past_suffix(s)
-		if x.rng.randf() < stigma_p:
+		if not met_there and x.rng.randf() < stigma_p:
 			x.say("Na cvokaře? Prosím tě. To se srovná samo.")
 			x.remember("%s mi řekl%s, že chodí na terapii." % [s.first_name(), suf])
 			# „(a)“ patří posluchači (on/ona to shodil/a) – tvar podle jeho gramatického rodu, ne mluvčího.
@@ -420,6 +455,7 @@ static func _tell(world, s, t, now: float) -> void:
 
 static func tick(world) -> void:
 	MedicationHooks.tick(world)
+	ClinicHooks.tick(world)
 	var t = therapy_of(world)
 	if t == null or t.people.is_empty():
 		return
@@ -470,6 +506,10 @@ static func ai_choice(world, s) -> String:
 	var t = therapy_of(world)
 	if t == null or s == null or s.get("away") == true or not _adult(s) or not _mh(s):
 		return ""
+	# Akutní krize: krizové centrum (nonstop, bez objednání) má přednost.
+	var cid := ClinicHooks.ai_choice(world, s)
+	if cid != "":
+		return cid
 	# Léky mají přednost (denní dávka, návštěva v termínu); jinak terapie.
 	var mid := MedicationHooks.ai_choice(world, s)
 	if mid != "":
@@ -497,4 +537,5 @@ static func private_lines(world, s) -> PackedStringArray:
 	for line in t.private_lines(String(s.sim_name), _now(world)):
 		out.append(s.gendered(line))
 	out.append_array(MedicationHooks.private_lines(world, s))
+	out.append_array(ClinicHooks.private_lines(world, s))
 	return out

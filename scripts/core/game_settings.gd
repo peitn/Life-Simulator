@@ -66,6 +66,8 @@ const WALL_MODES := ["cut", "down", "full"]
 const WALL_MODE_LABELS := ["Ořez u postavy", "Snížené", "Plné"]
 ## (d) Úrovně konfliktů mezi hráči – musí odpovídat ServerRules.PVP_MODES.
 const PVP_MODES := ["off", "soft", "open"]
+## (f) Zvuk podle psychiky (PsycheSound): plně / jemně (½, bez pískání v uších a choru) / vypnuto.
+const PSYCHE_SOUND_MODES := ["full", "soft", "off"]
 const CROWD_DETAIL_LABELS := ["Nízký (rychlejší)", "Střední", "Vysoký"]
 const VOICE_LABELS := {"wordless": "Beze slov", "tts": "Řeč z textu (syntetická)",
 	"tts_neural": "Přirozenější řeč (Piper, lokální)", "off": "Vypnuto"}
@@ -78,6 +80,12 @@ const DEFAULTS := {
 	"intrusive_thoughts": 2,
 	"distortion_fx": true,
 	"distortion_strength": 1.0,
+	## (e) Filmový obraz: jemné zrno, aberace k okrajům a vinětace nad 3D scénou (PsycheCinema). Jen prezentace.
+	"film_look": true,
+	## (e) Přístupnost: omezit pohyb kamery – žádné chvění, houpání ani změna FOV, setrvačnost nejvýš 0,2 s. Jen prezentace.
+	"reduce_motion": false,
+	## (f) Jak zní svět zevnitř hlavy vlastní postavy – viz PSYCHE_SOUND_MODES. Jen prezentace tohoto hráče.
+	"psyche_sound": "full",
 	"addiction": true,
 	"profanity": true,
 	## Sebepoškozování a poruchy příjmu potravy – zatím se ve hře nevyskytují; až přibudou,
@@ -166,6 +174,10 @@ func set_value(key: String, v: Variant, save := true) -> bool:
 			nv = String(v)
 		"wall_mode":
 			if typeof(v) != TYPE_STRING or not WALL_MODES.has(String(v)):
+				return false
+			nv = String(v)
+		"psyche_sound":
+			if typeof(v) != TYPE_STRING or not PSYCHE_SOUND_MODES.has(String(v)):
 				return false
 			nv = String(v)
 		"pvp_pref", "server_pvp_max":
@@ -263,6 +275,25 @@ func distortion_strength() -> float:
 	if mental_health_mode() == MH_MUTED:
 		s *= 0.4
 	return s
+
+
+## (e) Síla tělesného zkreslení (opilost: houpání, dvojité vidění) – nezávislá na režimu duševního zdraví,
+## ale vypne ji vypnuté zkreslení nebo vypnuté závislosti.
+func body_fx_strength() -> float:
+	if not bool(values["distortion_fx"]) or not allows_addiction():
+		return 0.0
+	return float(values["distortion_strength"])
+
+
+## (f) Volby pro PsycheSound.compute: síla psychických stavů, opilosti a režim (jen prezentace tohoto hráče).
+func psyche_sound_opts() -> Dictionary:
+	return {"mh": distortion_strength(), "body": body_fx_strength(), "mode": String(values.get("psyche_sound", "full"))}
+
+
+## (e) Volby pro PsycheCinema.compute (jen prezentace tohoto hráče).
+func cinema_opts() -> Dictionary:
+	return {"mh": distortion_strength(), "body": body_fx_strength(),
+		"film": bool(values.get("film_look", true)), "reduce_motion": bool(values.get("reduce_motion", false))}
 
 
 ## Je akce s daným obsahovým štítkem povolená? (štítky v ActionLibrary: "content")

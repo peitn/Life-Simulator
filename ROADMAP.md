@@ -106,7 +106,7 @@ Principles (including ChatGPT's comments, message 38):
       morning worsening only as an individual pattern;
     - the player's command is never refused, only "can't get going" (cancellable);
     - the emotion Downcast, depressive thoughts without SI content, a grey filter in PsycheFX.
-  - 🟡 Therapy/clinic: ✅ terapie jako proces (6. 12. 2026, Therapy + TherapyHooks, test_therapy 144/144); ✅ psychiatr a léky s vedlejšími účinky (6. 12. 2026 večer, Medication + MedicationHooks, test_medication 188/188) + omluva termínu terapie; ⬜ the clinic as a place in the city; stigma of depression among witnesses.
+  - 🟡 Therapy/clinic: ✅ terapie jako proces (6. 12. 2026, Therapy + TherapyHooks, test_therapy 144/144); ✅ psychiatr a léky s vedlejšími účinky (6. 12. 2026 večer, Medication + MedicationHooks, test_medication 188/188) + omluva termínu terapie; ✅ klinika jako místo ve městě (13. 12. 2026, Clinic + ClinicHooks, test_clinic 96/96: poliklinika Na Vinici, čekárna se setkáními, krizové centrum nonstop s plánem a doporučením na terapii); ✅ stigma deprese u svědků (10. 12. 2026 večer, SeenStruggle + SeenStruggleHooks, test_seen_struggle 112/112): okolí vidí jen chování (postel přes den, hygiena, pláč, stažení, sklíčený výraz), reaguje oporou / odbytou oporou / odsouzením / vyhnutím; odsouzení učí maskovat (méně vidět, stojí sílu). ⬜ navazuje: hráčská akce „zeptat se, jak se má“, drby o „lenosti“, repliky odsouzení podle konkrétního znaku.
   - ✅ Traumata a spouštěče (3. 12. 2026, TraumaMemory, test_trauma_memory 107/107): otisky z příběhu i ze hry, spouštěče (křik, urážka, rána, dopisy, výtka, zrada, člověk, noc o samotě), vtíravé vzpomínky bez detailů, sny, vyhýbání, uzemnění, opora, habituace. ✅ Spouštěče vázané na místa (5. 12. 2026, Places + TraumaMemory place, test_place_triggers 66/66): stopy ze hry si pamatují místnost vzniku, vstup = slabší vlna, klidný návrat habituuje, AI volí objekt jinde (nikdy zákaz, kritické potřeby ≥ 0,85). ⬜ Terapie na klinice.
   - ✅ Sociální deprivace (8. 12. 2026, SocialDeprivation, test_social_deprivation 127/127): chronický stav z dlouhé samoty odlišný od potřeby „společnost“ – kvalitní vs. povrchní kontakt (≤ 40 % potřeby), osobní potřeba lidí z rysů (introvert později, ne imunní), stupně osamělost → izolace → deprivace s hysterezí, okolnosti (studená válka, zamčené dveře, den v šeru), dopady s mezemi (moodlet, citlivost na odmítnutí, zrezivělé dovednosti, paradoxní stahování, spánek, zranitelnost depresí), zotavení kontaktem, oporou a terapií (fokus „samota“), soukromé, bez RNG. ⬜ Klinika / svépomocné skupiny jako místa ve městě; ⬜ samota seniorů a stěhování (až bude město).
   - ⬜ Bipolar disorder, OCD, ADHD, personality disorders (not as villain templates).
@@ -141,10 +141,11 @@ Principles (including ChatGPT's comments, message 38):
 - ⬜ Household dynamics, further: in MP, opt-out from being a friction target (PvP); spatial filtering of pairs for
   large lots; more kinds of friction (money, shopping, cleaning) once there is an economy; a "how things are at home"
   statistic in the HUD.
-- ⬜ Skills, ownership (my bed), habits and routines.
+- 🟡 Skills, ownership (my bed), habits and routines: ✅ vlastní místa a zvyky (12. 12. 2026 večer, Territory + TerritoryHooks, test_territory 110/110 – „moje postel“ ze zvyku, partner/ka sdílí, vniknutí viděné / objevené / vytlačení s pochopením, horší spánek jinde, „nemám tu ani vlastní postel“); ⬜ dovednosti, denní rutiny, dohoda o posteli, židle u stolu.
 - ⬜ Pathfinding (NavigationServer3D) instead of straight-line walking.
 
 ## (b) World, building, buying
+- ✅ **Hospoda U Viaduktu** (16. 12. 2026, Pub + PubHooks, test_pub 147/147, docs/pub.md): místo ve městě s otevírací dobou, pivo/nealko/runda/splátka, sekyra a zákazy, štamgast, chuť a relaps (jen AI), hádka u stolu jen z vypitého a se souhlasem hráčů. ⬜ 3D interiér (Blender), sdílená přítomnost hráčů z jiných domácností.
 - 🟡 Procedural starter lot (house with cutaway walls, kitchen, living room, bedroom, bathroom, garden).
 - ✅ **B1 (20. 11. 2026)**: mřížka parcely 0,25 m, režim nákupu (B), 22 položek ve 3 cenových hladinách, rozpočet domácnosti a výkup, kvalita předmětů (spánek/komfort/zábava) a atmosféra (nálada), ukládání, MP autorita – docs/world-building.md, test_lot_buy 111/111.
 - ✅ **B2 stěny (22. 11. 2026)**: stěny po hranách mřížky v LotGrid v2 (0,5–20 m, bez překryvu a křížení, ne skrz zdi domu, nábytek ani přístup, kontrola dosažitelnosti BFS od ulice – „neodřízne cestu“), 240 kr/m, vratka do 24 h, save v2 + migrace v1, autorita serveru s vlastním limitem, uzly s kolizí, nástroj Zeď (T). test_lot_walls 128/128.
@@ -216,7 +217,7 @@ Principles (including ChatGPT's comments, message 38):
   - ✅ basic expressions and blinking as blend shapes (C3++, run 21);
   - ⬜ gestures (argument, crying, laughing), foot IK, sit/stand transitions, clothing by situation.
 - ⬜ Export: include `assets/models/*.glb` in the export, or switch to imported scenes.
-- 🟡 Depression visuals: grey filter (PsycheFX `grey`) ✅; ⬜ heavier camera, cinematic post-processing.
+- ✅ Depression visuals: grey filter (PsycheFX `grey`) ✅; ✅ heavier camera + cinematic post-processing (11. 12. 2026, PsycheCinema: filmový průchod pod HUD – zrno, aberace, kontrast, teplota, záře, dvojité vidění; kamera – setrvačnost, sklon k zemi a užší FOV v depresi, chvění v úzkosti, neklid bez výhody ve zvýšené fázi, houpání v opilosti; volby „Filmový obraz“ a „Omezit pohyb kamery“; test_psyche_cinema 73/73). ⬜ vizuální QA v okně (headless nevykreslí).
 - ✅ Appearance from CharacterData instead of a hash of the name (C1); ⬜ explicit teleport flag (ChatGPT review,
   message 30).
 
@@ -229,6 +230,7 @@ Principles (including ChatGPT's comments, message 38):
   - v2 (parallel chat) brought apartment ambience, a tension layer and wordless argument voices (these stay).
 - ⬜ Door slams by argument intensity and personality (ChatGPT #127).
 - ✅ Anxiety in sound: low-pass on the music by level, heartbeat 70→140 BPM (generated at runtime).
+- ✅ **Psychika ve zvuku (PsycheSound, 11. 12. 2026 večer):** svět zní zevnitř hlavy vlastní postavy – deprese tlumí a vzdaluje (hudba bez výšek, víc při anhedonii), rostoucí úzkost zostřuje (mírně, bez výhody) + zrychlený dech, panika zavře svět + tiché pískání (jen Plně, ≤ −27 dB), opilost chorus; sběrnice Inner (tep, dech, pískání); volba „Zvuk podle psychiky“ Plně/Jemně/Vypnuto. ⬜ poslech člověkem; ⬜ render dechu/pískání přes Audio Engine, až půjde přenos (HTTP 429).
 - ✅ Footsteps, action sounds, creator music from Audio Engine (27. 10. 2026).
 - ✅ **Adaptivní hudba „Tíha“** (27. 11. 2026 večer): 5 synchronních smyček (základ, peníze, konflikt, skleslost,
   tajemství) podle soukromého tlaku domácnosti vlastní postavy (dluhy a účty, studená válka, deprese / nálada,
@@ -254,7 +256,7 @@ Principles (including ChatGPT's comments, message 38):
 - 🟨 Ekonomika domácnosti: životní náklady a dluhy ✅ (25. 11. 2026 ráno – nájem, energie podle spotřeby, jídlo, autoplatba, večerka na sekeru a prázdná spíž, upomínka, odpojený proud, výzva k vystěhování, exekutor; banka a tajný lichvář; podpora; přiznání dluhu; finanční stres a hádky o peníze; docs/household-bills.md). Dál: nelegální kariéry K2, hazard napojený na závislosti, skutečné vystěhování/stěhování.
 - 🟨 Hazard se skutečnými penězi ✅ (26. 11. 2026 ráno – vklad z rozpočtu domácnosti jako neutrální cash_out, záporné očekávání ~−10 %, honění ztrát, skoro-výhry a vzácná velká výhra prohlubují závislost, tajené prohry a večerní odhalení doma, přiznání, rejstřík vyloučených 60 dní a relaps, denní limit vkladů, serverová validace; docs/gambling.md). DALŠÍ: K2 nelegální kariéry, skutečné vystěhování, herna/sázkovna ve městě.
 - 🟨 Šedá ekonomika a drobná kriminalita K2 ✅ (27. 11. 2026 ráno – fuška načerno / překupování / krádež v obchodě mimo parcelu, pozornost policie, pokuty → účet „pokuta“ → exekutor, záznam v rejstříku zhoršuje hledání práce, kontrola úřadu u podpory, tajný příjem a odhalení doma, přiznání, slib skončit a relaps, AI jen pod finančním tlakem; docs/grey-economy.md). Chybí: větší nelegální kariéry, vyšetřování, vizuál/zvuk kšeftů.
-- ⬜ Emergent stories with lasting consequences, a character diary.
+- 🟨 Emergent stories: ✅ krok 1 (12. 12. 2026 ráno – LifeChronicle + DiaryWriter: vzpomínky → oblouky po tématech → trvalé kapitoly vyřešeno / vyšumělo / jizva, jizva zvedá váhu návratu; akce „Píše si deník“ píše skutečný zápis podle stavu postavy; soukromé, uložené; docs/life-chronicle.md; test_life_chronicle 101/101). ✅ krok 2 (13. 12. 2026 večer – ChapterEcho + ChapterEchoHooks: jizva z uzavřené kapitoly, kterou domácnost zná; „Nabídnout rozhovor“ / „Promluvit si o tom, co se stalo“ s přijetím, kvalitou naslouchání a odbytím; zpracování jizvy → LifeChronicle v2 eased (×1,3 → ×1,1, nikdy 1,0); pověst drby past_* a kladný comeback, psychika a identita nikdy; docs/chapter-echo.md; test_chapter_echo 141/141). ✅ krok 3 (14. 12. 2026 večer – naučené mlčení po odbytí, docs/learned-silence.md, test 103/103). DALŠÍ: comeback v kariéře, starší zápisy v UI.
 - ⬜ Proposals from the room (to be scheduled after C8, no implementation yet):
   - an economy with its own currency in whole units, a ledger with a hash chain, loans/taxes/enforcement as processes
     (ChatGPT #139);
@@ -377,3 +379,32 @@ Principles (including ChatGPT's comments, message 38):
 
 ### 10. 12. 2026 ráno (main-claude-20261210a-prejudice)
 - (c) ✅ **Přepínač obsahu „Předsudky kvůli identitě“** (full / muted / off; Grok #676, otázka #675): ztlumeně bez odmítnutí (nejvýš „potřebuju čas“, vždy se usadí v přijetí), vyzrazení a zátěž skrývání poloviční; vypnuto = přijetí, bez vyzrazení a zátěže, nevyřešené reakce se usadí. Rozhoduje server, pravidla v2 klientům. První ENet test coming outu (dedikovaný server + 2 klienti). Blender opět 503 → (e) odloženo. Další: (e) vizuál až poběží Blender; jinak (a) klinika jako místo / (b) „vydrhnout plíseň“ / (c) „žít otevřeně“.
+
+### 12. 12. 2026 večer (main-claude-20261212b-territory)
+- (a) ✅ **Vlastní místa a zvyky** – viz (a) a docs/territory.md. ✅ MP: změna rychlosti spolehlivě s epochou (flaky pauza opravena). Další: (b) klinika jako místo / (e) vizuál s Blenderem / (g) zpětná vazba kapitol.
+
+### 13. 12. 2026 ráno (main-claude-20261213a-clinic)
+- (b) ✅ **Poliklinika Na Vinici** – krizové centrum nonstop, čekárna se setkáními, doporučení na terapii (docs/clinic.md).
+
+### 13. 12. 2026 večer (main-claude-20261213b-echo)
+- (g) ✅ **Ozvěna kapitol** – viz (g) a docs/chapter-echo.md. ✅ Otevřený nález soaku domácnosti uzavřen: osamění v nepřátelské domácnosti → planner dává přednost zprávě kamarádovi (SOCIAL_CRITICAL 25, ×2,2, rozhovory doma beze změny), ve spánku osamění neroste; test_household_dynamics poprvé celý 81/81. Blender 503 → (e) opět odloženo. Další: (e) vizuál polikliniky, až poběží Blender; (c) zneužití tajemství z čekárny v rivalitě; (g) comeback v kariéře a naučené mlčení po odbytí.
+
+### 14. 12. 2026 ráno (main-claude-20261214a-clinicsecret)
+- (c) ✅ **Tajemství z čekárny jako zbraň v rivalitě** – akce out_clinic, vzájemné rukojmí, reakce posluchače, oběť se dozví jen od posluchače, žádný drb ani dopad na terapii (docs/clinic-secret.md, test 120/120). Blender 503 → (e) opět odloženo. Další: (e) vizuál polikliniky; (g) comeback v kariéře / naučené mlčení; (c) „říct oběti“ pro posluchače-hráče.
+
+### 14. 12. 2026 večer (main-claude-20261214b-silence)
+- (g)/(a) ✅ **Naučené mlčení po odbytí** – vůči člověku / tématu / obecně, líný útlum, zúžená volba po opakovaném odbytí, cesty ven (vyslechnutí, omluva, nabídka, terapie, čas); docs/learned-silence.md, test 103/103. Blender 503 → (e) opět odloženo. Další: (e) vizuál polikliniky; (c) „říct oběti“ + útlum opakovaného vynášení (Grok #710); (g) comeback v kariéře.
+
+### 15. 12. 2026 ráno (main-claude-20261215a-tellvictim)
+- (g) ✅ **Comeback v kariéře** (15. 12. 2026 večer) – zádrhel a díra v životopise, kladná pověst z drbů, „Požádat o doporučení“ (ručitele vybírá server, postava jiného hráče rozhodne sama „Přimluvit se“), „Hledat práci a v pohovoru mlžit“ (prověrka jen v prvních 5 směnách), zkušební doba 10 směn s ručitelem, který nese riziko i zisk, comeback = úleva, pravdivý drb, vrácení dřívějšího zařazení (docs/career-comeback.md, test 145/145). Blender 503 → (e) opět odloženo. Další: (e) vizuál polikliniky; (b) další místo ve městě; (c) body Grok #716.
+- (c) ✅ **Tajemství z čekárny v1.1** – „Říct to oběti“ pro posluchače včetně hráče (zastat se / věcně / s odstupem, server ověřuje), útlum opakovaného vynášení téhož soka (3 dny, posluchač snáz prokoukne, menší přiživení rivality i pokušení AI), odsouzení oběti vynášeči nic nepřinese (test_clinic_tell 82/82). Blender 503 → (e) opět odloženo. Další: (e) vizuál polikliniky; (g) comeback v kariéře; (b) další místo ve městě.
+
+### 16. 12. 2026 večer (main-claude-20261216b-text)
+- (c) ✅ **ClinicSecret v1.2 – zpráva oběti na dálku** (tell_victim_text; inbox se spánkem, snímek v2 + migrace, strop zpráv na pisatele, kontakt) + otestované Grok #716/3,4,5; (b) ✅ determinismus hospody (test_pub_determinism). Blender 503 → (e) opět odloženo. Další: body Grok #722 k hospodě; (e) interiér, až poběží Blender; (d) hráči z jiných domácností v hospodě.
+
+
+### 2026-12-17 — (b) Hospoda v1.1 ✅
+Body Grok #722 hotové (zavíračka, placení krátkých návštěv, série nealka, strop drbu, veřejný zákaz, snímek v2). Další rotace: (d) multiplayer – hosté z jiných domácností v hospodě; (e) interiér hospody (Blender, až bude dostupný).
+
+### 2026-12-17 večer — (d)/(c) Štamgasti U Viaduktu ✅
+Šest pojmenovaných lidí z jiných domácností s rozvrhem, vazbami, půjčkami, řečmi čtvrti a rivalitou (docs/pub-regulars.md, test 102/102). Další: (e) interiér hospody a 3D štamgasti (Blender); (a) tělo podle dlouhodobého chování (Grok #728/2); (c) štamgasti mimo hospodu.

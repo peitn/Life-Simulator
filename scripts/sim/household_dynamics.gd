@@ -30,6 +30,16 @@ const Hustle := preload("res://scripts/sim/hustle.gd")
 const TherapyScript := preload("res://scripts/sim/therapy.gd")
 const MedicationScript := preload("res://scripts/sim/medication.gd")
 const DisclosureScript := preload("res://scripts/sim/disclosure.gd")
+const SeenStruggleScript := preload("res://scripts/sim/seen_struggle.gd")
+const TerritoryScript := preload("res://scripts/sim/territory.gd")
+const TerritoryHooks := preload("res://scripts/sim/territory_hooks.gd")
+const ClinicScript := preload("res://scripts/sim/clinic.gd")
+const ChapterEchoScript := preload("res://scripts/sim/chapter_echo.gd")
+const ClinicSecretScript := preload("res://scripts/sim/clinic_secret.gd")
+const LearnedSilenceScript := preload("res://scripts/sim/learned_silence.gd")
+const CareerComebackScript := preload("res://scripts/sim/career_comeback.gd")
+const PubScript := preload("res://scripts/sim/pub.gd")
+const PubRegularsScript := preload("res://scripts/sim/pub_regulars.gd")
 
 ## Krok modulu v herních minutách.
 const TICK := 10.0
@@ -56,7 +66,7 @@ const DISHES_VISIBLE_MINUTES := 240.0
 const FRICTION_P := {"noise": 0.25, "bathroom": 0.2, "dishes": 0.12}
 ## Odstup mezi třenicemi stejného druhu u stejné dvojice (herní minuty) – jinak by jedno
 ## nádobí naštvalo desetkrát.
-const FRICTION_COOLDOWN := {"noise": 360.0, "bathroom": 360.0, "dishes": 720.0, "money": 1440.0}
+const FRICTION_COOLDOWN := {"noise": 360.0, "bathroom": 360.0, "dishes": 720.0, "money": 1440.0, "territory": 720.0}
 ## Následky jedné třenice pro toho, koho to štve.
 const FRICTION_STRESS := 3.0
 const FRICTION_GRUDGE := 2.0
@@ -72,10 +82,10 @@ const MORNING_TO := 10
 const MORNING_LIGHT_MOOD := 4.0
 const MORNING_LIGHT_MINUTES := 120.0
 ## Místo, ke kterému se váže vzpomínka na třenici (oživí ji příští použití stejného objektu).
-const FRICTION_PLACE := {"noise": "bed", "bathroom": "shower", "dishes": "stove"}
+const FRICTION_PLACE := {"noise": "bed", "bathroom": "shower", "dishes": "stove", "territory": "bed"}
 ## "money" = hádka o peníze (BillsHooks, jen při finančním tlaku domácnosti).
 const COMPLAINT_LABEL := {"noise": "hluk v noci", "bathroom": "obsazená koupelna", "dishes": "nádobí po vaření",
-	"money": "peníze a účty"}
+	"money": "peníze a účty", "territory": "moje postel"}
 
 # ---------------------------------------------------------------- společné chvíle
 ## Oba dělají „gaučovou“ akci do SHARED_DIST m od sebe → film spolu; oba vaří → vaření spolu.
@@ -159,6 +169,31 @@ var therapy = TherapyScript.new()
 var medication = MedicationScript.new()
 ## „Kdo co ví“ – coming out jako volitelný proces ((c) 8. 12., scripts/sim/disclosure.gd); dopady DisclosureHooks; ukládá se.
 var disclosure = DisclosureScript.new()
+## Co z cizí skleslosti vidí lidé doma a jak reagují ((a) 10. 12. večer, scripts/sim/seen_struggle.gd); dopady
+## SeenStruggleHooks; ukládá se.
+var seen = SeenStruggleScript.new()
+## Vlastní místa a zvyky ((a) 12. 12. 2026 večer, scripts/sim/territory.gd); dopady TerritoryHooks; ukládá se s domácností.
+var territory = TerritoryScript.new()
+## Poliklinika jako místo ve městě – krizové centrum a čekárna ((b) 13. 12. 2026, scripts/sim/clinic.gd); dopady
+## ClinicHooks (přes TherapyHooks); ukládá se s domácností.
+var clinic = ClinicScript.new()
+## Ozvěna uzavřených kapitol – jizvy, rozhovory o nich, pověst ((g) 13. 12. 2026 večer, scripts/sim/chapter_echo.gd);
+## dopady ChapterEchoHooks; ukládá se s domácností.
+var chapter_echo = ChapterEchoScript.new()
+## Tajemství z čekárny polikliniky jako zbraň v rivalitě ((c) 14. 12. 2026, scripts/sim/clinic_secret.gd); dopady
+## ClinicSecretHooks; ukládá se s domácností.
+var clinic_secret = ClinicSecretScript.new()
+## Naučené mlčení po odbytí ((g)/(a) 14. 12. 2026 večer, scripts/sim/learned_silence.gd); dopady LearnedSilenceHooks;
+## ukládá se s domácností.
+var silence = LearnedSilenceScript.new()
+## Comeback v kariéře – díra v životopise, doporučení, lež v pohovoru, zkušební doba ((g) 15. 12. 2026 večer,
+## scripts/sim/career_comeback.gd); dopady CareerComebackHooks (přes CareerHooks); ukládá se s domácností.
+var career_comeback = CareerComebackScript.new()
+## Hospoda U Viaduktu – místo ve městě ((b) 16. 12. 2026, scripts/sim/pub.gd); dopady PubHooks; ukládá se s domácností.
+var pub = PubScript.new()
+## Štamgasti U Viaduktu – lidé z jiných domácností Podviaduktí ((d)/(c) 17. 12. 2026 večer,
+## scripts/sim/pub_regulars.gd); dopady PubRegularsHooks (přes PubHooks); ukládá se s domácností.
+var pub_regulars = PubRegularsScript.new()
 
 
 func _init() -> void:
@@ -248,6 +283,8 @@ func tick(all_sims: Array, hour: int, now: float) -> void:
 	_morning_light(sims, hour, now)
 	_shared_moments(sims, now)
 	_neglect(sims, now)
+	if territory != null:
+		TerritoryHooks.tick(territory, sims, TICK)
 	cold_war.tick(sims, now, TICK)
 	romance.tick(sims, now, TICK, cold_war)
 	infidelity.tick(now)

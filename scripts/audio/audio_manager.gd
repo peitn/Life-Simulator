@@ -20,12 +20,16 @@ extends Node
 ## - hlasy v běžném rozhovoru (VoiceSynth): každá postava mluví vlastním hlasem z
 ##   CharacterData.voice (výška, barva, tempo, chraplavost), styl podle nálady rozhovoru;
 ##   syntéza běží ve WorkerThreadPool (bez záseku snímku) a výsledky jsou v malé LRU cache.
+## - (f) PsycheSound (dítě „PsycheSound“): svět zní zevnitř hlavy vlastní postavy – deprese tlumí a vzdaluje,
+##   rostoucí úzkost zostřuje, panika zavře svět a tiše píská v uších, opilost rozmazává. Vnitřní zvuky (tep,
+##   dech, pískání) hrají na sběrnici „Inner“ mimo filtry světa. Viz scripts/audio/psyche_sound.gd.
 
 const WavLoader := preload("res://scripts/audio/wav_loader.gd")
 const EngineSfx := preload("res://scripts/audio/engine_sfx.gd")
 const VoiceSynth := preload("res://scripts/audio/voice_synth.gd")
 const NeuralVoice := preload("res://scripts/audio/neural_voice.gd")
 const HouseholdScore := preload("res://scripts/audio/household_score.gd")
+const PsycheSound := preload("res://scripts/audio/psyche_sound.gd")
 const MUSIC_DIR := "res://audio/music/"
 const SFX_DIR := "res://audio/sfx/"
 const CROSSFADE := 3.0
@@ -105,6 +109,10 @@ var _music_db_set := 1000.0
 var engine: Node = null
 ## Adaptivní hudba „Tíha“ podle tlaku domácnosti (HouseholdScore, 27. 11. 2026).
 var score: Node = null
+## (f) PsycheSound a jeho příspěvek k hudbě (ořez výšek a hlasitost při skleslosti / opilosti).
+var psyche: Node = null
+var psyche_music_db := 0.0
+var _psyche_music_cut := 20000.0
 var _chat_cache := {}       # klíč VoiceSynth.cache_key → AudioStreamWAV
 var _chat_order: Array = [] # LRU pořadí klíčů
 var _chat_last := {}        # Sim -> čas poslední repliky (s)
@@ -141,7 +149,7 @@ func _ready() -> void:
 		_ui_pool.append(u)
 	_clock.speed_changed.connect(_on_speed_changed)
 	_heart = AudioStreamPlayer.new()
-	_heart.bus = "SFX"
+	_heart.bus = PsycheSound.INNER_BUS
 	_heart.stream = make_heartbeat()
 	_heart.volume_db = SILENT_DB
 	add_child(_heart)
@@ -161,10 +169,15 @@ func _ready() -> void:
 	score.name = "HouseholdScore"
 	score.am = self
 	add_child(score)
+	psyche = PsycheSound.new()
+	psyche.name = "PsycheSound"
+	psyche.am = self
+	add_child(psyche)
 
 
 func _setup_buses() -> void:
-	var defs := {"Music": MUSIC_BUS_DB, "Ambience": -9.0, "SFX": -3.0, "UI": -6.0}
+	var defs := {"Music": MUSIC_BUS_DB, "Ambience": PsycheSound.WORLD_BASE_DB["Ambience"],
+		"SFX": PsycheSound.WORLD_BASE_DB["SFX"], "UI": -6.0, PsycheSound.INNER_BUS: PsycheSound.INNER_BUS_DB}
 	for bus_name in defs:
 		var idx := AudioServer.get_bus_index(bus_name)
 		if idx == -1:
@@ -179,7 +192,7 @@ func _setup_buses() -> void:
 		var rv := AudioEffectReverb.new()
 		rv.room_size = 0.35
 		rv.damping = 0.6
-		rv.wet = 0.12
+		rv.wet = PsycheSound.REVERB_BASE_WET
 		rv.dry = 1.0
 		AudioServer.add_bus_effect(sfx, rv)
 	# Tlumení hudby při pauze
@@ -296,11 +309,33 @@ func play_music(id: String) -> void:
 func set_psyche_level(level: float, bpm: float) -> void:
 	psyche_level = clampf(level, 0.0, 1.0)
 	_heart_bpm = clampf(bpm, 40.0, 180.0)
+	_apply_music_cut()
+
+
+## (f) PsycheSound: ořez výšek hudby (Hz) a posun hlasitosti (dB) ze skleslosti / opilosti. Kombinuje se s úzkostí.
+func set_psyche_music(cut_hz: float, db: float) -> void:
+	_psyche_music_cut = clampf(cut_hz, 200.0, 20000.0) if is_finite(cut_hz) else 20000.0
+	psyche_music_db = clampf(db, -12.0, 6.0) if is_finite(db) else 0.0
+	_apply_music_cut()
+
+
+## Výsledný ořez hudby = přísnější z úzkosti (tep) a PsycheSound.
+func music_cut_hz() -> float:
+	return minf(lerpf(20000.0, 650.0, pow(psyche_level, 0.7)), _psyche_music_cut)
+
+
+func _apply_music_cut() -> void:
 	var mus := AudioServer.get_bus_index("Music")
-	if _psyche_lp_idx >= 0 and mus >= 0:
+	if _psyche_lp_idx >= 0 and mus >= 0 and _psyche_lp_idx < AudioServer.get_bus_effect_count(mus):
 		var lp := AudioServer.get_bus_effect(mus, _psyche_lp_idx) as AudioEffectLowPassFilter
 		if lp != null:
-			lp.cutoff_hz = lerpf(20000.0, 650.0, pow(psyche_level, 0.7))
+			lp.cutoff_hz = music_cut_hz()
+
+
+## (f) Volá PsycheFX každý snímek se soukromým mind detailem vlastní postavy (jinak prázdný slovník).
+func step_psyche_sound(mind: Dictionary, opts: Dictionary, delta: float) -> void:
+	if psyche != null and is_instance_valid(psyche):
+		psyche.step(mind, opts, delta)
 
 
 ## Krátký „lub-dub“ (22 050 Hz, 16 bit) – nízké tlumené údery s poklesem výšky.
@@ -944,7 +979,7 @@ func _update_tension(delta: float) -> void:
 	if _music_bus < 0 or _music_bus >= AudioServer.bus_count or AudioServer.get_bus_name(_music_bus) != "Music":
 		_music_bus = AudioServer.get_bus_index("Music")
 		_music_db_set = 1000.0
-	var db := MUSIC_BUS_DB + TENSION_DUCK_DB * tension
+	var db := MUSIC_BUS_DB + TENSION_DUCK_DB * tension + psyche_music_db
 	if _music_bus >= 0 and absf(db - _music_db_set) > 0.05:
 		AudioServer.set_bus_volume_db(_music_bus, db)
 		_music_db_set = db

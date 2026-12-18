@@ -9,6 +9,7 @@ const Traits := preload("res://scripts/sim/traits.gd")
 const Grammar := preload("res://scripts/core/grammar_cs.gd")
 const ActionLibrary := preload("res://scripts/sim/action_library.gd")
 const Rivalry := preload("res://scripts/sim/rivalry.gd")
+const CareerComebackHooks := preload("res://scripts/sim/career_comeback_hooks.gd")
 
 const TICK := 10.0
 const COWORKER_REL := 1.0
@@ -61,6 +62,9 @@ static func tick(world) -> void:
 			_apply_absence(world, s, ab, now)
 	for ev in c.day_tick(now):
 		_apply_race(world, ev, now)
+	# (g) Comeback: evidence nezaměstnanosti, vypršelé žádosti o doporučení, dlouhá díra v životopise.
+	if CareerComebackHooks.active(world):
+		CareerComebackHooks.tick(world, new_day)
 
 
 static func _past_work(world, s) -> Array:
@@ -95,7 +99,11 @@ static func ai_choice(world, s) -> String:
 			"lazy": Traits.weight(s.trait_profile, "lenoch") > 0.5,
 			"panic_recent": bool(s.mental.panic_active) if mh else false, "roll": s.rng.randf(),
 			"drive": float(s.aspiration_career_drive()) if s.has_method("aspiration_career_drive") else 0.0}
-	return c.ai_choice(n, inp, now)
+	var pick: String = c.ai_choice(n, inp, now)
+	# (g) Comeback: nezaměstnaná AI zkusí doporučení, nebo (nepoctivá pod tlakem) lež v pohovoru.
+	if pick == "job_search" and CareerComebackHooks.active(world):
+		pick = CareerComebackHooks.ai_search_variant(world, s)
+	return pick
 
 
 ## Budík: spící postava, které za chvíli (okno příchodu) začíná směna a dnes do práce jít má, vstane.
@@ -116,6 +124,8 @@ static func command_block(world, s, action_id: String) -> String:
 	var c = career_of(world)
 	if c == null:
 		return "unknown"
+	if CareerComebackHooks.is_comeback(action_id):
+		return CareerComebackHooks.command_block(world, s, action_id)
 	if s.get("away") == true:
 		return "already_worked"
 	return c.command_block(String(s.sim_name), action_id, _now(world))
@@ -156,6 +166,9 @@ static func finished(world, s, act: Dictionary, frac: float, interrupted: bool, 
 		return
 	if interrupted:
 		return
+	if CareerComebackHooks.is_comeback(id):
+		CareerComebackHooks.finished(world, s, act, interrupted)
+		return
 	match id:
 		"call_in_sick":
 			var mental: bool = s.content_allowed("mental_health") and (float(s.mental.dep.burden) > 0.4 \
@@ -164,6 +177,11 @@ static func finished(world, s, act: Dictionary, frac: float, interrupted: bool, 
 			if bool(r.get("ok", false)):
 				_apply_sick(s, r)
 		"job_search":
+			if CareerComebackHooks.active(world):
+				var rc: Dictionary = CareerComebackHooks.job_search(world, s, false)
+				if bool(rc.get("ok", false)):
+					_apply_search(s, rc)
+				return
 			var dep: float = float(s.mental.dep.burden) if s.content_allowed("mental_health") else 0.0
 			var pref := Career.track_from_story(_past_work(world, s))
 			# K2: záznam v rejstříku bere šanci na slušnou práci.
@@ -176,6 +194,7 @@ static func finished(world, s, act: Dictionary, frac: float, interrupted: bool, 
 		"quit_job":
 			var r3: Dictionary = c.quit(n)
 			if bool(r3.get("ok", false)):
+				CareerComebackHooks.on_lost(world, s, "burnout_quit" if bool(r3.get("relief", false)) else "quit")
 				if bool(r3.get("relief", false)):
 					s.add_joy_moodlet("vypoved_ulevou", "Konečně pryč z té práce", "spokojeny", 6.0, 1440.0)
 				else:
@@ -286,6 +305,8 @@ static func _apply_shift(world, s, ev: Dictionary, now: float) -> void:
 		s.say(ActionLibrary.random_line("work_back_good", s.rng))
 	elif s.rng.randf() < 0.3:
 		s.say(ActionLibrary.random_line("work_back", s.rng))
+	# (g) Comeback: zkušební doba, prozrazená lež, ručitel; vyhazov = zádrhel.
+	CareerComebackHooks.on_shift(world, s, ev)
 	s._detail_dirty = true
 
 
@@ -318,6 +339,7 @@ static func _apply_fired(s) -> void:
 static func _apply_absence(world, s, ev: Dictionary, _now: float) -> void:
 	if bool(ev.get("fired", false)):
 		_apply_fired(s)
+		CareerComebackHooks.on_lost(world, s, "fired")
 	else:
 		_bad(s, "prace_absence", "Nepřišel(a) jsem do práce. Bude průšvih", "nesvuj", -6.0, 720.0)
 		_stress(s, 4.0)
@@ -378,4 +400,6 @@ static func private_lines(world, s) -> PackedStringArray:
 	var c = career_of(world)
 	if c == null or s == null:
 		return PackedStringArray()
-	return c.private_lines(String(s.sim_name), Grammar.noun_col(s.grammar), _now(world))
+	var out: PackedStringArray = c.private_lines(String(s.sim_name), Grammar.noun_col(s.grammar), _now(world))
+	out.append_array(CareerComebackHooks.private_lines(world, s))
+	return out

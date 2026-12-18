@@ -470,6 +470,10 @@ func _scene() -> void:
 
 	section("Soukromí (offline vlastník vs. replikovaná data)")
 	var dk: Array = jana._build_detail().keys()
+	# „diary“ (LifeChronicle, 12. 12.) je obecný soukromý balík deníku, který vznikne s první zapsanou událostí –
+	# není to klíč zrady; obsah na únik zrady hlídá kontrola níže (žádné „betrayal“/„acute“/„scar“).
+	dk.erase("diary")
+	detail_keys0.erase("diary")
 	dk.sort()
 	check(dk == detail_keys0, "net_detail (jen vlastníkovi) má stejné klíče jako před zradou: %s" % ",".join(dk))
 	var dj := JSON.stringify(jana._build_detail())

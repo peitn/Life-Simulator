@@ -41,7 +41,7 @@ Eight steps, each one complete and tested. Principles and details are in
   - ✅ Done: three-component anxiety, involuntary panic attacks with no lock-out, 7 coping strategies
     with trade-offs, exposure, intrusive thoughts, witnesses, depression (wanting, liking, vigour,
     burden).
-  - ✅ Therapy as a process (6 Dec 2026) and a psychiatrist with medication and side effects (6 Dec 2026, evening). ⬜ The clinic as a place in the city.
+  - ✅ Therapy as a process (6 Dec 2026) and a psychiatrist with medication and side effects (6 Dec 2026, evening). ✅ The clinic as a place in the city (13 Dec 2026: polyclinic with waiting room, 24/7 crisis centre, referrals; see [clinic.md](clinic.md)).
   - ⬜ Stigma of depression.
   - ✅ Traumas and triggers (3 Dec 2026, `TraumaMemory`): story and in-play imprints, cues, intrusive memories, bad dreams, avoidance, grounding and recovery. ⬜ Place-bound triggers (rooms), therapy at a clinic.
   - ⬜ Personality disorders.
@@ -109,8 +109,13 @@ Eight steps, each one complete and tested. Principles and details are in
 - ✅ Forward+, SDFGI, SSAO, SSIL, volumetric fog, AgX, day/night, PsycheFX, Blender bridge, Blender
   character and furniture, grey depression filter.
 - ✅ Basic facial expressions and blinking as blend shapes (run 21).
-- ⬜ More assets and the city; gestures; foot IK; clothing by situation;
-  cinematic post-processing.
+- ✅ Cinematic perception (`PsycheCinema`, 11 Dec 2026): film pass under the HUD and a camera that feels
+  heavy in depression, restless in anxiety and elevated mood, and sways when drunk; film-look and reduce-motion
+  settings.
+- ✅ Psychological sound (`PsycheSound`, 11 Dec 2026): the world's sound follows the own character's state
+  (muffled in depression, harsh in rising anxiety, closed in with quiet ringing in panic, smeared when drunk); setting
+  *Zvuk podle psychiky* Full / Soft / Off.
+- ⬜ More assets and the city; gestures; foot IK; clothing by situation.
 
 ## (f) Audio
 
@@ -310,3 +315,74 @@ Character creation is the priority again until it is finished. Remaining runs, e
 ## Update 10 Dec 2026
 - ✅ (c) "Prejudice about identity" content setting (full / muted / off) for the coming-out system, decided by the server in multiplayer and shown in the server rules (ServerRules v2); first ENet test of coming out to another player's character. See [relationships.md](relationships.md#prejudice-about-identity-content-setting-10-december-2026).
 - Next: (e) visuals when Blender is reachable (light fittings, visual QA of finishes); otherwise (a) the clinic as a place, (b) a "scrub the mould" action with costs, or (c) a "live openly" action.
+
+## Update 10 Dec 2026 (evening)
+- ✅ (a) What the household sees of someone's low mood: noticing from behaviour, support / brushed-off support /
+  dismissal / avoidance, masking with a cost (see [mental-health.md](mental-health.md)).
+- Blocked this run: (e) visuals (Blender connector unavailable), (f) transfer of the real Audio Engine score renders
+  (HTTP 429 from the audio host to the game server).
+## Update 12 Dec 2026
+- ✅ (g) Emergent stories, step 1: a private life chronicle per character (beats → arcs → chapters with lasting
+  scars) and a real diary written by the journaling action (see [life-chronicle.md](life-chronicle.md)).
+- Known: `tests/test_multiplayer.tscn` check "client clocks take over the pause" fails in this environment also
+  with the previous code (A/B run) – a timing flake of unreliable clock packets, tracked separately.
+- Next: (g) consequences that feed back from chapters (reputation, gossip about known chapters), the clinic as a
+  place, or (e) visuals when Blender is reachable.
+
+## Update 12 Dec 2026 (evening)
+- ✅ (a) Own places and habits: emergent "my bed" / "my spot on the sofa" from real use, partner sharing, intrusion
+  seen / found out / displaced with understanding when there was no other option, worse sleep elsewhere, "no bed of
+  my own" (see [territory.md](territory.md)).
+- ✅ Multiplayer: clock speed changes are sent reliably with an epoch; the previously flaky pause check passes.
+- Next: (b) the clinic as a place in the city, (e) visuals when Blender is reachable, (g) consequences that feed back
+  from life chapters.
+
+## Update 15 Dec 2026 (morning)
+- ✅ (g) Career comeback (15 Dec 2026 evening): gap in the CV, positive reputation from rumours, asking for a
+  reference (server picks the voucher; another player's character decides itself), lying in the interview with a
+  trial-period check window, 10-shift trial period with the voucher sharing risk and gain, comeback with a true rumour
+  and the earlier level restored (see [career-comeback.md](career-comeback.md)).
+- ✅ (c) Clinic secret v1.1 (review Grok #710): a player-controlled listener can tell the victim (three tones, server
+  validated); repeated outing of the same rival is damped; judging the victim brings the teller nothing.
+- Next: (e) visuals when Blender is reachable (clinic model, waiting room); (g) comeback reputation in careers.
+
+## Update 14 Dec 2026 (evening)
+- ✅ (g)/(a) Learned silence after brush-offs: per person, per theme and general; fewer AI attempts to open up, harder
+  acceptance of offers, a narrowed choice after repeated brush-offs; ways out through being heard, apologies, offers,
+  therapy and time (see [learned-silence.md](learned-silence.md)).
+- Next: (e) visuals when Blender is reachable; (c) "tell the victim" for a listener who is a player and diminishing
+  returns for repeated outing of the same rival (Grok #710); (g) comeback reputation in careers.
+
+## Update 14 Dec 2026 (morning)
+- ✅ (c) Clinic secret: outing a rival met at the polyclinic as a dirty move in rivalry – mutual hostage, listener
+  reactions (condemn / uneasy / rare stigma), victim learns only if told and can retaliate; no gossip rumour, no
+  effect on therapy (see [clinic-secret.md](clinic-secret.md)).
+- Next: (e) visuals when Blender is reachable (clinic model, waiting room); (g) comeback reputation in careers and
+  learned silence after brush-offs; a player-listener action to tell the victim.
+
+## Update 13 Dec 2026 (evening)
+- ✅ (g) Chapter echo: closed life chapters feed back – wounds that the household knows about, offers to talk and
+  talking about what happened (relief, processing, brush-offs), reputation through true gossip (never mind or
+  identity), a positive comeback story for a resolved crisis (see [chapter-echo.md](chapter-echo.md)).
+- ✅ Loneliness in hostile households: safe remote contact is preferred when the company need is low; loneliness does
+  not grow during sleep.
+- Next: (e) visuals when Blender is reachable (clinic model, waiting room); comeback reputation in careers; learned
+  silence after brush-offs.
+
+## Update 13 Dec 2026 (morning)
+- ✅ (b) The polyclinic as a place in the city: shared building with wings, waiting-room encounters, a 24/7 crisis
+  centre (acute stabilisation, a plan for bad moments, a referral that shortens the public wait for therapy); AI only in
+  an acute crisis (see [clinic.md](clinic.md)).
+- Next: (e) visuals when Blender is reachable (a polyclinic exterior/interior asset is a natural candidate), (g)
+  consequences that feed back from life chapters, (c) whether a shared clinic secret can later be misused in rivalries.
+
+- ✅ (b) 16 Dec 2026: pub "U Viaduktu" as a city place (see [pub.md](pub.md)). Next: 3D interior when the Blender connector is available; shared-place presence of other households' characters.
+
+- 16 Dec 2026 (evening): (c) ClinicSecret v1.2 – tell the victim by text even when they are away or asleep (inbox,
+  snapshot v2 with migration), open review points tested (cross-listener damping, bounded retaliation loop, save/load
+  privacy), pub seed determinism test. Blender still unavailable → (e) postponed again.
+
+
+- 17 Dec 2026: pub v1.1 (closing time, paid short visits, soft-drink streak relief, drinking-gossip cap, public ban line, snapshot v2).
+
+- 17 Dec 2026 (evening): (d)/(c) pub regulars – six named people from other households of Podviaduktí with schedules, bonds, loans, district talk and rivalry (see [pub-regulars.md](pub-regulars.md)). Next: pub interior and 3D regulars when Blender is available; body composition driven by long-term behaviour (review Grok #728/2); regulars outside the pub.

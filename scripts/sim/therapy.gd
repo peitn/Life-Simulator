@@ -56,6 +56,8 @@ const TRACK_LABEL := {"public": "přes pojišťovnu", "private": "soukromě"}
 
 # ------------------------------------------------------------------ logistika
 const PUBLIC_WAIT := [14, 35]
+## S doporučením z krizového centra (Clinic, 13. 12. 2026) je čekání přes pojišťovnu kratší.
+const REFERRAL_WAIT := [3, 7]
 const PRIVATE_WAIT := [2, 5]
 const INTERVAL := {"public": 14, "private": 7}
 const PUBLIC_COURSE := 12
@@ -197,7 +199,8 @@ func _schedule_next(r: Dictionary, not_before: float) -> void:
 # ------------------------------------------------------------------ objednání
 
 ## rolls = [čekací lhůta, hodina termínu, terapeut] (0..1). Vrací {"ok", "reason", "appt", "therapist", "track"}.
-func book(n: String, track: String, now: float, rolls: Array) -> Dictionary:
+## referral = doporučení z krizového centra (jen přes pojišťovnu): lhůta REFERRAL_WAIT místo PUBLIC_WAIT.
+func book(n: String, track: String, now: float, rolls: Array, referral := false) -> Dictionary:
 	if not TRACKS.has(track) or not is_finite(now) or not _valid_name(n):
 		return {"ok": false, "reason": "unknown"}
 	var r := rec(n, true)
@@ -208,7 +211,7 @@ func book(n: String, track: String, now: float, rolls: Array) -> Dictionary:
 	var rw := _roll(rolls, 0)
 	var rs := _roll(rolls, 1)
 	var rt := _roll(rolls, 2)
-	var wr: Array = PUBLIC_WAIT if track == "public" else PRIVATE_WAIT
+	var wr: Array = (REFERRAL_WAIT if referral else PUBLIC_WAIT) if track == "public" else PRIVATE_WAIT
 	var wait_days := int(wr[0]) + int(floorf(rw * float(int(wr[1]) - int(wr[0]) + 1)))
 	wait_days = clampi(wait_days, int(wr[0]), int(wr[1]))
 	var therapist := int(floorf(rt * float(THERAPISTS.size()))) % THERAPISTS.size()
@@ -235,7 +238,7 @@ func book(n: String, track: String, now: float, rolls: Array) -> Dictionary:
 	r["last_t"] = now
 	stats["booked"] = int(stats["booked"]) + 1
 	return {"ok": true, "reason": "", "appt": appt, "therapist": therapist_name(therapist), "track": track,
-		"wait_days": wait_days}
+		"wait_days": wait_days, "referral": referral and track == "public"}
 
 
 static func _roll(rolls: Array, i: int) -> float:

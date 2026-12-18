@@ -67,6 +67,23 @@ const KINDS := {
 		"self": "nosím domů peníze, co nejsou čistý", "line": "%s prý vydělává bokem. A ne zrovna poctivě."},
 	"police": {"sev": 0.55, "neg": true, "content": "", "about_listener": false, "fab": false,
 		"self": "mám průšvih s policií", "line": "%s prý něco řeší s policajtama. Domů přišel dopis."},
+	# (g) Ozvěna kapitol (ChapterEcho, 13. 12. 2026 večer): svědci krize z domácnosti si příběh nesou dál – jizva
+	# (krize bez řešení) jako „pořád to v něm je“, zvládnutá krize jako kladná pověst. Psychika a identita nikdy
+	# (soukromí); závislost jen se zapnutými závislostmi a bez detailu. Vzniká jen svědectvím (fab = false).
+	"past_money": {"sev": 0.3, "neg": true, "content": "", "about_listener": false, "fab": false,
+		"self": "jsem měl{g} velký problémy s penězma a pořád to se mnou je", "line": "%s měl{g} prý velký problémy s penězma. A pořád to v tom lítá."},
+	"past_love": {"sev": 0.15, "neg": false, "news": true, "content": "", "about_listener": false, "fab": false,
+		"self": "mě to v lásce pořádně semlelo", "line": "%s prý dostal{g} v lásce pořádně na prdel. Ještě se z toho nevyhrabal{g}."},
+	"past_work": {"sev": 0.2, "neg": true, "content": "", "about_listener": false, "fab": false,
+		"self": "jsem měl{g} v práci velkej průšvih", "line": "%s měl{g} v práci pořádnej průšvih. Prý se to s ním táhne."},
+	"past_addiction": {"sev": 0.35, "neg": true, "content": "addiction", "about_listener": false, "fab": false,
+		"self": "jsem měl{g} problém, ze kterýho jsem se ještě nedostal{g}", "line": "%s prý měl{g} s něčím fakt problém. Víc ti neřeknu."},
+	"past_conflict": {"sev": 0.25, "neg": true, "content": "", "about_listener": false, "fab": false,
+		"self": "jsem se doma pořád hádal{g}", "line": "%s to prý měl{g} doma jako na frontě. Řvali na sebe tejdny."},
+	"past_law": {"sev": 0.4, "neg": true, "content": "", "about_listener": false, "fab": false,
+		"self": "mám za sebou průšvih se zákonem", "line": "%s má prý za sebou průšvih se zákonem. Jen říkám."},
+	"comeback": {"sev": 0.25, "neg": false, "content": "", "about_listener": false, "fab": false,
+		"self": "jsem se vyhrabal{g} z velkýho průšvihu", "line": "%s se prý vyhrabal{g} z pořádnýho průšvihu. Klobouk dolů."},
 }
 ## Druhy, jejichž drb dorazivší do domácnosti může provalit tajemství (main._apply_gossip_event).
 const MONEY_SECRET_KINDS := ["gambling", "dirty_money", "police"]

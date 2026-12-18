@@ -21,6 +21,74 @@ click away.
 
 ## Status
 
+- **17 Dec 2026 (evening):** pub regulars (`scripts/sim/pub_regulars.gd`, `scripts/sim/pub_regulars_hooks.gd`,
+  `tests/test_pub_regulars.tscn` 102/102): six named people from other households of the district sit in the pub on
+  their own schedule – a sober regular who makes a soft drink easier, a borrower who pays back only sometimes, a gossip
+  whose talk the whole district hears, a quiet former soldier, a provocateur and a divorced teacher with black humour.
+  Known regulars are real social contact outside the household. See [docs/pub-regulars.md](docs/pub-regulars.md).
+- **16–17 Dec 2026:** the pub "U Viaduktu" as a city place with tab, bans, regulars and soft drinks (see
+  [docs/pub.md](docs/pub.md)).
+- **15 Dec 2026 (evening):** career comeback (`tests/test_career_comeback.tscn` 145/145): gap in the CV, references
+  with a voucher who shares the risk, lying in the interview, trial period and comeback. See
+  [docs/career-comeback.md](docs/career-comeback.md).
+- **15 Dec 2026 (morning):** clinic secret v1.1 (`tests/test_clinic_tell.tscn` 82/82, `tests/test_clinic_secret.tscn`
+  137/137): a listener – including a player-controlled one – can tell the victim who is behind it, in one of three
+  tones (stand up for them / matter-of-fact / with distance); the server checks that the listener really heard it and
+  has not told them yet. Repeatedly outing the same rival is damped (3-day gap, listeners see through it more often,
+  less rivalry self-feed, less AI temptation), and a listener who judges the victim still thinks less of the teller.
+  See [docs/clinic-secret.md](docs/clinic-secret.md).
+- **14 Dec 2026 (evening):** learned silence (`scripts/sim/learned_silence.gd`, `scripts/sim/learned_silence_hooks.gd`,
+  `tests/test_learned_silence.tscn` 103/103): a character who was brushed off when opening up (a talk about a past
+  wound, or confiding) learns to keep quiet – towards that person, about that theme and, after several people, in
+  general ("nobody cares anyway"). The AI opens up and accepts offers to talk less; after repeated brush-offs the
+  player can no longer start that talk with that person (checked by the server). Ways out stay open: being heard by
+  someone, an apology, an offer from that person, therapy and time. Professional help is never dampened. See
+  [docs/learned-silence.md](docs/learned-silence.md).
+- **14 Dec 2026 (morning):** clinic secret (`scripts/sim/clinic_secret.gd`, `scripts/sim/clinic_secret_hooks.gd`,
+  `tests/test_clinic_secret.tscn` 120/120): a character can tell someone that their rival goes to the polyclinic – a
+  dirty move that tends to backfire. The meeting was mutual (the rival saw them there too), listeners mostly condemn
+  the teller, the victim learns only if someone tells them and can retaliate; no gossip-network rumour, nothing said
+  aloud, and seeking help is never punished. Harsh PvP action judged by the victim's consent. See
+  [docs/clinic-secret.md](docs/clinic-secret.md).
+- **13 Dec 2026 (evening):** chapter echo (`scripts/sim/chapter_echo.gd`, `scripts/sim/chapter_echo_hooks.gd`,
+  `tests/test_chapter_echo.tscn` 141/141): closed life chapters come back – a scar the household knows about, offers
+  to talk and talking about what happened (relief and slow processing, or being brushed off), and reputation through
+  true gossip (never about mental health or identity). The planner now prefers texting a friend when a character is
+  lonely in a hostile household. See [docs/chapter-echo.md](docs/chapter-echo.md).
+- **13 Dec 2026 (morning):** the polyclinic as a place in the city (`scripts/sim/clinic.gd`,
+  `scripts/sim/clinic_hooks.gd`, `tests/test_clinic.tscn` 96/96): therapy and psychiatrist visits now happen in a
+  shared building with a waiting room where characters can run into each other (a quiet "I am not the only one", or an
+  awkward moment with someone they dislike), and a 24/7 crisis centre without appointment: acute stabilisation (not a
+  cure), a written plan for bad moments and a referral that shortens the public waiting list for therapy. The AI goes
+  only in an acute crisis; nothing about it is public or spoken aloud. See [docs/clinic.md](docs/clinic.md).
+- **12 Dec 2026 (evening):** own places and habits (`scripts/sim/territory.gd`, `scripts/sim/territory_hooks.gd`,
+  `tests/test_territory.tscn` 110/110): characters grow attached to the bed and sofa spot they actually use; the
+  clear favourite becomes "my bed" (shared with a partner). The AI prefers its own place, sleeps a little worse
+  elsewhere, and owners react when someone else lies in their bed (seen, found out later, or displaced) – with
+  understanding when the other person had nowhere else to go. Sleeping on the sofa night after night without a bed of
+  one's own hurts. Also: clock speed changes in multiplayer are now sent reliably with an epoch (fixes the flaky
+  pause test). See [docs/territory.md](docs/territory.md).
+- **12 Dec 2026 (morning):** life chronicle and character diary (`scripts/sim/life_chronicle.gd`,
+  `scripts/sim/diary_writer.gd`, `tests/test_life_chronicle.tscn` 101/101): every memory becomes a beat in the
+  character's private chronicle; beats build story arcs per theme (money, love, work, addiction, mind, conflicts, law,
+  identity) that rise, peak and close into permanent chapters (resolved / faded / scar). The journaling action now
+  writes a real first-person diary entry whose style follows the character's state; sensitive topics are never quoted.
+  HUD section *Deník*, owner-only in multiplayer, saved with the game. See [docs/life-chronicle.md](docs/life-chronicle.md).
+- **11 Dec 2026 (evening):** psychological sound (`scripts/audio/psyche_sound.gd`, `tests/test_psyche_sound.tscn`
+  91/91): the world sounds the way the own character feels – muffled and distant in depression (flat music with
+  anhedonia), harsh with a fast breath in rising anxiety, closed in with a quiet ringing during panic, smeared when
+  drunk. New Inner bus for heartbeat, breath and ringing; setting *Zvuk podle psychiky* (Full / Soft / Off).
+- **11 Dec 2026 (morning):** cinematic perception (`scripts/world/psyche_cinema.gd`, `tests/test_psyche_cinema.tscn`
+  73/73): a subtle film pass under the HUD and a camera that follows the own character's private state – heavy
+  and lagging in depression, slightly shaky in anxiety, restless (never faster) in elevated mood, swaying when
+  drunk. New settings: *Film look* and the accessibility option *Reduce camera motion*. Verified headless; a visual
+  check in a real window is still open. See [docs/mental-health.md](docs/mental-health.md#cinematic-perception-psychecinema-11-december-2026).
+
+- **10 Dec 2026 (evening):** housemates now notice someone's low mood from behaviour only (bed during the day,
+  neglected hygiene, crying, withdrawal, a downcast face) and react with support, support that gets brushed off,
+  dismissal or avoidance; dismissal teaches the character to mask, which hides the signs and costs energy
+  (`tests/test_seen_struggle.tscn` 112/112). See [docs/mental-health.md](docs/mental-health.md).
+
 - **10 Dec 2026 (morning):** "prejudice about identity" content setting (`tests/test_prejudice_setting.tscn` 87/87): players can choose how the surroundings react to coming out – *full* (rejection and outing are possible), *muted* (no rejection, at most "I need time", which always ends in acceptance) or *off* (acceptance, no outing, hiding is no strain). It changes only reactions, never which identities exist. In multiplayer the server's setting applies and is shown in the server rules (v2). See [docs/relationships.md](docs/relationships.md#prejudice-about-identity-content-setting-10-december-2026).
 - **9 Dec 2026 (evening):** NPC proposals to players (`scripts/net/net_session.gd`, `tests/test_proposals.tscn` 211/211): in multiplayer, characters that no player controls can now ask a player's character out, flirt with it, propose a secret date or offer to bury the hatchet through the same proposal dialog players use. The player answers; the AI never answers on a human's behalf (before, an NPC reconciliation got an automatic "not now"). Limits keep it from becoming pestering: one waiting NPC proposal per character, 180 s between NPC proposals to a character, six game hours between one NPC's proposals of the same kind, and *refuse and block* per NPC.
 - **9 Dec 2026 (morning):** floors and wall finishes B5d (`scripts/world/surface_finish.gd`, `scripts/world/finish_visual.gd`, `tests/test_surface_finish.tscn` 117/117): five floors and six wall finishes bought for a whole room in buy mode (key F), priced per m² by the server; each finish adds appeal to its own room, dark walls swallow lamp light, and carpet or paper wallpaper in a wet bathroom goes damp and then mouldy (stripping is free, replacing costs money). Save format v5 with migration from v4; finishes replicate in the public lot snapshot. See [docs/world-building.md](docs/world-building.md#floors-and-wall-finishes-b5d-9-dec-2026).

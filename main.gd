@@ -39,6 +39,7 @@ const CharacterData := preload("res://scripts/character/character_data.gd")
 const CharacterCodec := preload("res://scripts/character/character_codec.gd")
 const HouseholdDynamics := preload("res://scripts/sim/household_dynamics.gd")
 const CareerHooks := preload("res://scripts/sim/career_hooks.gd")
+const CareerComebackScript := preload("res://scripts/sim/career_comeback.gd")
 const CareerScript := preload("res://scripts/sim/career.gd")
 const BillsHooks := preload("res://scripts/sim/bills_hooks.gd")
 const PrivacyHooks := preload("res://scripts/sim/privacy_hooks.gd")
@@ -47,8 +48,14 @@ const GamblingHooks := preload("res://scripts/sim/gambling_hooks.gd")
 const GamblingScript := preload("res://scripts/sim/gambling.gd")
 const HustleHooks := preload("res://scripts/sim/hustle_hooks.gd")
 const HustleScript := preload("res://scripts/sim/hustle.gd")
+const PubHooks := preload("res://scripts/sim/pub_hooks.gd")
 const TherapyHooks := preload("res://scripts/sim/therapy_hooks.gd")
 const DisclosureHooks := preload("res://scripts/sim/disclosure_hooks.gd")
+const SeenStruggleHooks := preload("res://scripts/sim/seen_struggle_hooks.gd")
+const TerritoryHooks := preload("res://scripts/sim/territory_hooks.gd")
+const ChapterEchoHooks := preload("res://scripts/sim/chapter_echo_hooks.gd")
+const LearnedSilenceHooks := preload("res://scripts/sim/learned_silence_hooks.gd")
+const ClinicSecretHooks := preload("res://scripts/sim/clinic_secret_hooks.gd")
 const GossipNetwork := preload("res://scripts/sim/gossip_network.gd")
 const EconomyBridge := preload("res://scripts/sim/economy_bridge.gd")
 const Rivalry := preload("res://scripts/sim/rivalry.gd")
@@ -236,6 +243,25 @@ func _ready() -> void:
 	# (c) „Kdo co ví“ – coming out (8. 12. 2026): výchozí ve skutečné hře a na serveru; izolované headless testy
 	# (kalibrované soaky domácnosti) si ho zapínají výslovně cfg["disclosure"] = true.
 	disclosure_enabled = bool(cfg.get("disclosure", String(cfg.get("mode", "")) == "server" \
+		or (DisplayServer.get_name() != "headless" and not _test_mode)))
+	# (a) Co z cizí skleslosti vidí lidé doma (10. 12. 2026 večer): výchozí ve skutečné hře a na serveru; izolované
+	# headless testy (kalibrované soaky domácnosti) si ho zapínají výslovně cfg["seen"] = true.
+	seen_enabled = bool(cfg.get("seen", String(cfg.get("mode", "")) == "server" \
+		or (DisplayServer.get_name() != "headless" and not _test_mode)))
+	# (g) Ozvěna kapitol (13. 12. 2026 večer): výchozí ve skutečné hře a na serveru; izolované headless testy
+	# (kalibrované soaky domácnosti) si ji zapínají výslovně cfg["chapter_echo"] = true.
+	echo_enabled = bool(cfg.get("chapter_echo", String(cfg.get("mode", "")) == "server" \
+		or (DisplayServer.get_name() != "headless" and not _test_mode)))
+	# (c) Tajemství z čekárny (14. 12. 2026): výchozí ve skutečné hře a na serveru; headless testy cfg["clinic_secret"] = true.
+	clinic_secret_enabled = bool(cfg.get("clinic_secret", String(cfg.get("mode", "")) == "server" \
+		or (DisplayServer.get_name() != "headless" and not _test_mode)))
+	# (g) Naučené mlčení po odbytí (14. 12. 2026 večer): výchozí ve skutečné hře a na serveru; kalibrované headless
+	# soaky ho nemají (mění váhy svěřování), testy si ho zapínají výslovně cfg["learned_silence"] = true.
+	silence_enabled = bool(cfg.get("learned_silence", String(cfg.get("mode", "")) == "server" \
+		or (DisplayServer.get_name() != "headless" and not _test_mode)))
+	# (g) Comeback v kariéře (15. 12. 2026 večer): výchozí ve skutečné hře a na serveru; headless testy s kariérami
+	# (test_career, kalibrované) ho nemají, nové testy si ho zapínají výslovně cfg["career_comeback"] = true.
+	comeback_enabled = bool(cfg.get("career_comeback", String(cfg.get("mode", "")) == "server" \
 		or (DisplayServer.get_name() != "headless" and not _test_mode)))
 	# Dedikovaný server spuštěný z příkazové řádky nic nevykresluje – 3D modely nenačítá.
 	if net_config.is_empty() and String(cfg.get("mode", "")) == "server":
@@ -914,10 +940,16 @@ func _on_time_advanced(dm: float) -> void:
 			GamblingHooks.tick(self)
 		if hustle_active():
 			HustleHooks.tick(self)
+		if pub_active():
+			PubHooks.tick(self)
+		if clinic_secret_active():
+			ClinicSecretHooks.tick(self)
 		if therapy_active():
 			TherapyHooks.tick(self)
 		if disclosure_active():
 			DisclosureHooks.tick(self)
+		if seen_active():
+			SeenStruggleHooks.tick(self)
 		if _privacy_on():
 			PrivacyHooks.tick(self)
 		_lot_appeal_tick(dm)
@@ -1845,6 +1877,40 @@ func get_smart_objects() -> Array:
 	return smart_objects
 
 
+# ---------------------------------------------------------------- (a) vlastní místa a zvyky (Territory)
+
+func _territory_on() -> bool:
+	return dynamics != null and dynamics.get("territory") != null and _gossip_authority()
+
+
+## SimAgent začal činnost (volá _begin_acting). Vrací kód TerritoryHooks.on_action_started ("" = nic).
+func territory_action_started(s: Node, action: Dictionary, obj) -> String:
+	if not _territory_on():
+		return ""
+	return TerritoryHooks.on_action_started(self, s, action, obj)
+
+
+## Váha předmětu pro AI (svůj / cizí / ničí).
+func territory_weight(s: Node, obj, critical: bool) -> float:
+	if not _territory_on():
+		return 1.0
+	return TerritoryHooks.object_weight(self, s, obj, critical)
+
+
+## Násobič kvality spánku (cizí postel spí hůř).
+func territory_sleep_mult(s: Node, obj) -> float:
+	if not _territory_on():
+		return 1.0
+	return TerritoryHooks.sleep_mult(self, s, obj)
+
+
+## Soukromý řádek vlastníkovi (net_detail → HUD).
+func territory_line(s: Node) -> String:
+	if not _territory_on():
+		return ""
+	return TerritoryHooks.private_line(self, s)
+
+
 func get_sims() -> Array:
 	return sims
 
@@ -1903,7 +1969,19 @@ func career_command_block(s: Node, action_id: String) -> String:
 
 
 func career_block_text(code: String) -> String:
+	if code in ["has_reference", "ref_pending", "ask_cooldown", "no_voucher", "no_request", "cand_employed",
+			"nothing_to_hide", "busy", "minor"]:
+		return CareerComebackScript.block_text(code)
 	return CareerScript.block_text(code)
+
+
+## (g) Comeback v kariéře: zapnutý (viz _ready) jen spolu s kariérami a jen na autoritě.
+var comeback_enabled := true
+
+
+func comeback_active() -> bool:
+	return careers_enabled and comeback_enabled and dynamics != null and dynamics.get("career_comeback") != null \
+		and _gossip_authority()
 
 
 # ---------------------------------------------------------------- účty a dluhy ((g), 25. 11. 2026)
@@ -2040,6 +2118,48 @@ func hustle_finished(s: Node, act: Dictionary, frac: float, interrupted: bool) -
 	HustleHooks.finished(self, s, act, frac, interrupted)
 
 
+# ---------------------------------------------------------------- hospoda U Viaduktu ((b) svět, 16. 12. 2026)
+# Pub (data) žije v HouseholdDynamics.pub, dopady aplikuje PubHooks. Pivo se platí z rozpočtu parcely, proto je
+# hospoda zapnutá spolu s účty. Jen autorita (offline / server); klient posílá jen příkaz, NetSession ho ověří.
+
+## Testy / ladění: false = AI samo do hospody nechodí (hráčské příkazy fungují dál).
+var pub_ai := true
+
+
+func pub_active() -> bool:
+	return _bills_on() and dynamics.get("pub") != null
+
+
+func pub_ai_choice(s: Node) -> String:
+	if s == null or not pub_ai or not pub_active():
+		return ""
+	return PubHooks.ai_choice(self, s)
+
+
+## "" = příkaz jde; jinak kód důvodu (Pub.block_text).
+func pub_command_block(s: Node, action_id: String) -> String:
+	if s == null or not pub_active():
+		return "unknown"
+	return PubHooks.command_block(self, s, action_id)
+
+
+func pub_block_text(code: String) -> String:
+	return PubHooks.block_text(code)
+
+
+## Odchod do hospody (SimAgent._begin_acting u akce s „away“ + „pub“). Vrací {"ok", "reason", "line"}.
+func pub_begin(s: Node, action_id: String) -> Dictionary:
+	if s == null or not pub_active():
+		return {"ok": false, "reason": "unknown"}
+	return PubHooks.begin(self, s, action_id)
+
+
+func pub_finished(s: Node, act: Dictionary, frac: float, interrupted: bool) -> void:
+	if s == null or not pub_active():
+		return
+	PubHooks.finished(self, s, act, frac, interrupted)
+
+
 # ---------------------------------------------------------------- terapie ((a), 6. 12. 2026)
 # Therapy (data) žije v HouseholdDynamics.therapy, dopady aplikuje TherapyHooks. Přes pojišťovnu bez peněz, soukromě
 # z rozpočtu parcely. Jen autorita (offline / server); klient posílá jen příkaz, NetSession ho ověří.
@@ -2124,6 +2244,148 @@ func disclosure_come_out(s: Node, x: Node) -> Dictionary:
 	if s == null or x == null or not disclosure_active():
 		return {"outcome": "blocked", "block": "unknown"}
 	return DisclosureHooks.come_out(self, s, x)
+
+
+# ---------------------------------------------------------------- (g) ozvěna kapitol (13. 12. 2026 večer)
+# ChapterEcho (data) žije v HouseholdDynamics.chapter_echo, dopady aplikuje ChapterEchoHooks. Jen autorita.
+## Zapnutí (viz _ready). Testy / ladění: echo_ai = false → AI samo nenabízí ani se neotevírá (hráč ano; jizvy a drby běží).
+var echo_enabled := true
+var echo_ai := true
+
+
+func echo_active() -> bool:
+	return echo_enabled and dynamics != null and dynamics.get("chapter_echo") != null and _gossip_authority()
+
+
+## SimAgent._on_day_changed: kapitoly, které se postavě dnes uzavřely.
+func echo_chapters_closed(s: Node, closed: Array) -> void:
+	if s == null or not echo_active():
+		return
+	ChapterEchoHooks.on_closed(self, s, closed)
+
+
+func echo_ai_choice(s: Node) -> Dictionary:
+	if s == null or not echo_ai or not echo_active():
+		return {}
+	return ChapterEchoHooks.ai_choice(self, s)
+
+
+## Kód důvodu, proč akce ozvěny teď nejde ("" = jde). Jen autorita.
+func echo_command_block(s: Node, x: Node, action_id: String) -> String:
+	if s == null or x == null or not echo_active():
+		return "unknown"
+	return ChapterEchoHooks.command_block(self, s, x, action_id)
+
+
+func echo_block_text(code: String) -> String:
+	return ChapterEchoHooks.block_text(code)
+
+
+## Rozhovor o jizvě (SimAgent._start_echo). Vrací {"outcome", "opener", "reply", …} nebo {"outcome": "blocked", "block"}.
+func echo_start(s: Node, x: Node, action_id: String) -> Dictionary:
+	if s == null or x == null or not echo_active():
+		return {"outcome": "blocked", "block": "unknown"}
+	return ChapterEchoHooks.start(self, s, x, action_id)
+
+
+# ---------------------------------------------------------------- (g) naučené mlčení po odbytí (14. 12. 2026 večer)
+# LearnedSilence (data) žije v HouseholdDynamics.silence, dopady LearnedSilenceHooks. Jen autorita.
+var silence_enabled := true
+
+
+func silence_active() -> bool:
+	return silence_enabled and dynamics != null and dynamics.get("silence") != null and _gossip_authority()
+
+
+## SimAgent._start_confide: `s` se svěřil(a) a `l` to odbyl(a).
+func silence_on_brushed(s: Node, l: Node, theme: String) -> void:
+	if silence_active():
+		LearnedSilenceHooks.on_brushed(self, s, l, theme)
+
+
+## Povedené svěření / rozhovor (kvalita q) – korektivní zkušenost.
+func silence_on_heard(s: Node, l: Node, theme: String, q: float) -> void:
+	if silence_active():
+		LearnedSilenceHooks.on_heard(self, s, l, theme, q)
+
+
+## SimAgent._start_apology: `brusher` se omluvil(a) postavě `s` (accepted / partial).
+func silence_on_apology(s: Node, brusher: Node, outcome: String) -> void:
+	if silence_active():
+		LearnedSilenceHooks.on_apology(self, s, brusher, outcome)
+
+
+## Váha cíle pro AI svěření (UtilityPlanner přes SimAgent.silence_target_weight). 1,0 bez dat.
+func silence_target_weight(s: Node, x: Node, theme: String) -> float:
+	if not silence_active():
+		return 1.0
+	return LearnedSilenceHooks.target_weight(self, s, x, theme)
+
+
+# ---------------------------------------------------------------- (c) tajemství z čekárny polikliniky (14. 12. 2026)
+# ClinicSecret (data) žije v HouseholdDynamics.clinic_secret, dopady aplikuje ClinicSecretHooks. Jen autorita.
+## Zapnutí (viz _ready). Testy: clinic_secret_ai = false → AI samo nevynáší (hráč ano).
+var clinic_secret_enabled := true
+var clinic_secret_ai := true
+
+
+func clinic_secret_active() -> bool:
+	return clinic_secret_enabled and dynamics != null and dynamics.get("clinic_secret") != null \
+		and dynamics.get("clinic") != null and _gossip_authority()
+
+
+func clinic_secret_ai_choice(s: Node) -> Dictionary:
+	if s == null or not clinic_secret_ai or not clinic_secret_active():
+		return {}
+	return ClinicSecretHooks.ai_choice(self, s)
+
+
+## Kód důvodu, proč vynesení teď nejde ("" = jde). s = vynášeč, x = posluchač. Jen autorita.
+func clinic_secret_command_block(s: Node, x: Node, action_id: String) -> String:
+	if s == null or x == null or not clinic_secret_active():
+		return "unknown"
+	return ClinicSecretHooks.command_block(self, s, x, action_id)
+
+
+func clinic_secret_block_text(code: String) -> String:
+	return ClinicSecretHooks.block_text(code)
+
+
+## Oběť vynesení před posluchačem `l` (null = žádná). Jen autorita – klient ji nepodstrčí.
+func clinic_secret_victim(a: Node, l: Node) -> Node:
+	if a == null or l == null or not clinic_secret_active():
+		return null
+	return ClinicSecretHooks.victim_for(self, a, l)
+
+
+## Vynesení (SimAgent._start_clinic_secret). {"outcome", "opener", "reply", …} nebo {"outcome": "blocked", "block"}.
+func clinic_secret_start(s: Node, x: Node, action_id: String) -> Dictionary:
+	if s == null or x == null or not clinic_secret_active():
+		return {"outcome": "blocked", "block": "unknown"}
+	return ClinicSecretHooks.start(self, s, x, action_id)
+
+
+## Proč posluchač `x` teď nemůže oběti `v` říct, kdo ji vynesl ("" = může). Jen autorita (15. 12. 2026).
+func clinic_tell_command_block(x: Node, v: Node, action_id: String) -> String:
+	if x == null or v == null or not clinic_secret_active():
+		return "unknown"
+	return ClinicSecretHooks.tell_command_block(self, x, v, action_id)
+
+
+## Říct oběti, kdo ji vynesl (SimAgent._start_clinic_tell). {"outcome": "told", "tone", …} nebo {"outcome": "blocked", "block"}.
+func clinic_tell_start(x: Node, v: Node, action_id: String) -> Dictionary:
+	if x == null or v == null or not clinic_secret_active():
+		return {"outcome": "blocked", "block": "unknown"}
+	return ClinicSecretHooks.tell_start(self, x, v, action_id)
+
+
+# ---------------------------------------------------------------- (a) co z cizí skleslosti vidí lidé doma (10. 12. 2026)
+# SeenStruggle (data) žije v HouseholdDynamics.seen, dopady aplikuje SeenStruggleHooks. Jen autorita.
+var seen_enabled := true
+
+
+func seen_active() -> bool:
+	return seen_enabled and dynamics != null and dynamics.get("seen") != null and _gossip_authority()
 
 
 func _privacy_on() -> bool:
@@ -2469,6 +2731,11 @@ func pvp_check(actor: Node, other: Node, action_id: String) -> Dictionary:
 		victim = rivalry_slander_rival(actor, other)
 		if victim == null:
 			return ok
+	elif action_id == "out_clinic":
+		# Vynesení tajemství z polikliniky se posuzuje podle OBĚTI (soka), ne posluchače – jako pomluva.
+		victim = clinic_secret_victim(actor, other)
+		if victim == null:
+			return ok
 	var vname := String(victim.first_name()) if victim.has_method("first_name") else ""
 	return net.pvp_check_nodes(String(actor.name), String(victim.name), action_id, vname)
 
@@ -2808,10 +3075,21 @@ func relationship_lines(s: Node) -> PackedStringArray:
 		out.append_array(GamblingHooks.private_lines(self, s))
 	if hustle_active():
 		out.append_array(HustleHooks.private_lines(self, s))
+	if pub_active():
+		out.append_array(PubHooks.private_lines(self, s))
+		out.append_array(PubHooks.public_lines(self, s))
 	if therapy_active():
 		out.append_array(TherapyHooks.private_lines(self, s))
 	if disclosure_active():
 		out.append_array(DisclosureHooks.private_lines(self, s))
+	if seen_active():
+		out.append_array(SeenStruggleHooks.private_lines(self, s))
+	if echo_active():
+		out.append_array(ChapterEchoHooks.private_lines(self, s))
+	if clinic_secret_active():
+		out.append_array(ClinicSecretHooks.private_lines(self, s))
+	if silence_active():
+		out.append_array(LearnedSilenceHooks.private_lines(self, s))
 	if _privacy_on():
 		out.append_array(PrivacyHooks.private_lines(self, s))
 	return out

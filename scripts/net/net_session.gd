@@ -1930,6 +1930,27 @@ func handle_command(id: int, sim_node: Variant, action_id: Variant, target: Vari
 			if dbk != "":
 				stats["rejected"] += 1
 				return sim.gendered(world.disclosure_block_text(dbk)) if world.has_method("disclosure_block_text") else "Tohle teď nejde."
+		# (g) Ozvěna kapitol: jen dospělí, jen když je o čem mluvit (jizva, o které jednající ví / vlastní jizva),
+		# nabídky se stropem a odstupem, cíl tu je a nespí – rozhoduje server, klient nic nepodstrčí.
+		if bool(action.get("chapter_echo", false)):
+			var ebk: String = world.echo_command_block(sim, tgt, String(action_id)) if world.has_method("echo_command_block") else "unknown"
+			if ebk != "":
+				stats["rejected"] += 1
+				return sim.gendered(world.echo_block_text(ebk)) if world.has_method("echo_block_text") else "Tohle teď nejde."
+		# (c) Tajemství z čekárny: oběť (sok potkaný na poliklinice) vybírá server; jen dospělí, jen se zapnutými tématy
+		# u všech tří, posluchač to ještě neví, odstup – klient nic nepodstrčí.
+		if bool(action.get("clinic_secret", false)):
+			var csb: String = world.clinic_secret_command_block(sim, tgt, String(action_id)) if world.has_method("clinic_secret_command_block") else "unknown"
+			if csb != "":
+				stats["rejected"] += 1
+				return sim.gendered(world.clinic_secret_block_text(csb)) if world.has_method("clinic_secret_block_text") else "Tohle teď nejde."
+		# (c) Říct oběti, kdo ji vynesl: jen kdo to opravdu slyšel od někoho a ještě to neřekl; oběť dospělá, témata
+		# u obou zapnutá, vynášeč ve hře – rozhoduje server, klient nic nepodstrčí.
+		if bool(action.get("clinic_tell", false)):
+			var ctb: String = world.clinic_tell_command_block(sim, tgt, String(action_id)) if world.has_method("clinic_tell_command_block") else "unknown"
+			if ctb != "":
+				stats["rejected"] += 1
+				return sim.gendered(world.clinic_secret_block_text(ctb)) if world.has_method("clinic_secret_block_text") else "Tohle teď nejde."
 		# Usmíření se sokem: jen při rivalitě; postava JINÉHO hráče: odpoví její hráč (ProposalPolicy).
 		if String(action_id) == "bury_hatchet":
 			var hb: String = world.rivalry_hatchet_block(sim, tgt) if world.has_method("rivalry_hatchet_block") else "self"
@@ -1979,6 +2000,12 @@ func handle_command(id: int, sim_node: Variant, action_id: Variant, target: Vari
 		if hb != "":
 			stats["rejected"] += 1
 			return sim.gendered(world.hustle_block_text(hb)) if world.has_method("hustle_block_text") else "Tohle teď nejde."
+	# (b) Hospoda U Viaduktu: otevírací doba, věk, zákaz, peníze / útrata, denní limit – rozhoduje server.
+	if bool(action.get("pub", false)):
+		var pbl: String = world.pub_command_block(sim, String(action_id)) if world.has_method("pub_command_block") else "unknown"
+		if pbl != "":
+			stats["rejected"] += 1
+			return sim.gendered(world.pub_block_text(pbl)) if world.has_method("pub_block_text") else "Tohle teď nejde."
 	# (a) Terapie: objednání, termín sezení, platba, úkol, ukončení – rozhoduje server (klient nic nepodstrčí).
 	if bool(action.get("therapy", false)):
 		var tb: String = world.therapy_command_block(sim, String(action_id)) if world.has_method("therapy_command_block") else "unknown"

@@ -15,7 +15,9 @@ extends RefCounted
 ## je NEZDVOJUJE. Je soukromá – vidí ji jen vlastník postavy (net_detail), nikdy se nereplikuje ostatním.
 ## Citlivé události (s = true; sebepoškozování / potíže s jídlem) se v deníku nikdy necitují doslova.
 
-const VERSION := 1
+## v2 (13. 12. 2026 večer): `eased` – jak moc je jizva tématu zpracovaná rozhovorem (ChapterEcho). v1 se načte s prázdným.
+const VERSION := 2
+const MIN_VERSION := 1
 const KEEP_DAYS := 14
 const MAX_BEATS_PER_DAY := 24
 const MAX_MILESTONES := 80
@@ -31,6 +33,8 @@ const CRISIS_AT := 2.0
 const CRISIS_SINGLE := 0.85
 const CLOSE_BELOW := 0.6
 const SCAR_BOOST := 1.3
+## Zpracovaná jizva (eased 1,0) váží návrat tématu už jen ×EASED_FLOOR – minulost se nevymaže.
+const EASED_FLOOR := 1.1
 
 const THEMES := ["money", "love", "work", "addiction", "mind", "conflict", "law", "identity", "good", "misc"]
 const ARC_THEMES := ["money", "love", "work", "addiction", "mind", "conflict", "law", "identity"]
@@ -64,6 +68,9 @@ const KINDS := {
 	"unemployed": {"t": "work", "w": 0.4},
 	"new_job": {"t": "work", "w": 0.7, "r": true, "p": true},
 	"promotion": {"t": "work", "w": 0.7, "r": true, "p": true},
+	"work_comeback": {"t": "work", "w": 0.8, "r": true, "p": true},
+	"work_lie": {"t": "work", "w": 0.5},
+	"work_reference": {"t": "work", "w": 0.3},
 	"work_shift": {"t": "work", "w": 0.1},
 	"breakup": {"t": "love", "w": 0.95},
 	"romance": {"t": "good", "w": 0.8, "p": true},
@@ -99,7 +106,11 @@ const KINDS := {
 	"unreal": {"t": "mind", "w": 0.5},
 	"cut_down": {"t": "addiction", "w": 0.5, "r": true},
 	"good_moment": {"t": "good", "w": 0.3, "p": true},
+	"territory": {"t": "conflict", "w": 0.35},
+	"rootless": {"t": "money", "w": 0.5},
 	"sensitive": {"t": "mind", "w": 0.6},
+	# (g) Ozvěna kapitol (ChapterEcho): promluvit si o jizvě je dobrá věc, ne řešení nového oblouku.
+	"talked": {"t": "good", "w": 0.5, "p": true},
 	"misc": {"t": "misc", "w": 0.2},
 }
 
@@ -114,6 +125,29 @@ const RULES := [
 	["^vztah se (zhoršil|ochladil)", "rel_down"],
 	["^vztah se zlepšil", "rel_up"],
 	[" je teď ", "rel_up"],
+	# (b) Hospoda U Viaduktu (Pub, 16. 12. 2026): útrata, zákaz, opilost, vyhození, nealko, runda.
+	["na sekyru", "debt"],
+	["zákaz, dokud nesplatím", "debt"],
+	["neudržel\\S* jsem to", "relapse"],
+	["na nealko a vydržel", "cut_down"],
+	["pěkně namol|mě vyhodil a pár dní", "drinking"],
+	["posmívali", "stigma"],
+	["rundu pro všechny", "good_moment"],
+	["v hospodě u viaduktu\\.$", "good_moment"],
+	# (a) Vlastní místa (Territory, 12. 12. večer): někdo mi lezl do postele / nemám tu ani vlastní postel.
+	["mi vlezl\\S* do postele|mi ležel\\S* v posteli", "territory"],
+	["ani vlastní postel", "rootless"],
+	# (g) Ozvěna kapitol (ChapterEcho, 13. 12. večer): rozhovor o jizvě, nabídka, svědek.
+	["promluvil\\S* jsem si s |umím mluvit", "talked"],
+	["mi nabídl\\S*, že si o tom|jestli si o tom nechci promluvit", "support"],
+	["čím si .{0,40}proš|že si o tom můžeme promluvit", "someone_struggles"],
+	# (g) Naučené mlčení (LearnedSilence, 14. 12. večer): odbytí, které naučí mlčet; korektivní zkušenost.
+	["už mluvit nebudu|pokaždé to odbyde|zase jsem narazil|nechat pro sebe", "brushed_off"],
+	["někoho to zajímalo", "support"],
+	# (c) Tajemství z čekárny (ClinicSecret, 14. 12.): vynesení, kdo kam chodí; zastání.
+	["řekl\\S* jsem .{0,40}, kam chodí", "told_secret"],
+	["musel\\S* tam být taky|co .{0,40} roznáší", "gossip"],
+	["se mě zastal", "support"],
 	["hluboko dotklo", "trauma"],
 	["podvedl", "cheated_on"],
 	["pomohl\\S* při panick", "support"],
@@ -158,7 +192,15 @@ const RULES := [
 	["rejstříku", "police"],
 	["odkud nosím peníze", "hustle"],
 	["kšeft", "hustle"],
+	["zase stojím na nohou", "work_comeback"],
+	["v pohovoru jsem zamlčel", "work_lie"],
 	["vyhodili mě", "job_loss"],
+	["to podělal", "work_trouble"],
+	["ve zkušební době", "work_trouble"],
+	["zkušební dobou", "new_job"],
+	["dřívější zařazení", "promotion"],
+	["bez práce už", "unemployed"],
+	["o doporučení|doporučení od|přímluv|přimluv", "work_reference"],
 	["výpověď", "quit_job"],
 	["výtku", "work_trouble"],
 	["povýšili", "promotion"],
@@ -184,6 +226,8 @@ const RULES := [
 	["naráz", "meds_trouble"],
 	["je horší", "meds_trouble"],
 	["nic nedal", "meds_trouble"],
+	# (b) Poliklinika (Clinic, 13. 12. 2026): krizové centrum, plán na zlé chvíle, setkání v čekárně.
+	["poliklini|krizov|sepsali jsme spolu, co dělat|kam chodím|na sebe kývli", "care"],
 	["terapi", "care"],
 	["psychiatr", "care"],
 	["lék", "care"],
@@ -202,6 +246,8 @@ const RULES := [
 	["pomlouv", "gossip"],
 	["povídá", "gossip"],
 	["o mně mluvil", "gossip"],
+	# (c) Tajemství z čekárny: kdo to roznáší, opakované tažení, chladně podaná zpráva (15. 12. 2026).
+	["roznáš|vykládá už po|myslí svoje", "gossip"],
 	["brečel", "cried"],
 	["panick|panik", "panic"],
 ]
@@ -219,6 +265,7 @@ var arcs: Dictionary = {}    # téma → {st, a, last, heat, peak, res}
 var chapters: Array = []     # [{t, a, b, peak, end}]
 var scars: Dictionary = {}   # téma → počet kapitol, které skončily jizvou
 var entries: Array = []      # [{d, text, n}]
+var eased: Dictionary = {}   # téma → 0..1, jak moc jsou jizvy tématu zpracované (ChapterEcho)
 var day := 1
 var rolled := 0              # poslední den, pro který proběhl new_day (opakované volání nic nezdvojí)
 
@@ -296,7 +343,7 @@ func record(d: int, minute: int, text: String, meta: Dictionary = {}) -> Diction
 			break
 	var theme := String(info["t"])
 	if int(scars.get(theme, 0)) > 0 and not bool(info.get("r", false)) and not bool(info.get("p", false)):
-		w *= SCAR_BOOST
+		w *= scar_boost(theme)
 	w = clampf(w, 0.0, 1.0)
 	var sens := bool(meta.get("sensitive", false)) or kind == "sensitive"
 	if d > day:
@@ -315,6 +362,18 @@ func record(d: int, minute: int, text: String, meta: Dictionary = {}) -> Diction
 			milestones.pop_front()
 	_arc_on_beat(theme, d, w, bool(info.get("r", false)))
 	return beat
+
+
+## Násobič váhy návratu tématu s jizvou: SCAR_BOOST, se zpracováním klesá k EASED_FLOOR (nikdy na 1,0).
+func scar_boost(theme: String) -> float:
+	return SCAR_BOOST - (SCAR_BOOST - EASED_FLOOR) * clampf(float(eased.get(theme, 0.0)), 0.0, 1.0)
+
+
+## ChapterEcho: zpracování jizev tématu (0..1). Neznámé téma nebo NaN se ignoruje.
+func set_eased(theme: String, v: float) -> void:
+	if not ARC_THEMES.has(theme) or not is_finite(v):
+		return
+	eased[theme] = snappedf(clampf(v, 0.0, 1.0), 0.0001)
 
 
 func _cap_day(d: int) -> void:
@@ -517,7 +576,7 @@ static func sanitize_payload(p) -> Dictionary:
 func to_dict() -> Dictionary:
 	return {"v": VERSION, "day": day, "rolled": rolled, "beats": beats.duplicate(true), "milestones": milestones.duplicate(true),
 		"arcs": arcs.duplicate(true), "chapters": chapters.duplicate(true), "scars": scars.duplicate(),
-		"entries": entries.duplicate(true)}
+		"entries": entries.duplicate(true), "eased": eased.duplicate()}
 
 
 static func _int_ok(v, lo: int, hi: int) -> bool:
@@ -551,10 +610,19 @@ static func _keys_exact(d, keys: Array) -> bool:
 
 ## Striktní kontrola snímku ze savu. "" = v pořádku, jinak popis chyby.
 static func validate_snapshot(d) -> String:
-	if not _keys_exact(d, ["v", "day", "rolled", "beats", "milestones", "arcs", "chapters", "scars", "entries"]):
+	var keys := ["v", "day", "rolled", "beats", "milestones", "arcs", "chapters", "scars", "entries"]
+	if typeof(d) == TYPE_DICTIONARY and d.has("v") and _int_ok(d["v"], 2, VERSION):
+		keys.append("eased")
+	if not _keys_exact(d, keys):
 		return "špatné klíče"
-	if not _int_ok(d["v"], VERSION, VERSION):
+	if not _int_ok(d["v"], MIN_VERSION, VERSION):
 		return "neznámá verze"
+	if d.has("eased"):
+		if typeof(d["eased"]) != TYPE_DICTIONARY or d["eased"].size() > ARC_THEMES.size():
+			return "špatné zpracování"
+		for t in d["eased"]:
+			if typeof(t) != TYPE_STRING or not ARC_THEMES.has(t) or not _num_ok(d["eased"][t], 0.0, 1.0):
+				return "špatné zpracování"
 	if not _int_ok(d["day"], 0, 1000000) or not _int_ok(d["rolled"], 0, 1000000):
 		return "špatný den"
 	if typeof(d["beats"]) != TYPE_ARRAY or d["beats"].size() > KEEP_DAYS * MAX_BEATS_PER_DAY:
@@ -634,6 +702,10 @@ func from_dict(d) -> bool:
 	entries = []
 	for e in d["entries"]:
 		entries.append({"d": int(e["d"]), "text": _clean_multiline(String(e["text"]), MAX_ENTRY_TEXT), "n": int(e["n"])})
+	# v1 (bez „eased“) = nic zatím nezpracováno.
+	eased = {}
+	for t in d.get("eased", {}):
+		eased[String(t)] = float(d["eased"][t])
 	return true
 
 

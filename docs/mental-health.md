@@ -86,7 +86,9 @@ Some of them also work as ordinary leisure.
 |---|---|
 | Mental-health themes | full / muted / off. Muted caps depressive burden below episodes. Off leaves only ordinary situational low mood. |
 | Intrusive thoughts | off / gentle / normal / strong |
-| Perceptual distortion | on/off plus strength (PsycheFX, low-pass music, heartbeat) |
+| Perceptual distortion | on/off plus strength (PsycheFX, PsycheCinema, low-pass music, heartbeat) |
+| Film look | on/off: subtle grain, edge aberration and vignette over the 3D view (never over text) |
+| Reduce camera motion | accessibility: no shake, no sway, no FOV change, no double vision, view lag capped at 0.2 s |
 | Addiction, profanity | on/off (profanity can be censored) |
 | Self-harm / eating-disorder topics | off by default |
 
@@ -1003,3 +1005,81 @@ types and ranges, version 1); saves from before 8 December 2026 load with a clea
 `MentalState` (`isolation_social_cost`, `isolation_dep_vuln`) are recomputed right after loading.
 
 Tests: `tests/test_social_deprivation.tscn`.
+
+## What the household sees of someone's low mood (10 Dec 2026)
+
+`scripts/sim/seen_struggle.gd` (data, `HouseholdDynamics.seen`, saved) and `scripts/sim/seen_struggle_hooks.gd`
+(effects, authority only).
+
+- **Behaviour, not diagnosis.** Housemates see only what can be seen: lying in bed or on the sofa during the day
+  (10:00–18:00), neglected hygiene, crying, withdrawal from people and a downcast face (the *Downcast* emotion).
+  These count only while the character's depressive burden is above 0.3, so a night-shift worker sleeping at noon
+  is not "depressed". Observers never learn a label.
+- **Noticing.** Adults who are awake, at home and within 12 m accumulate "noticed" (full signs for ~4 hours =
+  noticed); it fades with a 3-day time constant once the signs are gone.
+- **Reactions.** An observer who has noticed reacts at most once every two days per pair, at most one reaction per
+  subject per tick: *support* ("I made you tea. I'm next door if you need anything."), *support brushed off* by
+  the subject ("I'm fine."), *dismissal* ("Pull yourself together.", "That's not an illness, that's laziness.") or
+  *avoidance* (pretending not to see). Probabilities depend on the relationship, the observer's stigma trait,
+  care value, own stress, **own experience with low mood** (less judgement) and how much the observer already
+  believes it is real. Nothing is certain: the kindest person sometimes avoids, the harshest sometimes helps.
+- **Masking.** Dismissal (and, a little, avoidance) teaches the character to pretend to be fine. Masking hides up
+  to 65 % of the visible signs (crying cannot be fully hidden), so less support arrives, and keeping up the act
+  around people costs stress and energy. Accepted support reduces masking strongly, brushed-off support a little,
+  and it fades by itself over a few weeks without new dismissals. Recovery is never closed.
+- **Effects.** Support is a quality contact (`Depression.on_connection`, with the usual habituation), relief
+  and trust. Dismissal brings shame, stress, a small increase in depressive burden, a grudge and a private
+  thought marked as a thought ("Maybe they're right and I'm just lazy.").
+- **Settings.** Mental health *off*: the module does nothing for that character. *Muted*: no new dismissals
+  (they become avoidance) and effects scaled by 0.5.
+- **Multiplayer.** Another player's character never reacts on its own (it only notices); a character busy with a
+  player command does not react either. Private lines go only to the owner: the subject sees who noticed and how
+  (words, no numbers); an observer sees only "X has been down lately".
+- **Safety of saved data.** Strict snapshot (exact keys, finite ranges, name limits, 256 pairs, 64 people);
+  invalid data is discarded. Records of characters who left the world are pruned daily.
+
+Tests: `tests/test_seen_struggle.tscn` (112 checks). Diagnostic: `tools/diag_tmp/diag_seen_soak.tscn`
+(10 days, one character held in low mood: about one reaction per day in a household of three).
+
+## Cinematic perception (PsycheCinema, 11 December 2026)
+
+The own character's private state now also changes how the camera and image *feel*, not only their colour.
+Everything is presentation for the player who owns the character; nothing is simulated, saved or rewarded.
+
+| State (private input) | Image | Camera |
+|---|---|---|
+| Depression (`low`) | lower contrast, lifted blacks, cooler tone, coarser grain (plus the existing grey filter) | view lag up to ~0.45 s, slower pan and zoom, view sinks 6° towards the floor, FOV 5° narrower |
+| Anxiety (`aversive_arousal`, panic) | edge aberration (plus the existing vignette and heartbeat) | a small hand-held shake (≤ 0.6° with panic) |
+| Elevated mood (`elev`, hypomania/mania) | more saturated and warmer, blown-out highlights | wider FOV and a restless drift; pan and zoom are **not** faster, so the phase is never a control advantage |
+| Alcohol (`drunk`) | double vision above moderate intoxication | horizon sway up to 2.2°, view lag |
+
+- Inputs travel only in the private mind detail that the server sends to the character's owner (`elev` and
+  `drunk` rounded to 0.05). `elev` is sent only when conditions are allowed; `drunk` only when addiction content is on.
+- Psychological effects scale with the distortion strength (muted = 0.4×, mental-health topics off = none).
+  Intoxication follows the distortion switch and the addiction setting, independently of the mental-health mode.
+- **Reduce camera motion** removes shake, sway, FOV changes and double vision immediately and caps the lag at 0.2 s; colour
+  changes stay. **Film look** can be turned off; with no film look and no active state the pass is hidden.
+- The film pass is a separate canvas layer below the HUD, so grain never covers text. It uses a handful of
+  screen-texture samples per pixel and no mipmaps.
+- Known limit: verified headless only (parameters, camera maths, shader parsing); a visual check in a real
+  window is still open.
+
+## Psychological sound (PsycheSound, 11 December 2026)
+
+The world's sound now follows the own character's private state, alongside the image (PsycheFX, PsycheCinema):
+depression muffles and distances the world and flattens music (more with anhedonia), rising anxiety makes sounds harsh
+and intrusive with a fast shallow breath, a panic attack closes the world in with a quiet ringing in the ears, elevated
+mood brightens perception and alcohol smears it. It is perception only – no reward, no advantage, no extra information.
+It respects the mental-health content mode (off = nothing, muted = 0.4×), the distortion switch and strength, the
+addiction switch (alcohol) and its own setting *Zvuk podle psychiky* (Full / Soft without ringing / Off, effective
+immediately). Details: [audio.md](audio.md#psychological-sound-psychesound-11-december-2026).
+
+## Crisis centre and the polyclinic (13 Dec 2026)
+
+The polyclinic gives help a place: therapy and psychiatrist visits happen in a shared building, and a 24/7 crisis
+centre offers help without appointment. A visit stabilises an acute crisis (stress and arousal down to a floor, support,
+a little less hopelessness), produces a written plan for bad moments and, outside an existing therapy course, a referral
+that shortens the public waiting list. It is never a cure or an off switch, nothing about it is rewarded or optimisable,
+and it is unavailable when the mental-health topics are switched off. Meeting someone in the waiting room is private
+shared knowledge, never gossip; stress from such a meeting comes only from the character's own internalised stigma.
+See [clinic.md](clinic.md).

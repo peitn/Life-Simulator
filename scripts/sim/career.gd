@@ -691,7 +691,9 @@ func call_in_sick(n: String, mental: bool, now: float) -> Dictionary:
 ## Obvolávání inzerátů. roll 0..1, dep 0..1 (deprese ubírá jiskru v pohovoru), pref = preferovaný obor.
 ## record_penalty 0..0,2 = záznam v rejstříku (K2 Hustle) – personalista si prověří trestní minulost.
 ## Vrací {"ok", "hired", "track", "level", "reason"}.
-func job_search(n: String, roll: float, dep: float, pref: String, now: float, record_penalty: float = 0.0) -> Dictionary:
+## bonus −0,3..0,3 a ignore_fresh: úpravy z CareerComeback (díra v životopise, doporučení, pověst, lež v pohovoru).
+func job_search(n: String, roll: float, dep: float, pref: String, now: float, record_penalty: float = 0.0,
+		bonus: float = 0.0, ignore_fresh: bool = false) -> Dictionary:
 	var b := command_block(n, "job_search", now)
 	if b != "":
 		return {"ok": false, "hired": false, "reason": b, "track": "", "level": 0}
@@ -701,9 +703,10 @@ func job_search(n: String, roll: float, dep: float, pref: String, now: float, re
 	stats["searches"] += 1
 	var p := SEARCH_BASE + (0.1 if String(r["last_track"]) != "" else 0.0) - 0.1 * clampf(dep, 0.0, 1.0)
 	var fresh_fire := day - int(r["fired_day"]) < SEARCH_FIRED_DAYS and int(r["fired_day"]) <= day
-	if fresh_fire:
+	if fresh_fire and not ignore_fresh:
 		p -= 0.18
 	p -= _fin(record_penalty, 0.0, 0.2, 0.0)
+	p += _fin(bonus, -0.3, 0.3, 0.0)
 	p = clampf(p, 0.05, 0.8)
 	if _fin(roll, 0.0, 1.0, 1.0) >= p:
 		return {"ok": true, "hired": false, "reason": "", "track": "", "level": 0, "p": p}
@@ -715,6 +718,33 @@ func job_search(n: String, roll: float, dep: float, pref: String, now: float, re
 		lvl = maxi(0, int(r["level"]) - 1)
 	hire(n, tr, lvl, now)
 	return {"ok": true, "hired": true, "reason": "", "track": tr, "level": lvl, "p": p}
+
+
+## Propuštění zvenku (CareerComeback: konec ve zkušební době, provalená lež). Jako vyhazov – záznam fired_day.
+func dismiss(n: String, now: float) -> bool:
+	if not has_job(n):
+		return false
+	_fire(n, day_of(now))
+	return true
+
+
+## Vrácení dřívějšího zařazení po comebacku (o jednu úroveň; nepočítá se jako povýšení ze souboje).
+func reinstate(n: String) -> bool:
+	if not has_job(n) or int(jobs[n]["level"]) >= 4:
+		return false
+	_leave_race(n)
+	jobs[n]["level"] = int(jobs[n]["level"]) + 1
+	jobs[n]["level_shifts"] = 0
+	return true
+
+
+## Čerstvý vyhazov (do SEARCH_FIRED_DAYS dní) – pro CareerComeback (co by šlo zamlčet).
+func fresh_fired(n: String, now: float) -> bool:
+	if not jobs.has(n):
+		return false
+	var day := day_of(now)
+	var fd := int(jobs[n]["fired_day"])
+	return day - fd < SEARCH_FIRED_DAYS and fd <= day
 
 
 func quit(n: String) -> Dictionary:

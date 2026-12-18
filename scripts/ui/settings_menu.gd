@@ -27,6 +27,12 @@ var _sh_ed: CheckBox
 var _adult_intimacy: CheckBox
 var _crowd: OptionButton
 var _adaptive_music: CheckBox
+## (e) Filmový obraz a přístupnost kamery (PsycheCinema).
+var _film: CheckBox
+var _reduce_motion: CheckBox
+## (f) Zvuk podle psychiky (PsycheSound).
+var _psyche_sound: OptionButton
+const PSYCHE_SOUND_IDS := ["full", "soft", "off"]
 var _walls: OptionButton
 ## (d) Konflikty s jinými hráči (moje volba) a strop serveru (jen když hostuji).
 var _pvp: OptionButton
@@ -250,6 +256,18 @@ func _build_menu() -> void:
 	_fx_strength.value_changed.connect(func(val: float): _apply("distortion_strength", val))
 	row.add_child(_fx_strength)
 	v.add_child(row)
+	_film = _check(v, "Filmový obraz (jemné zrno a vinětace)")
+	_film.name = "FilmLook"
+	_film.tooltip_text = "Jemné filmové zrno, mírná aberace a vinětace nad scénou (ne přes text). Psychické stavy vlastní postavy obraz dál mění podle volby zkreslení výše."
+	_film.toggled.connect(func(on: bool): _apply("film_look", on))
+	_reduce_motion = _check(v, "Omezit pohyb kamery (bez chvění a houpání)")
+	_reduce_motion.name = "ReduceMotion"
+	_reduce_motion.tooltip_text = "Přístupnost: kamera se při úzkosti nechvěje, při opilosti nehoupe, nemění zorné pole, nevidí dvojitě a setrvačnost při skleslosti je nejvýš krátká. Barvy obrazu se mění dál."
+	_reduce_motion.toggled.connect(func(on: bool): _apply("reduce_motion", on))
+	_psyche_sound = _option(v, "Zvuk podle psychiky", ["Plně (i pískání v uších při panice)", "Jemně (poloviční, bez pískání a rozmazání)", "Vypnuto"])
+	_psyche_sound.name = "PsycheSound"
+	_psyche_sound.tooltip_text = "Jak zní svět zevnitř hlavy vlastní postavy: při skleslosti tlumeně a z dálky, při rostoucí úzkosti ostřeji a se zrychleným dechem, při panice zavřeně s tichým pískáním v uších, po alkoholu rozmazaně. Jemně = poloviční síla bez pískání a rozmazání. Vypnuto platí hned. Řídí se i volbou zkreslení a nastavením témat."
+	_psyche_sound.item_selected.connect(func(i: int): _apply("psyche_sound", PSYCHE_SOUND_IDS[clampi(i, 0, 2)]))
 	_audio_enabled = _check(v, "Herní zvuk zapnutý (hudba, ruchy, hlasy)")
 	_audio_enabled.name = "AudioEnabled"
 	_audio_enabled.toggled.connect(func(on: bool): _apply("audio_enabled", on))
@@ -506,6 +524,12 @@ func _sync_from_settings() -> void:
 	_thoughts.select(clampi(int(_settings.get_value("intrusive_thoughts")), 0, 3))
 	_fx.button_pressed = bool(_settings.get_value("distortion_fx"))
 	_fx_strength.value = float(_settings.get_value("distortion_strength"))
+	if _film != null:
+		_film.button_pressed = bool(_settings.get_value("film_look"))
+	if _reduce_motion != null:
+		_reduce_motion.button_pressed = bool(_settings.get_value("reduce_motion"))
+	if _psyche_sound != null:
+		_psyche_sound.select(maxi(PSYCHE_SOUND_IDS.find(String(_settings.get_value("psyche_sound"))), 0))
 	_addiction.button_pressed = bool(_settings.get_value("addiction"))
 	_audio_enabled.button_pressed = bool(_settings.get_value("audio_enabled"))
 	_profanity.button_pressed = bool(_settings.get_value("profanity"))

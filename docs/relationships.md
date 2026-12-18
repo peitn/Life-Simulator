@@ -518,3 +518,12 @@ stay in the game and coming out is always possible.
   calibrated runs do not change. No save-format change: the mode is a setting, not world state.
 - "Mute sensitive topics" in the first-run warning mutes this setting together with mental health.
 - Test: `tests/test_prejudice_setting.tscn` (87 checks, including a dedicated server with two ENet clients).
+
+## Clinic secret in rivalry (14 December 2026)
+
+A character can tell a listener that a rival they met at the polyclinic goes there (`out_clinic`). The victim is
+chosen by the authority, the meeting was mutual (so the teller exposes themselves too), listeners mostly condemn the
+teller and only rarely judge the victim, and the victim learns about it only when a listener tells them – then the
+rivalry turns back on the teller. Nothing enters the gossip network and therapy is never affected. Since 15 December
+2026 a listener (also a player) can tell the victim who is behind it – standing up for them, matter-of-factly or with
+distance – and repeated outing of the same rival is damped. Details: [clinic-secret.md](clinic-secret.md).

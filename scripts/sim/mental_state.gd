@@ -139,6 +139,12 @@ const THOUGHTS := {
 		"Možná mají pravdu a jen dělám scény.",
 		"Příště radši nic neřeknu.",
 	],
+	# Odbytá skleslost (SeenStruggle): stud a maskování – myšlenka, ne fakt; nikdy sebevražedné obsahy.
+	"dismissed_low": [
+		"Možná mají pravdu a jsem jen lín{y}.",
+		"Radši budu dělat, že je všechno v pohodě.",
+		"Nikoho tím nechci otravovat.",
+	],
 	# Deprese: vyhaslost, sebekritika, beznaděj ohledně dne – nikdy sebevražedné obsahy.
 	"low": [
 		"Proč bych vstával{a}? Stejně se nic nezmění.",

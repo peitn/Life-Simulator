@@ -655,7 +655,10 @@ func _soak() -> void:
 	for i in range(2, means.size()):
 		var d1: float = float(means[i - 1]) - float(means[i - 2])
 		var d2: float = float(means[i]) - float(means[i - 1])
-		if d1 > 1.0 and d2 > 2.0 * d1:
+		# Explozivní = zrychlující se růst NAD výchozí úroveň (13. 12. 2026 večer: samotné zrychlení z lokálního dolíku
+		# 10 → 11 → 15,7 při startu 14,4 je šum chaotického soaku, ne spirála; trajektorie se posunuly po změně
+		# osamění ve spánku).
+		if d1 > 1.0 and d2 > 2.0 * d1 and float(means[i]) > float(means[0]) + 5.0:
 			explosive = true
 	check(not explosive and float(means[-1]) < 60.0, "průměrná zášť neroste explozivně a zůstává pod 60 (%.1f)" % float(means[-1]))
 	check(float(means[-1]) <= float(means[0]) * 1.5 + 5.0, "ani při maximální intrice zášť za 5 dní nevyletí (%.1f → %.1f)" % [float(means[0]), float(means[-1])])

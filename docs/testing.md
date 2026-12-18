@@ -783,3 +783,143 @@ traditional views), private lines per owner, save/load through `GameSave`, perfo
 ### Prejudice about identity setting (10 Dec 2026)
 
 `tests/test_prejudice_setting.tscn` (87 checks): `GameSettings.prejudice` validation (eleven invalid values, default, reset, content warning); `Disclosure.reaction_p` per mode (full identical with and without the key, muted never rejects and never accepts less than full, off always accepts), distribution over 400 coming-outs per mode and identical outcomes and RNG state for full; `settle` (muted: "need time" always accepts, rejection softens more easily; off: even permanent rejection accepts without an RNG draw), `due_entries(all)`, `outing_p` (full unchanged, muted half, off never); ServerRules v2 (snapshot, nine malformed snapshots, fuzz 300, description, differences both ways, scope and note, join notice); the settings panel (option, sync, "mute sensitive topics"); a real household (hostile listeners: rejection only in full, settling after switching to off with joy and an improved relationship, outing per mode in the daily step, strain of hiding 0.95 / 0.48 / 0, AI confides only when no rejection is expected); real ENet with a dedicated server and two clients (rules with `prejudice` after joining and after a change, coming out to another player's character is only "heard" in full and off, the daily step does not change it, the facet stays out of the public label and only the owner receives the private detail).
+
+### What the household sees of low mood (10 Dec 2026)
+
+`tests/test_seen_struggle.tscn` (112 checks): signs only from behaviour with a cause gate, masking hides most but
+not all, noticing and fading, the two-day cooldown, reaction probabilities (sum to one, monotonic in stigma,
+relationship, care, own experience, stress and belief; neither extreme is certain; muted = no dismissal),
+acceptance of support, distributions and determinism, masking dynamics (no trap: brushed support loosens it),
+limits and pruning of a full table, strict snapshot + 300-mutation fuzz, lines without numbers or suicide
+content; in a real world: noticing (near / far / away / asleep), a reaction in a real step, the effects of all four
+reactions, masking costs, mental-health off/muted, another player's character does not react, private lines,
+the main-loop hook, save/load and step cost.
+
+### Cinematic perception (PsycheCinema, 11 Dec 2026)
+
+`tests/test_psyche_cinema.tscn` (73 checks): the pure mapping (calm and empty mind neutral, film look only adds grain/aberration/vignette, depression lag/pitch/FOV/pan/zoom/contrast/tone and monotonic lag, anxiety and panic shake, elevated mood without any pan/zoom advantage, intoxication sway and double vision), settings (mental health off/muted, body off, reduce motion: no shake/sway/FOV/double vision, lag ≤ 0.2 s, and with everything off exactly the default image and camera), determinism and blending, `GameSettings.cinema_opts` and type validation, a fuzz of 3,000 malformed inputs (NaN/INF/strings/arrays) that must stay finite and within bounds, `CameraRig` (neutral parameters reproduce the original camera formula exactly, measured lag convergence, pitch −6° and FOV 45°, delayed yaw, bounded roll and shake, reduce motion keeps the horizon level, sanitising of NaN/INF/text), integration in a real `Main` (film layer below the HUD, private `elev`/`drunk` in the mind detail gated by content settings, smooth transitions, camera receives the parameters, reduce motion applies immediately), per-frame cost and shader parsing with all uniforms.
+
+### Psychological sound (PsycheSound, 11 Dec 2026)
+
+`tests/test_psyche_sound.tscn` (91 checks): pure mapping (calm/empty mind neutral; depression low-pass, level, reverb,
+music cut and level, anhedonia; monotonic cut; anxiety as mild harshness + breath without ringing below 0.75; extreme
+arousal ringing; panic closes the world and rings; elevated mood; alcohol chorus), determinism, octave blending and
+junk-safe blend, modes and content settings (off, soft, invalid mode, MH off/muted, addiction off), GameSettings
+validation, a 3000-input fuzz with bounds and timing, deterministic seamless synthesis of the ringing (≈ 6.8 kHz) and
+breath loops, bus integration (effects added exactly once and idempotent, disabled when neutral, smooth transition,
+target cut/levels/reverb, music combined with the anxiety low-pass and in the Music bus level, steady state writes
+nothing, inner sounds on the Inner bus with the −27 dB cap, fast-time attenuation, soft/off fade within 0.2 s, chorus
+off in soft), frame cost, the settings menu option and the in-game PsycheFX → AudioManager path.
+### Life chronicle and diary (12 Dec 2026)
+
+`tests/test_life_chronicle.tscn` (101 checks): classification of 46 sample memories and of **every** `remember()`
+template found in the source tree (none may fall into "other"), the sensitive safety rule, beats (merging, day cap
+keeps heavy events, pruning after 14 days while milestones stay, secret weight, minute bounds, control/bidi cleaning),
+arcs and chapters (rising → crisis → resolving → resolved; scar after an unresolved crisis and heavier recurrence;
+faded; idempotent day roll), the diary (style per state incl. content settings, determinism, flat vs elevated length,
+empty day, crisis and chapter lines, gender markers, no slash forms, sensitive events never quoted, no suicidal or
+food/weight wording), strict snapshot with JSON round trip, 26 targeted corruptions and a 300-mutation fuzz, the HUD
+payload (sanitising junk from the network, row caps, profanity censoring), and a real world: memory → chronicle,
+actions with the addiction setting, the real completion of the journaling action (entry, interrupted = nothing,
+addendum), owner-only `net_detail`, no leak into public properties, day roll, save/load and timing.
+
+### Own places and habits (12 Dec 2026, evening)
+
+`tests/test_territory.tscn` (110 checks): object keys (bought vs default furniture, outside the tree, invalid keys),
+habit growth/saturation/fading/pruning and limits, claims (clear, contested between flatmates, partner sharing, after
+a break-up), AI weights (own / someone else's / critical need / sofa vs bed) and sleep quality, intrusion bookkeeping
+(partner is never an intruder, one record per pair, discovery window, witnessed closes the record, caps), nights
+without a bed, the private line (words only, no digits, control/bidi cleaned, length cap), strict snapshot with JSON
+round trip, 18 targeted corruptions and a 300-structure fuzz, timing, and a real world: habit from the real household
+step, owner sees / finds out / is displaced, exhausted intruders are forgiven more often, partner may lie in the bed,
+cooldown, the real planner sends a tired owner to her own bed although another one is closer, sleep multiplier, sofa
+nights, save/load (incl. rejected invalid section and older saves), and three days of real simulation.
+
+The existing pause checks in `tests/test_multiplayer.tscn` exercise the reliable speed change (pause/emergency pause reach clients through
+`_s2c_clock_speed` with an epoch, so a late unreliable clock packet cannot revert them).
+
+### Chapter echo (13 Dec 2026, evening)
+
+`tests/test_chapter_echo.tscn` (141 checks): wounds and witnesses from closed chapters (adults only, notice rate,
+subject cap), gossip only for public themes (never mind or identity; addiction only with the topic enabled), comeback
+for a resolved crisis, command blocks (self, minor, no wound, identity not offerable, cooldown, offer cap, topics off),
+acceptance probability and listening quality (monotonic, never certain, NaN-safe, stigma only for mind/addiction),
+processing with diminishing returns and the brush-off case, `LifeChronicle` v2 (scar boost 1.3 → 1.1, v1 migration,
+strict snapshot), classification of every new memory template, diary reaction, generic public lines, strict snapshot
+with 12 targeted corruptions and a 200-variant fuzz, and a real world: chapter closed by a day change → wound,
+gossip line; server rejections; a player command through `NetSession` with neutral public labels; good and brushed-off
+talks; an offer with its cooldown explained by the server; mental-health topics off; AI once a day and never towards an
+enemy; save/load including corrupted and older saves; performance.
+
+`tests/test_household_dynamics.tscn` now runs to the end in a subprocess (about 260 s); the loneliness fix in the
+planner and the sleep decay change were made for its "no critical needs" criterion.
+
+### The polyclinic (13 Dec 2026)
+
+`tests/test_clinic.tscn` (96 checks): wings and opening hours, presence and waiting-room encounters (deterministic order,
+symmetry, repeated meetings, the 512-pair cap, forgetting a person), crisis-centre blocks (topics off, minors,
+already there, cooldown), leaving early, plan, referral validity/expiry/consumption, AI calibration (acute only, once per
+three hours, barrier and stigma fear, appointment soon, existing plan; lazy randomness), `Therapy.book` with a referral,
+strict snapshot with JSON round trip, 13 targeted corruptions and a 500-variant fuzz, text sensitivity, and a real world:
+server command at 2 a.m. on a Saturday, neutral public label, acute relief with a floor, cooldown, booking with a referral,
+waiting-room encounters (friends, enemies, topics off), telling someone who met you there, presence during therapy and
+psychiatrist visits, cleanup of stale presence, AI in crisis vs calm, save/load (including saves without the section),
+privacy and performance.
+
+### Learned silence (14 Dec 2026, evening)
+
+`tests/test_learned_silence.tscn` (103 checks): sensitivity bounds and NaN safety, learning per person / theme /
+general with diminishing gains, spread when a second person brushes off within 30 days, the block threshold after three
+brush-offs, lazy exponential decay (exact 1/e at τ, reads never change state, blocks lift with time), healing
+(quality threshold, corrective experience with others vs. the same person, apology ×0.4 / ×0.75, therapy, sensitivity-
+scaled healing, never below zero, pruning), weights (never below 0.15, acceptance penalty ≤ 0.45, clipped / NaN-safe),
+caps (people, recent, subjects – a new subject is never evicted on insert), private lines (no numbers, themes hidden
+when the content is off, nobody sees another character's silence), strict snapshot with 12 manual corruptions and a
+300-mutation fuzz, and a real world: brushed talk through `ChapterEchoHooks` → silence and a ledger grievance → server
+rejection via `NetSession` with an explanation, owner-only HUD lines, harder acceptance of an offer from that person,
+AI opens up only to others, planner confide weight, corrective talk, apology, confide dismissals through
+`SimAgent._start_confide`, therapy, save/load (corrupt and older saves), performance, and the module switched off.
+
+### Clinic secret v1.1: telling the victim, damping (15 Dec 2026)
+
+`tests/test_clinic_tell.tscn` (82 checks): telling-the-victim block order (self-reveal guesses are not passed on,
+teller gone, already told), no dice roll, rebuilt record after eviction, limits, damping of repeated disclosure
+(listener probability, 1,000 paired rolls, AI probability, 3-day gap vs general gap), snapshot v1 with and without the
+`told` counter, and a real world: server validation through `NetSession` (did not hear it, wrong victim, foreign
+action, nonsense targets, minor, topics off, victim away), defend and cold tones with their effects, no leak to public
+labels, no rumour, therapy unchanged, a judging listener costs the teller standing, decreasing rivalry self-feed,
+private lines only for those involved, save/load, performance. `tests/test_clinic_secret.tscn` was updated for the
+3-day same-rival gap (now 137 checks).
+
+### Clinic secret (14 Dec 2026, morning)
+
+`tests/test_clinic_secret.tscn` (120 checks at the time): block order (self, minor listener or victim, content, no rival, not
+met, already knows, cooldown), listener reaction probabilities (monotonic, bounded, sum ≤ 1 over a grid, rare
+victim judgement), a 2,000-roll distribution, reporting to the victim, a listener owned by another player only
+"hears" (no AI decision, identical RNG advance), revenge and the mutual hostage, `forget`, AI probability and the
+daily gate, generic public lines, private HUD lines (the victim sees only who told them), strict snapshot with 13
+corruptions and an exact fuzz, and a real world: server-chosen victim (minors skipped), a player command through
+`NetSession` with a neutral public label, no gossip-network rumour, therapy and crisis state unchanged, victim
+effects, mental-health topics off, PvP tier, AI, save/load (corrupt and older saves), performance.
+
+### Career comeback (15 Dec 2026)
+
+`tests/test_career_comeback.tscn` (145 checks): gap-in-CV and reputation maths, search adjustments (honest / lie /
+reference), Career `bonus`/`ignore_fresh`/`dismiss`/`reinstate`, trial period (counting, warnings, lie check window,
+statistical catch rate over 2000 runs), voucher choice and AI decision, requests to another player's character
+(MP ownership), expiry and long gap on day change, private HUD lines without digits, strict snapshot (17 hostile
+variants) + 300-mutation fuzz + tolerant load, life-chronicle classification of all new memory templates, a real
+household scene (server rejections, ask → reference → hire → trial period → comeback with level restored, lie caught
+with voucher consequences, MP mitigation, save/load, `GameSave` rejects a forged section), tick cost.
+
+- `tests/test_pub.tscn` – pub "U Viaduktu" (16 Dec 2026): hours, blocks, beer plan distribution, tab and bans, regulars, table arguments only from beers already drunk, AI relapse vs. player choice (never overridden), round never on the tab, content settings, server validation, privacy, save/load, snapshot fuzz (147 checks).
+
+- `tests/test_clinic_text.tscn` – ClinicSecret v1.2: telling the victim by text (away / asleep inbox, delivery on wake,
+  contact and pending caps, content off drops messages), snapshot v2 + v1 migration, cross-listener damping,
+  bounded out ↔ retaliation loop, save/load after "cold" with privacy checks (106 checks, 16 Dec 2026).
+- `tests/test_pub_determinism.tscn` – pub seed determinism across two worlds, different seed differs (8 checks).
+
+
+- `tests/test_pub_v11.tscn` (17 Dec 2026): pub v1.1 – snapshot v2 migration, soft-drink streak, drinking-gossip cap, forced leave at closing time (no scene, drunk share paid), short visits paid, leaving early, public ban line without amount, cash vs tab effects. 64 checks.
+
+- `tests/test_pub_regulars.tscn` (17 Dec 2026, 102 checks): pub regulars from other households – cast (all adults), deterministic presence and its distribution vs. schedule (±15 % over 700 days), after-midnight evenings, NPC bans, bonds/partner choice/personality fit, Mirek's loans (ask rules, rent-first refusal, repayment or 21-day write-off through the lot budget, ~3 of 4 repaid), Vlasta's district talk (TTL, cap, dedupe, silence about friends, owner never sees it, topics off), Tonda (argument with bans, never with topics off, round goodwill), Jarka at the table (no mocking, support), Radek's choice and story, AI pull, privacy of HUD lines, strict snapshot with 300-mutation fuzz, GameSave round trip and rejection, two-world determinism, timing. `tests/test_pub_v11.tscn` disables the regulars (`active = false`) to isolate v1.1 mechanics.

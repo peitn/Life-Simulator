@@ -1476,7 +1476,7 @@ func apply(posture: String, mood_value: float, emotion: String, title: String, a
 	if _read_book != null:
 		_read_book.visible = _action_id == "read"
 	if _held_phone != null:
-		_held_phone.visible = _action_id in ["text_friend", "doomscroll"]
+		_held_phone.visible = _action_id in ["text_friend", "doomscroll", "tell_victim_text"]
 	match posture:
 		"lie":
 			if posture_changed:
@@ -1538,7 +1538,7 @@ func _update_anim() -> void:
 				want = "read"
 			elif _action_id == "cook":
 				want = "cook"
-			elif _action_id in ["text_friend", "doomscroll"]:
+			elif _action_id in ["text_friend", "doomscroll", "tell_victim_text"]:
 				want = "text"
 			elif _action_id in ["snack", "drink", "use_caffeine"]:
 				want = "eat"

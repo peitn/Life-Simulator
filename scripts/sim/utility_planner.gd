@@ -451,6 +451,9 @@ static func choose(sim, objects: Array, sims: Array, rng: RandomNumberGenerator,
 					s *= sim.emotional_target_weight(other.sim_name, String(a["id"]))
 				if sim.has_method("psyche_target_weight"):
 					s *= sim.psyche_target_weight(other, a)
+				# Naučené mlčení: komu jsem se svěřil(a) a odbyl(a) mě, tomu se svěřuju hůř (≥ 0,15, nikdy zákaz).
+				if sim.has_method("silence_target_weight"):
+					s *= sim.silence_target_weight(other, String(a["id"]))
 				if String(a.get("coping", "")) == "confide":
 					# Liking alone is insufficient to feel safe sharing vulnerabilities.
 					var trust_value: float = sim.ledger.trust_in(other.sim_name)

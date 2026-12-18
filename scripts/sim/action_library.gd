@@ -38,14 +38,16 @@ const ACTIONS: Array = [
 	{
 		"id": "sleep", "label": "Spí", "object": "bed", "duration": 600.0,
 		"rate": {"energy": 13.0, "comfort": 8.0}, "until_full": "energy",
-		"suppress": {"energy": 0.0, "comfort": 0.0, "hunger": 0.45, "fun": 0.15, "social": 0.15, "hygiene": 0.5},
+		# Ve spánku osamění nenarůstá (social 0,0; 13. 12. 2026 večer – dřív 0,15 a postava, která šla spát
+		# osamělá, „ležela v kritické potřebě“ celou noc, nález test_household_dynamics seed 8).
+		"suppress": {"energy": 0.0, "comfort": 0.0, "hunger": 0.45, "fun": 0.15, "social": 0.0, "hygiene": 0.5},
 		"tags": ["sleep", "rest", "solo"], "posture": "lie", "interruptible": false, "effort": 0.0,
 		"moodlet": ["vyspany", "Vyspaný do růžova", "energicky", 10.0, 180.0],
 	},
 	{
 		"id": "sleep_sofa", "label": "Spí na gauči", "object": "sofa", "duration": 480.0,
 		"rate": {"energy": 9.5, "comfort": 2.0}, "until_full": "energy",
-		"suppress": {"energy": 0.0, "comfort": 0.0, "hunger": 0.45, "fun": 0.15, "social": 0.15, "hygiene": 0.5},
+		"suppress": {"energy": 0.0, "comfort": 0.0, "hunger": 0.45, "fun": 0.15, "social": 0.0, "hygiene": 0.5},
 		"tags": ["sleep", "rest", "solo"], "posture": "lie", "interruptible": false,
 		"base_appeal": -6.0,
 		"moodlet": ["bolava_zada", "Bolí ho záda z gauče", "nesvuj", -8.0, 240.0],
@@ -55,7 +57,7 @@ const ACTIONS: Array = [
 	{
 		"id": "sleep_floor", "label": "Spí v křesle", "object": "", "duration": 420.0,
 		"rate": {"energy": 7.0, "comfort": 0.0}, "until_full": "energy",
-		"suppress": {"energy": 0.0, "comfort": 0.6, "hunger": 0.45, "fun": 0.15, "social": 0.15, "hygiene": 0.5},
+		"suppress": {"energy": 0.0, "comfort": 0.6, "hunger": 0.45, "fun": 0.15, "social": 0.0, "hygiene": 0.5},
 		"tags": ["sleep", "rest", "solo"], "posture": "sit", "interruptible": false,
 		"base_appeal": -10.0,
 		"moodlet": ["prolezeny", "Celá rozlámaná z křesla", "nesvuj", -10.0, 300.0],
@@ -226,6 +228,57 @@ const ACTIONS: Array = [
 		"effects": {"social": 10.0}, "tags": ["social"], "posture": "stand", "player_only": true,
 		"disclosure": true, "base_appeal": 0.0, "effort": 0.85,
 	},
+	# --- (g) ozvěna kapitol (ChapterEcho + ChapterEchoHooks + SimAgent._start_echo). Cíl = postava.
+	# offer_talk: nabídnout blízkému s jizvou, že si o tom můžou promluvit; talk_past: mluvit o vlastní jizvě.
+	# Hráč kdykoli (server ověří, že je o čem mluvit); AI přes ChapterEchoHooks.ai_choice (player_only pro planner).
+	# Veřejně jen obecný popisek a repliky – téma zůstává v soukromých řádcích.
+	{
+		"id": "offer_talk", "label": "Nabízí rozhovor", "object": "sim", "duration": 30.0,
+		"effects": {"social": 10.0}, "tags": ["social"], "posture": "stand", "player_only": true,
+		"chapter_echo": true, "base_appeal": 0.0, "effort": 0.5,
+	},
+	{
+		"id": "talk_past", "label": "Mluví o tom, co se stalo", "object": "sim", "duration": 40.0,
+		"effects": {"social": 14.0}, "tags": ["social"], "posture": "stand", "player_only": true,
+		"chapter_echo": true, "base_appeal": 0.0, "effort": 0.8,
+	},
+	# --- (c) tajemství z čekárny polikliniky (ClinicSecret + ClinicSecretHooks + SimAgent._start_clinic_secret). Cíl = POSLUCHAČ,
+	# oběť (sok, kterého jsem na klinice potkal(a)) vybírá autorita. Hráč přes příkaz, AI přes ClinicSecretHooks.ai_choice
+	# (player_only pro planner). Veřejně jen „Šušká si“ – nic o klinice. Hra to ničím neodměňuje.
+	{
+		"id": "out_clinic", "label": "Vynáší tajemství soka", "object": "sim", "duration": 15.0,
+		"effects": {"social": 2.0}, "tags": ["social", "conflict", "rivalry"], "posture": "stand", "player_only": true,
+		"clinic_secret": true, "content": "mental_health", "base_appeal": 0.0, "effort": 0.5,
+		"public_label": "Šušká si s někým", "public_id": "whisper",
+	},
+	# --- (c) říct oběti, kdo ji vynesl (15. 12. 2026, Grok #710): posluchač (hlavně hráč) volí tón. Cíl = OBĚŤ; server
+	# ověří, že to posluchač slyšel od někoho a ještě to neřekl (ClinicSecretHooks.tell_command_block). Veřejně neutrální.
+	{
+		"id": "tell_victim_defend", "label": "Říká, kdo za tím stojí (zastává se)", "object": "sim", "duration": 15.0,
+		"effects": {"social": 3.0}, "tags": ["social"], "posture": "stand", "player_only": true,
+		"clinic_tell": true, "content": "mental_health", "base_appeal": 0.0, "effort": 0.4,
+		"public_label": "Šušká si s někým", "public_id": "whisper",
+	},
+	{
+		"id": "tell_victim_neutral", "label": "Říká, kdo za tím stojí", "object": "sim", "duration": 12.0,
+		"effects": {"social": 2.0}, "tags": ["social"], "posture": "stand", "player_only": true,
+		"clinic_tell": true, "content": "mental_health", "base_appeal": 0.0, "effort": 0.4,
+		"public_label": "Šušká si s někým", "public_id": "whisper",
+	},
+	{
+		"id": "tell_victim_cold", "label": "Říká, kdo za tím stojí (s odstupem)", "object": "sim", "duration": 10.0,
+		"effects": {"social": 1.0}, "tags": ["social", "conflict"], "posture": "stand", "player_only": true,
+		"clinic_tell": true, "content": "mental_health", "base_appeal": 0.0, "effort": 0.4,
+		"public_label": "Šušká si s někým", "public_id": "whisper",
+	},
+	# Zprávou na dálku (16. 12. 2026, Grok #716/1): oběť nemusí být doma; spí-li, přečte si to po probuzení. Bez chůze
+	# a bez rozhovoru („remote“). Veřejně jako obyčejné psaní na mobilu.
+	{
+		"id": "tell_victim_text", "label": "Píše zprávu, kdo za tím stojí", "object": "sim", "duration": 6.0,
+		"effects": {}, "tags": ["social"], "posture": "stand", "player_only": true, "remote": true,
+		"clinic_tell": true, "content": "mental_health", "base_appeal": 0.0, "effort": 0.3,
+		"public_label": "Píše si na mobilu", "public_id": "text_friend",
+	},
 	# --- dusno / studená válka: vyříkat si to (může to i vybuchnout; ColdWar + SimAgent._start_clear_air)
 	{
 		"id": "clear_air", "label": "Chce si to vyříkat", "object": "sim", "duration": 25.0,
@@ -345,6 +398,23 @@ const ACTIONS: Array = [
 		{
 			"id": "quit_job", "label": "Dává výpověď", "object": "", "duration": 15.0,
 			"effects": {}, "tags": ["work", "solo"], "posture": "stand", "player_only": true, "career": true, "effort": 0.6,
+		},
+		# --- comeback v kariéře ((g) 15. 12. 2026 večer, CareerComeback). Server ověřuje přes main.career_command_block
+		# (CareerComebackHooks.command_block); AI je volí jen přes Career.ai_choice → CareerComebackHooks.ai_search_variant.
+		{
+			"id": "ask_reference", "label": "Prosí známé o doporučení do práce", "object": "", "duration": 20.0,
+			"effects": {"fun": -2.0}, "tags": ["work", "solo"], "posture": "stand", "player_only": true, "career": true,
+			"effort": 0.7,
+		},
+		{
+			"id": "vouch_job", "label": "Přimlouvá se za někoho v práci", "object": "", "duration": 15.0,
+			"effects": {}, "tags": ["work", "solo"], "posture": "stand", "player_only": true, "career": true, "effort": 0.4,
+		},
+		# Lež v pohovoru: zamlčí vyhazov, rejstřík nebo díru v životopise – ve zkušební době se to může provalit.
+		{
+			"id": "job_search_lie", "label": "Hledá práci (a v pohovoru mlží)", "object": "", "duration": 90.0,
+			"effects": {"fun": -6.0}, "tags": ["work", "solo"], "posture": "stand", "player_only": true, "career": true,
+			"effort": 0.7,
 		},
 		# --- peníze (HouseholdBills, (g) 25. 11. 2026). Účty, půjčky, podpora. Server ověřuje přes main.bills_command_block;
 			# výsledek se vyhodnotí až po dokončení akce (BillsHooks.finished). AI je volí přes BillsHooks.ai_choice (zřídka).
@@ -466,6 +536,43 @@ const ACTIONS: Array = [
 				"id": "therapy_cancel", "label": "Omlouvá se z terapie (předem)", "object": "", "duration": 5.0,
 				"effects": {}, "tags": ["solo"], "posture": "stand", "player_only": true, "therapy": true,
 				"content": "mental_health", "effort": 0.2, "public_label": "Telefonuje", "public_id": "phone_call",
+			},
+			# --- (b) Hospoda U Viaduktu (16. 12. 2026, Pub + PubHooks): mimo parcelu jako kšeft. Server ověřuje přes
+			# main.pub_command_block (otevírací doba, věk, zákaz, peníze / útrata); AI přes PubHooks.ai_choice (večer, max 1× denně).
+			# Veřejně jen „Je v hospodě“ (nealko i útrata jsou soukromé).
+			{
+				"id": "pub_visit", "label": "Jde do hospody na pivo", "object": "", "duration": 150.0,
+				"rate": {"hunger": 3.0}, "suppress": {"hygiene": 0.6, "comfort": 0.6, "fun": 0.4, "energy": 1.0},
+				"tags": ["social", "fun"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+				"pub": true, "effort": 0.3, "public_label": "Je v hospodě", "public_id": "pub",
+			},
+			{
+				"id": "pub_visit_sober", "label": "Jde do hospody na nealko", "object": "", "duration": 120.0,
+				"rate": {"hunger": 3.0}, "suppress": {"hygiene": 0.6, "comfort": 0.6, "fun": 0.4, "energy": 1.0},
+				"tags": ["social", "fun"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+				"pub": true, "effort": 0.4, "public_label": "Je v hospodě", "public_id": "pub",
+			},
+			{
+				"id": "pub_round", "label": "Jde do hospody a platí rundu všem", "object": "", "duration": 150.0,
+				"rate": {"hunger": 3.0}, "suppress": {"hygiene": 0.6, "comfort": 0.6, "fun": 0.4, "energy": 1.0},
+				"tags": ["social", "fun"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+				"pub": true, "effort": 0.3, "public_label": "Je v hospodě", "public_id": "pub",
+			},
+			{
+				"id": "pub_pay_tab", "label": "Jde do hospody splatit útratu", "object": "", "duration": 30.0,
+				"rate": {"hunger": 3.0, "social": 1.0}, "suppress": {"hygiene": 0.5, "comfort": 0.5, "fun": 0.8, "energy": 0.8},
+				"tags": ["solo"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+				"pub": true, "effort": 0.5, "public_label": "Je v hospodě", "public_id": "pub",
+			},
+			# --- (b) Poliklinika – krizové centrum (13. 12. 2026, Clinic + ClinicHooks): nonstop, zdarma, bez objednání.
+			# Příznak „therapy“ → server, HUD i SimAgent ji vedou jako terapii (TherapyHooks předá dál). AI jen v akutní
+			# krizi (ClinicHooks.ai_choice). Veřejně neutrální „Vyřizuje něco ve městě“.
+			{
+				"id": "crisis_center", "label": "Jde na krizové centrum", "object": "", "duration": 120.0,
+				"rate": {"hunger": 3.0, "social": 2.0}, "suppress": {"hygiene": 0.5, "comfort": 0.5, "fun": 0.8, "energy": 0.9},
+				"tags": ["coping"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+				"therapy": true, "content": "mental_health", "effort": 0.5,
+				"public_label": "Vyřizuje něco ve městě", "public_id": "errand",
 			},
 			# --- (a) Psychiatr a léky (6. 12. 2026 večer, Medication + MedicationHooks). Příznak „therapy“: server, HUD
 			# i SimAgent je vedou stejně jako terapii (TherapyHooks předá id „med_*“ dál). Návštěva je mimo parcelu a
@@ -754,6 +861,16 @@ const LINES := {
 	"complaint_dishes": [
 		"Kdo zase nechal špinavý nádobí na lince? Nejsem tvoje služka.",
 		"Ten bordel po vaření se sám neumyje, víš?",
+	],
+	"complaint_territory": [
+		"Zase se mi někdo válel v posteli. Máš svoji, ne?",
+		"Moje postel není hotel, jasný? Příště se zeptej.",
+	],
+	## Vlastní místo (Territory): majitel/ka přistihne cizího v posteli.
+	"territory_claim": [
+		"Hej. To je moje postel. Vypadni.",
+		"Co děláš v mojí posteli, sakra?",
+		"Tak to ne. Tady spím já.",
 	],
 	## Stížnost přijatá v klidu.
 	"complaint_ok": [

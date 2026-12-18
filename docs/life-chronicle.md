@@ -79,12 +79,14 @@ There are no new client commands, so there is nothing new for the server to vali
 
 ## Saving
 
-Save key `chronicle` per character (`LifeChronicle` v1). `validate_snapshot` is strict (exact keys at every level,
+Save key `chronicle` per character (`LifeChronicle` v2 since 13 Dec 2026 evening: adds `eased` per theme from
+[chapter echo](chapter-echo.md); v1 snapshots still load). `validate_snapshot` is strict (exact keys at every level,
 integer/float ranges, NaN/INF, text lengths, array caps, known kinds/themes/states/endings, chapter day order); an
 invalid snapshot leaves the chronicle empty. Older saves without the key start with an empty chronicle.
 
 ## Known limits
 
-- The chronicle is narrative only; arcs do not feed back into the simulation.
+- Arcs themselves do not feed back into the simulation; closed chapters do, through [chapter echo](chapter-echo.md)
+  (wounds, talking about them, reputation through gossip, a lower weight for a processed scar).
 - Classification depends on memory wording; new `remember()` templates must be covered (the test enforces it).
 - Only the latest entry is sent to the owner's HUD; older entries stay on the authority and in the save.

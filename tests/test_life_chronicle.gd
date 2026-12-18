@@ -402,7 +402,7 @@ func _units_snapshot() -> void:
 	var muts: Array = [
 		func(x): x.erase("beats"),
 		func(x): x["extra"] = 1,
-		func(x): x["v"] = 2,
+		func(x): x["v"] = LC.VERSION + 1,
 		func(x): x["day"] = -1,
 		func(x): x["day"] = 1.5,
 		func(x): x["rolled"] = "3",

@@ -424,7 +424,10 @@ func _ready() -> void:
 func _on_day_changed(_day: int) -> void:
 	mental.new_day()
 	_aspiration_day(_day)
-	chronicle.new_day(_day)
+	var closed: Array = chronicle.new_day(_day)
+	# (g) Ozvěna kapitol: uzavřená kapitola se vrací ve světě (jizvy, rozhovory, pověst) – jen autorita.
+	if not closed.is_empty() and world != null and world.has_method("echo_chapters_closed"):
+		world.echo_chapters_closed(self, closed)
 	_detail_dirty = true
 
 
@@ -830,6 +833,26 @@ func _decide() -> void:
 				by_player = false
 				start_plan(da, dtg)
 				return
+	# (g) Ozvěna kapitol: nejvýš jednou denně – otevřít se blízkému o vlastní jizvě, nebo nabídnout rozhovor
+	# blízkému s jizvou (ChapterEchoHooks.ai_choice).
+	if world != null and world.has_method("echo_ai_choice"):
+		var ech: Dictionary = world.echo_ai_choice(self)
+		if not ech.is_empty() and ech.get("target") != null and is_instance_valid(ech["target"]):
+			var ea: Dictionary = ActionLibrary.get_action(String(ech["id"]))
+			if not ea.is_empty():
+				by_player = false
+				start_plan(ea, ech["target"])
+				return
+	# (c) Tajemství z čekárny: velmi nepoctivá postava se silným sokem, kterého potkala na poliklinice – nejvýš jednou
+	# denně a vzácně (ClinicSecretHooks.ai_choice; odstrašuje vlastní strach ze stigmatu a pomstychtivost oběti).
+	if world != null and world.has_method("clinic_secret_ai_choice"):
+		var csc: Dictionary = world.clinic_secret_ai_choice(self)
+		if not csc.is_empty() and csc.get("target") != null and is_instance_valid(csc["target"]):
+			var csa: Dictionary = ActionLibrary.get_action(String(csc["id"]))
+			if not csa.is_empty():
+				by_player = false
+				start_plan(csa, csc["target"])
+				return
 	# (g) Hazard: přiznání prosázených peněz / sebevyloučení – nejvýš jednou denně (GamblingHooks.ai_choice).
 	if world != null and world.has_method("gambling_ai_choice"):
 		var gid: String = world.gambling_ai_choice(self)
@@ -847,6 +870,15 @@ func _decide() -> void:
 			if not ha.is_empty():
 				by_player = false
 				start_plan(ha, null)
+				return
+	# (b) Hospoda U Viaduktu: večer, nejvýš jedno rozhodnutí denně (PubHooks.ai_choice; kdo omezuje, jde na nealko).
+	if world != null and world.has_method("pub_ai_choice"):
+		var pid: String = world.pub_ai_choice(self)
+		if pid != "":
+			var pa: Dictionary = ActionLibrary.get_action(pid)
+			if not pa.is_empty():
+				by_player = false
+				start_plan(pa, null)
 				return
 	# (g) Peníze: půjčka, podpora, splátky, přiznání dluhu – nejvýš jedno rozhodnutí denně (BillsHooks.ai_choice).
 	if world != null and world.has_method("bills_ai_choice"):
@@ -881,6 +913,11 @@ func start_plan(action: Dictionary, tgt: Node3D) -> void:
 	walk_elapsed = 0.0
 	_nav_cache.clear()
 	_nav_escaped = false
+	# Zpráva na dálku (tell_victim_text): k adresátovi se nechodí – může být v práci, v hospodě nebo spát.
+	if bool(action.get("remote", false)) and tgt != null and is_instance_valid(tgt) and _is_sim(tgt):
+		target = null
+		_start_clinic_text(tgt, action.duplicate(true))
+		return
 	# K1: do práce se odchází po chodníku k ulici (zamčené dveře / zdi to můžou znemožnit – pak se nejde).
 	if bool(action.get("away", false)) and tgt == null and world != null and world.has_method("work_exit"):
 		var ex = world.work_exit()
@@ -1012,7 +1049,8 @@ func _run_queued() -> void:
 			if bool(cmd["action"].get("approach_only", false)):
 				if not tgt.accepts_support():
 					continue
-			elif not tgt.can_join_social(self) and not _clear_air_answer_only(cmd["action"], tgt):
+			elif not bool(cmd["action"].get("remote", false)) and not tgt.can_join_social(self) \
+					and not _clear_air_answer_only(cmd["action"], tgt):
 				_consent_missed(cmd["action"], tgt)
 				continue
 		by_player = true
@@ -1383,8 +1421,12 @@ func _begin_acting() -> void:
 		var hustle_go := bool(current_action.get("hustle", false))
 		# (a) Terapie: sezení odchází stejně, zapisuje ho TherapyHooks (termín, platba).
 		var therapy_go := bool(current_action.get("therapy", false))
+		# (b) Hospoda U Viaduktu: odchod zapisuje PubHooks (otevřeno, věk, zákaz, peníze / útrata, kolik piv).
+		var pub_go := bool(current_action.get("pub", false))
 		var bg: Dictionary = {}
-		if hustle_go:
+		if pub_go:
+			bg = world.pub_begin(self, String(current_action.get("id", ""))) if world != null and world.has_method("pub_begin") else {}
+		elif hustle_go:
 			bg = world.hustle_begin(self, String(current_action.get("id", ""))) if world != null and world.has_method("hustle_begin") else {}
 		elif therapy_go:
 			bg = world.therapy_begin(self, String(current_action.get("id", ""))) if world != null and world.has_method("therapy_begin") else {}
@@ -1393,7 +1435,7 @@ func _begin_acting() -> void:
 		if not bool(bg.get("ok", false)):
 			_abort()
 			return
-		if hustle_go or therapy_go:
+		if hustle_go or therapy_go or pub_go:
 			if String(bg.get("line", "")) != "":
 				say(String(bg["line"]))
 		else:
@@ -1446,6 +1488,9 @@ func _begin_acting() -> void:
 	# B4b-2: soukromá činnost (sprcha, stažení do postele, spánek) → případně zamknout dveře místnosti.
 	if world != null and world.has_method("privacy_action_started"):
 		world.privacy_action_started(self, current_action)
+	# (a) Vlastní místa: uléhání do vlastní / cizí postele, vytlačení z vlastní, noci na gauči (TerritoryHooks).
+	if world != null and world.has_method("territory_action_started"):
+		world.territory_action_started(self, current_action, target)
 	action_started.emit(self, current_action)
 
 
@@ -1508,6 +1553,9 @@ func _act(dm: float) -> void:
 		sq *= psy.trauma.sleep_quality_mult(psy.k(), now())  # napětí a špatné sny
 	if not psy.socdep.is_neutral():
 		sq *= psy.socdep.sleep_mult(psy.k())  # dlouhá samota: mělčí spánek, horší usínání
+	if current_action.get("tags", []).has("sleep") and target != null and is_instance_valid(target) and world != null \
+			and world.has_method("territory_sleep_mult"):
+		sq *= float(world.territory_sleep_mult(self, target))  # cizí postel / jinde než ve své: spí se hůř
 	for k in rate:
 		var rv: float = float(rate[k]) * dm / 60.0 * (sq if k == "energy" else 1.0)
 		if oq != 1.0 and rv > 0.0 and k in ["fun", "comfort", "energy"]:
@@ -1593,6 +1641,8 @@ func _finish(interrupted: bool) -> void:
 	var hustle_act: Dictionary = current_action if bool(current_action.get("hustle", false)) or bool(current_action.get("hustle_exit", false)) else {}
 	# (a) Terapie: sezení (podíl doby venku), objednání, úkol, ukončení, říct doma – vyhodnotí TherapyHooks.
 	var therapy_act: Dictionary = current_action if bool(current_action.get("therapy", false)) else {}
+	# (b) Hospoda: piva, společnost, útrata, scény – vyhodnotí PubHooks po návratu.
+	var pub_act: Dictionary = current_action if bool(current_action.get("pub", false)) else {}
 	_interrupt_reason = ""
 	if away:
 		_come_back()
@@ -1744,6 +1794,8 @@ func _finish(interrupted: bool) -> void:
 		world.hustle_finished(self, hustle_act, career_frac, interrupted)
 	if not therapy_act.is_empty() and world != null and world.has_method("therapy_finished"):
 		world.therapy_finished(self, therapy_act, career_frac, interrupted)
+	if not pub_act.is_empty() and world != null and world.has_method("pub_finished"):
+		world.pub_finished(self, pub_act, career_frac, interrupted)
 	action_finished.emit(self, id, interrupted)
 
 
@@ -1928,6 +1980,15 @@ func _start_social(partner: Node3D) -> void:
 		return
 	if String(act.get("id", "")) == "come_out":
 		_start_come_out(partner, act)
+		return
+	if bool(act.get("chapter_echo", false)):
+		_start_echo(partner, act)
+		return
+	if bool(act.get("clinic_secret", false)):
+		_start_clinic_secret(partner, act)
+		return
+	if bool(act.get("clinic_tell", false)):
+		_start_clinic_tell(partner, act)
 		return
 	if String(act.get("id", "")) == "ask_out":
 		_start_ask_out(partner, act)
@@ -2179,6 +2240,9 @@ func _start_confide(partner: Node3D, act: Dictionary) -> void:
 		remember("Svěřil(a) jsem se a %s to odbyl%s" % [partner.sim_name, Grammar.past(partner.grammar)])
 		_social_positive = false
 		_on_rejection_cue("dismissed", partner)
+		# Naučené mlčení: příště se tomuhle člověku (a trochu i všem) svěřím hůř.
+		if world != null and world.has_method("silence_on_brushed"):
+			world.silence_on_brushed(self, partner, "")
 	else:
 		act["label"] = "Svěřuje se: " + partner.first_name()
 		partner_act["label"] = "Naslouchá: " + first_name()
@@ -2199,6 +2263,9 @@ func _start_confide(partner: Node3D, act: Dictionary) -> void:
 		emotions.impulse("confided", partner.sim_name)
 		partner.emotions.impulse("comforted_other", sim_name, 0.7)
 		_learn_connection(partner)
+		# Korektivní zkušenost: někdo vyslechl → naučené mlčení slábne (u toho, kdo dřív odbyl, i vůči němu).
+		if world != null and world.has_method("silence_on_heard"):
+			world.silence_on_heard(self, partner, "", 0.7)
 		remember("Svěřil(a) jsem se – %s mě vyslechl%s" % [partner.sim_name, Grammar.past(partner.grammar)])
 	_detail_dirty = true
 	partner._detail_dirty = true
@@ -2289,6 +2356,9 @@ func _start_apology(partner: Node3D, act: Dictionary) -> void:
 	last_apology["target"] = partner.sim_name
 	partner.ledger.receive_apology(sim_name, outcome, t)
 	ledger.apology_given(partner.sim_name, outcome, t)
+	# Omluva od toho, kdo odbyl, tlumí naučené mlčení vůči němu (přijatá víc, „uvidíme“ míň).
+	if outcome in ["accepted", "partial"] and world != null and world.has_method("silence_on_apology"):
+		world.silence_on_apology(partner, self, outcome)
 	match outcome:
 		"accepted":
 			partner.remember_social(self, "apology", 0.6)
@@ -3684,6 +3754,11 @@ func _build_detail() -> Dictionary:
 	var dp: Dictionary = chronicle.detail_payload()
 	if not dp.is_empty():
 		d["diary"] = dp
+	# (a) Vlastní místa: jen slova, jen vlastníkovi (moje postel, kdo mi do ní lezl).
+	var terl: String = String(world.territory_line(self)) if world != null and is_instance_valid(world) \
+		and world.has_method("territory_line") else ""
+	if terl != "":
+		d["territory"] = terl
 	# Sociální deprivace: jen slova, jen vlastníkovi (net_detail jde jen jemu); vypnutá témata = nic.
 	var iso: String = psy.socdep.private_line(psy.k(), grammar) if psy != null else ""
 	if iso != "":
@@ -3691,9 +3766,23 @@ func _build_detail() -> Dictionary:
 	return d
 
 
+## (a) Vlastní místa: váha předmětu pro AI (svůj ×1,2, cizí postel ×0,45 / kritická potřeba ≥ 0,85, ničí 1,0).
+func territory_object_weight(obj, critical: bool) -> float:
+	if world == null or not is_instance_valid(world) or not world.has_method("territory_weight"):
+		return 1.0
+	return float(world.territory_weight(self, obj, critical))
+
+
 ## Emotional modulation is bounded: desires change, never lose agency.
 func emotional_action_weight(action_id: String, tags: Array) -> float:
 	return emotions.action_weight(action_id, tags)
+
+
+## Naučené mlčení (LearnedSilence přes main): váha cíle pro „Svěřit se“ 0,15..1 (nikdy zákaz). Klient / bez dat 1,0.
+func silence_target_weight(other: Node3D, action_id: String) -> float:
+	if action_id != "confide" or world == null or not is_instance_valid(world) or not world.has_method("silence_target_weight"):
+		return 1.0
+	return float(world.silence_target_weight(self, other, ""))
 
 
 func emotional_target_weight(who: String, action_id: String) -> float:
@@ -3897,6 +3986,142 @@ func _start_come_out(partner: Node3D, act: Dictionary) -> void:
 		"complaint": "", "deescalated": false, "p": float(ev.get("p", {}).get("accept", 0.0)), "disclosure": true})
 	current_action = act
 	social_partner = partner
+	_begin_acting()
+
+
+## (g) Ozvěna kapitol (ChapterEchoHooks): nabídka rozhovoru o jizvě / rozhovor o vlastní jizvě. Výsledek rozhoduje
+## autorita hned (přijetí, kvalita naslouchání); veřejně jen obecný popisek a repliky, téma je v soukromých řádcích.
+func _start_echo(partner: Node3D, act: Dictionary) -> void:
+	var aid := String(act.get("id", ""))
+	var ev: Dictionary = world.echo_start(self, partner, aid) if world != null and world.has_method("echo_start") \
+		else {"outcome": "blocked", "block": "unknown"}
+	var outcome := String(ev.get("outcome", "blocked"))
+	if outcome == "blocked":
+		if by_player and world != null and world.has_method("echo_block_text"):
+			say(gendered(world.echo_block_text(String(ev.get("block", "")))))
+		act["label"] = "Chtěl(a) si promluvit: ".replace("(a)", Grammar.past(grammar)) + partner.first_name()
+		act["duration"] = 5.0
+		act["effects"] = {}
+		current_action = act
+		target = null
+		_begin_acting()
+		return
+	say(String(ev.get("opener", "")), partner)
+	var talking := outcome in ["talk", "brushed", "noted"] and not (aid == "offer_talk" and outcome == "noted")
+	# Kdo mluví: u talk_past jednající, u přijaté nabídky (offer_talk) ten druhý – nabízející poslouchá.
+	var listening := talking and aid == "offer_talk"
+	act["label"] = ("Naslouchá: " if listening else ("Mluví od srdce: " if talking else "Nabízí rozhovor: ")) + partner.first_name()
+	if not talking:
+		act["duration"] = 8.0
+		act["effects"] = {"social": 3.0}
+	elif outcome == "brushed":
+		act["duration"] = 12.0
+		act["effects"] = {"social": 2.0, "fun": -4.0}
+	var partner_act: Dictionary = act.duplicate(true)
+	partner_act["label"] = ("Mluví od srdce: " if listening else ("Naslouchá: " if talking else "Odpovídá: ")) + first_name()
+	partner_act["effects"] = {"social": 6.0 if talking else 2.0}
+	partner.join_social(self, partner_act)
+	partner.say(String(ev.get("reply", "")), self)
+	var warm := outcome in ["talk", "noted"]
+	_social_positive = warm
+	partner._social_positive = outcome != "brushed"
+	_detail_dirty = true
+	partner._detail_dirty = true
+	conversation.emit(self, partner, {"success": warm, "argued": false,
+		"outcome": "chat" if warm else "awkward", "avg_mood": (mood.value + partner.mood.value) * 0.5,
+		"complaint": "", "deescalated": false, "p": float(ev.get("p", 0.0)), "chapter_echo": true})
+	current_action = act
+	social_partner = partner
+	_begin_acting()
+
+
+## (c) Tajemství z čekárny (ClinicSecretHooks): před posluchačem `partner` vynést, koho jsem potkal(a) na poliklinice.
+## Oběť (sok) i celé vyhodnocení určuje autorita (main.clinic_secret_start). Nahlas jen neutrální repliky a popisek
+## „Šušká si“ – nic o klinice. Hra to ničím neodměňuje.
+func _start_clinic_secret(partner: Node3D, act: Dictionary) -> void:
+	var ev: Dictionary = world.clinic_secret_start(self, partner, String(act.get("id", ""))) \
+		if world != null and world.has_method("clinic_secret_start") else {"outcome": "blocked", "block": "unknown"}
+	var outcome := String(ev.get("outcome", "blocked"))
+	if outcome == "blocked":
+		if by_player and world != null and world.has_method("clinic_secret_block_text"):
+			say(gendered(world.clinic_secret_block_text(String(ev.get("block", "")))))
+		act["label"] = "Rozmýšlí si to: " + partner.first_name()
+		act["public_label"] = "Rozmýšlí si to"
+		act["duration"] = 5.0
+		act["effects"] = {}
+		current_action = act
+		target = null
+		_begin_acting()
+		return
+	say(String(ev.get("opener", "")))
+	act["label"] = "Šušká si s: " + partner.first_name()
+	act["public_label"] = "Šušká si s: " + partner.first_name()
+	var partner_act: Dictionary = act.duplicate(true)
+	partner_act["label"] = "Poslouchá: " + first_name()
+	partner_act["public_label"] = "Poslouchá: " + first_name()
+	partner_act["effects"] = {"social": 2.0}
+	partner.join_social(self, partner_act)
+	partner.say(String(ev.get("reply", "")))
+	_social_positive = outcome != "condemned"
+	partner._social_positive = false
+	_detail_dirty = true
+	partner._detail_dirty = true
+	current_action = act
+	social_partner = partner
+	_begin_acting()
+
+
+## (c) Říct oběti, kdo ji vynesl (ClinicSecretHooks.tell_start): `partner` = oběť. Tón volí hráč(ka); všechno ověřuje
+## a vyhodnocuje autorita (main.clinic_tell_start). Nahlas jen „někdo o tobě něco roznáší“ – nic o klinice.
+func _start_clinic_tell(partner: Node3D, act: Dictionary) -> void:
+	var ev: Dictionary = world.clinic_tell_start(self, partner, String(act.get("id", ""))) \
+		if world != null and world.has_method("clinic_tell_start") else {"outcome": "blocked", "block": "unknown"}
+	if String(ev.get("outcome", "blocked")) != "told":
+		if by_player and world != null and world.has_method("clinic_secret_block_text"):
+			say(gendered(world.clinic_secret_block_text(String(ev.get("block", "")))))
+		act["label"] = "Rozmýšlí si to: " + partner.first_name()
+		act["public_label"] = "Rozmýšlí si to"
+		act["duration"] = 5.0
+		act["effects"] = {}
+		current_action = act
+		target = null
+		_begin_acting()
+		return
+	say(String(ev.get("opener", "")))
+	act["label"] = "Mluví s: " + partner.first_name()
+	act["public_label"] = "Šušká si s: " + partner.first_name()
+	var partner_act: Dictionary = act.duplicate(true)
+	partner_act["label"] = "Poslouchá: " + first_name()
+	partner_act["public_label"] = "Poslouchá: " + first_name()
+	partner_act["effects"] = {"social": 1.0}
+	partner.join_social(self, partner_act)
+	partner.say(String(ev.get("reply", "")))
+	_social_positive = String(ev.get("tone", "")) != "cold"
+	partner._social_positive = String(ev.get("tone", "")) == "defend"
+	_detail_dirty = true
+	partner._detail_dirty = true
+	current_action = act
+	social_partner = partner
+	_begin_acting()
+
+
+## (c) Napsat oběti zprávou, kdo ji vynesl (16. 12. 2026, Grok #716/1): bez chůze a bez rozhovoru – adresát může být
+## pryč nebo spát (pak si to přečte po probuzení, ClinicSecretHooks.tick). Ověřuje a vyhodnocuje autorita.
+func _start_clinic_text(partner: Node3D, act: Dictionary) -> void:
+	var ev: Dictionary = world.clinic_tell_start(self, partner, String(act.get("id", ""))) \
+		if world != null and world.has_method("clinic_tell_start") else {"outcome": "blocked", "block": "unknown"}
+	if String(ev.get("outcome", "blocked")) != "told":
+		if by_player and world != null and world.has_method("clinic_secret_block_text"):
+			say(gendered(world.clinic_secret_block_text(String(ev.get("block", "")))))
+		act["label"] = "Rozmýšlí si to: " + partner.first_name()
+		act["public_label"] = "Rozmýšlí si to"
+		act["duration"] = 5.0
+	else:
+		act["label"] = "Píše zprávu: " + partner.first_name() + (" (zatím nečetl/a)" if bool(ev.get("queued", false)) else "")
+	act["effects"] = {}
+	current_action = act
+	target = null
+	_detail_dirty = true
 	_begin_acting()
 
 
@@ -4947,6 +5172,7 @@ const CHRONICLE_ACTIONS := {
 	"work_slack": ["V práci jsem se flákal(a).", "work_shift", ""],
 	"work_scheme": ["V práci jsem kul(a) pikle.", "work_conflict", ""],
 	"therapy_session": ["Byl(a) jsem na terapii.", "therapy_session", ""],
+	"crisis_center": ["Byl(a) jsem na krizovém centru.", "therapy_session", "mental_health"],
 	"hustle_cash_job": ["Dělal(a) jsem fušku načerno.", "hustle", ""],
 	"hustle_fence": ["Překupoval(a) jsem kradené věci.", "hustle", ""],
 	"hustle_shoplift": ["Kradl(a) jsem v obchodě.", "hustle", ""],

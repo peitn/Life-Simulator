@@ -123,6 +123,8 @@ keep their calibrated baseline unless they opt in with `cfg["careers"] = true`.
   vs. costs, unpaid sick days, warnings, unemployment) also feeds the household's single financial pressure
   through `CareerEconomy` – see [career-economy.md](career-economy.md). Stress already lowers shift capacity, so no
   extra psyche → work effect was added.
+* The way back after a dismissal or a long gap (gap in the CV, references, lying in the interview, trial period,
+  comeback) is in [career-comeback.md](career-comeback.md) (15 December 2026).
 * Workplaces are abstract (no 3D workplace scene); NPC colleagues exist only inside the career module.
 * Private career lines are visible offline and to the host, not yet to remote clients (same as rivalry).
 * Illegal side income (K2) is a separate system, see [grey-economy.md](grey-economy.md). A criminal record lowers the job-search chance (`record_penalty`, 7 percentage points per record, at most 20), and a gig on a workday instead of a shift counts as an absence.

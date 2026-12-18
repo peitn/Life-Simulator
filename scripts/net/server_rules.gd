@@ -38,10 +38,12 @@ const TIER_SOFT := 1
 const TIER_HARSH := 2
 
 ## Mírné: nepříjemné, ale jde o vyjádření (výčitka, mlčení, vyříkat si drby, konfrontace kvůli nevěře).
-const SOFT_ACTIONS := ["reproach", "stonewalling", "confront_gossip", "confront_cheating"]
+## „Říct oběti s odstupem“ (tell_victim_cold) je mírná – nese to i chlad posluchače vůči oběti.
+const SOFT_ACTIONS := ["reproach", "stonewalling", "confront_gossip", "confront_cheating", "tell_victim_cold"]
 ## Tvrdé: zraňování a manipulace (urážka, vyvolávání viny, přehazování viny, citové vydírání),
-## pomluva (posuzuje se podle OBĚTI – soka, ne posluchače) a vyražení dveří, za kterými je postava.
-const HARSH_ACTIONS := ["insult", "guilt_trip", "blame_shift", "emotional_blackmail", "slander_rival", "force_door"]
+## pomluva (posuzuje se podle OBĚTI – soka, ne posluchače), vynesení tajemství z polikliniky (taky podle oběti)
+## a vyražení dveří, za kterými je postava.
+const HARSH_ACTIONS := ["insult", "guilt_trip", "blame_shift", "emotional_blackmail", "slander_rival", "force_door", "out_clinic"]
 ## Vždy povolené: odchod ze vztahu, smír a odvolání souhlasu nikdy neblokuje nastavení druhého.
 const ALWAYS_ALLOWED := ["break_up", "clear_air", "apologize", "bury_hatchet", "intimacy_withdraw", "deny_gossip"]
 

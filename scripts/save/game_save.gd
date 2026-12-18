@@ -1,6 +1,13 @@
 extends RefCounted
 ## Offline save-game persistence. Never exposes private CharacterData to multiplayer.
 ## Binary Variant format disallows encoded Objects; checksum and bounded file sizes.
+const TerritoryS := preload("res://scripts/sim/territory.gd")
+const ChapterEchoS := preload("res://scripts/sim/chapter_echo.gd")
+const ClinicSecretS := preload("res://scripts/sim/clinic_secret.gd")
+const LearnedSilenceS := preload("res://scripts/sim/learned_silence.gd")
+const CareerComebackS := preload("res://scripts/sim/career_comeback.gd")
+const PubS := preload("res://scripts/sim/pub.gd")
+const PubRegularsS := preload("res://scripts/sim/pub_regulars.gd")
 const CharacterValidator := preload("res://scripts/character/character_validator.gd")
 const HouseholdDynamics := preload("res://scripts/sim/household_dynamics.gd")
 const EconomyBridge := preload("res://scripts/sim/economy_bridge.gd")
@@ -159,7 +166,15 @@ static func capture(world: Node, allow_authority: bool = false, max_sims: int = 
 		"medication": d.medication.to_dict() if d.get("medication") != null else {},
 		"privacy": d.privacy.to_dict() if d.get("privacy") != null else {},
 		"disclosure": d.disclosure.to_dict() if d.get("disclosure") != null else {},
-		"seen": d.seen.to_dict() if d.get("seen") != null else {}
+		"seen": d.seen.to_dict() if d.get("seen") != null else {},
+		"territory": d.territory.to_dict() if d.get("territory") != null else {},
+		"clinic": d.clinic.to_dict() if d.get("clinic") != null else {},
+		"chapter_echo": d.chapter_echo.to_dict() if d.get("chapter_echo") != null else {},
+		"clinic_secret": d.clinic_secret.to_dict() if d.get("clinic_secret") != null else {},
+		"learned_silence": d.silence.to_dict() if d.get("silence") != null else {},
+		"career_comeback": d.career_comeback.to_dict() if d.get("career_comeback") != null else {},
+		"pub": d.pub.to_dict() if d.get("pub") != null else {},
+		"pub_regulars": d.pub_regulars.to_dict() if d.get("pub_regulars") != null else {}
 	}
 	var data := {
 		"version": VERSION,
@@ -294,6 +309,34 @@ static func validate_data(data: Variant, world: Node = null, max_sims: int = MAX
 		return {"ok": false, "reason": "bad_environment"}
 	if objs.size() > 256:
 		return {"ok": false, "reason": "bad_environment"}
+	# (a) Vlastní místa: sekce je volitelná (starší save), ale když je neprázdná, musí projít přísnou kontrolou.
+	var terr_d = data["dynamics"].get("territory", {})
+	if not (typeof(terr_d) == TYPE_DICTIONARY and (terr_d as Dictionary).is_empty()) and TerritoryS.validate_snapshot(terr_d) != "":
+		return {"ok": false, "reason": "bad_territory"}
+	# (g) Ozvěna kapitol: volitelná sekce (starší save), neprázdná musí projít přísnou kontrolou.
+	var echo_d = data["dynamics"].get("chapter_echo", {})
+	if not (typeof(echo_d) == TYPE_DICTIONARY and (echo_d as Dictionary).is_empty()) and ChapterEchoS.validate_snapshot(echo_d) != "":
+		return {"ok": false, "reason": "bad_chapter_echo"}
+	# (c) Tajemství z čekárny: volitelná sekce (starší save), neprázdná musí projít přísnou kontrolou.
+	var cs_d = data["dynamics"].get("clinic_secret", {})
+	if not (typeof(cs_d) == TYPE_DICTIONARY and (cs_d as Dictionary).is_empty()) and ClinicSecretS.validate_snapshot(cs_d) != "":
+		return {"ok": false, "reason": "bad_clinic_secret"}
+	# (g) Naučené mlčení: volitelná sekce (starší save), neprázdná musí projít přísnou kontrolou.
+	var ls_d = data["dynamics"].get("learned_silence", {})
+	if not (typeof(ls_d) == TYPE_DICTIONARY and (ls_d as Dictionary).is_empty()) and LearnedSilenceS.validate_snapshot(ls_d) != "":
+		return {"ok": false, "reason": "bad_learned_silence"}
+	# (g) Comeback v kariéře: volitelná sekce (starší save), neprázdná musí projít přísnou kontrolou.
+	var cc_d = data["dynamics"].get("career_comeback", {})
+	if not (typeof(cc_d) == TYPE_DICTIONARY and (cc_d as Dictionary).is_empty()) and CareerComebackS.validate_snapshot(cc_d) != "":
+		return {"ok": false, "reason": "bad_career_comeback"}
+	# (b) Hospoda U Viaduktu: volitelná sekce (starší save), neprázdná musí projít přísnou kontrolou.
+	var pub_d = data["dynamics"].get("pub", {})
+	if not (typeof(pub_d) == TYPE_DICTIONARY and (pub_d as Dictionary).is_empty()) and PubS.validate_snapshot(pub_d) != "":
+		return {"ok": false, "reason": "bad_pub"}
+	# Štamgasti U Viaduktu (17. 12. večer): volitelná sekce (starší save), neprázdná musí projít přísnou kontrolou.
+	var regs_d = data["dynamics"].get("pub_regulars", {})
+	if not (typeof(regs_d) == TYPE_DICTIONARY and (regs_d as Dictionary).is_empty()) and PubRegularsS.validate_snapshot(regs_d) != "":
+		return {"ok": false, "reason": "bad_pub_regulars"}
 	for item in sims:
 		var state: Dictionary = item["state"]
 		if not _valid_ref(state.get("target", {}), nodes, objs.size()) or not _valid_ref(state.get("social_partner", {}), nodes, objs.size()):
@@ -505,6 +548,32 @@ static func apply(world: Node, data: Variant, allow_authority: bool = false, max
 	# nikdo nemaskuje; neplatný/budoucí snímek se zahodí).
 	if world.dynamics.get("seen") != null:
 		world.dynamics.seen.from_dict(dy.get("seen", {}))
+	# Vlastní místa a zvyky ((a) 12. 12. večer; starší save bez sekce → zvyky se vytvoří znovu používáním;
+	# neplatný/budoucí snímek se zahodí).
+	if world.dynamics.get("territory") != null:
+		world.dynamics.territory.from_dict(dy.get("territory", {}))
+	# Poliklinika ((b) 13. 12. 2026; starší save bez sekce → nikdo se na klinice nepotkal, bez doporučení;
+	# neplatný/budoucí snímek se zahodí).
+	if world.dynamics.get("clinic") != null:
+		world.dynamics.clinic.from_dict(dy.get("clinic", {}))
+	# Ozvěna kapitol ((g) 13. 12. večer; starší save bez sekce → žádné jizvy k rozhovoru, pověst z drbů zůstává).
+	if world.dynamics.get("chapter_echo") != null:
+		world.dynamics.chapter_echo.from_dict(dy.get("chapter_echo", {}))
+	# Tajemství z čekárny ((c) 14. 12.; starší save bez sekce → nikdo nic nevynesl).
+	if world.dynamics.get("clinic_secret") != null:
+		world.dynamics.clinic_secret.from_dict(dy.get("clinic_secret", {}))
+	# Naučené mlčení ((g) 14. 12. večer; starší save bez sekce → nikdo se mlčet nenaučil).
+	if world.dynamics.get("silence") != null:
+		world.dynamics.silence.from_dict(dy.get("learned_silence", {}))
+	# Comeback v kariéře ((g) 15. 12. večer; starší save bez sekce → nikdo nemá zádrhel ani zkušební dobu).
+	if world.dynamics.get("career_comeback") != null:
+		world.dynamics.career_comeback.from_dict(dy.get("career_comeback", {}))
+	# Hospoda U Viaduktu (16. 12.; starší save bez sekce → nikdo tam nikdy nebyl).
+	if world.dynamics.get("pub") != null:
+		world.dynamics.pub.from_dict(dy.get("pub", {}))
+	# Štamgasti (17. 12. večer; starší save bez sekce → nikoho neznají, seed se odvodí znovu ze jmen).
+	if world.dynamics.get("pub_regulars") != null:
+		world.dynamics.pub_regulars.from_dict(dy.get("pub_regulars", {}))
 	world.clock.total_minutes = float(data["clock"]["total_minutes"])
 	world.clock._last_hour = world.clock.get_hour()
 	world.clock._last_day = world.clock.get_day()

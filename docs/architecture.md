@@ -78,6 +78,11 @@ identity.
   colour the next chat, shared moments, life events and neglect of positive relationships. Randomness goes
   through each character's RNG, so runs are deterministic per seed. It listens to the new
   `SimAgent.conversation` signal for household statistics. See [relationships.md](relationships.md).
+  Since 12 Dec 2026 it also owns `territory` (`territory.gd` + `territory_hooks.gd`): habits on beds and sofa
+  spots, emergent ownership, and the "my bed" friction topic. See [territory.md](territory.md).
+  Since 13 Dec 2026 it also owns `clinic` (`clinic.gd` + `clinic_hooks.gd`): the polyclinic as a shared off-lot
+  place (presence per wing, waiting-room encounters, the 24/7 crisis centre and referrals). `TherapyHooks` delegates
+  the `crisis_center` action and reports arrivals/departures for therapy and psychiatrist visits. See [clinic.md](clinic.md).
 - **`fccs_oracle.gd`** is a headless-only **experiment**, enabled with `--test N --fccs`. It uses an
   external FCCS cognitive model as an optional modulator of the conversation outcome. Since run 15 the
   frictions, balancing and mood effects it once prototyped live in the game itself; it is off in the game.
@@ -89,7 +94,11 @@ identity.
   else is still primitives.
 - **`DayNight`** handles the sun, moon, sky, morning fog and interior lighting (Forward+ with SDFGI, SSAO,
   SSIL, volumetric fog and AgX tonemapping).
-- **`CameraRig`** is a life-sim orbit camera (orbit, zoom, pan with WASD or arrow keys).
+- **`CameraRig`** is a life-sim orbit camera (orbit, zoom, pan with WASD or arrow keys). Since 11 Dec 2026 it
+  accepts presentation-only motion parameters from `PsycheCinema` (`set_psyche_motion`): view lag, pan/zoom speed,
+  pitch and FOV offsets, a small hand-held shake and horizon sway. With neutral parameters it behaves exactly as before.
+- **`PsycheCinema`** (`scripts/world/psyche_cinema.gd`) is a pure function from the owner's private mind detail and
+  the player's settings to film-pass and camera parameters (see [mental-health.md](mental-health.md#cinematic-perception-psychecinema-11-december-2026)).
 - **`PsycheFX`** shows what anxiety feels like (vignette, desaturation, blurred edges, heartbeat pulse) and
   what depression looks like (a grey, darker world). It applies only to the character whose private state
   the player can see, and it respects the distortion settings.

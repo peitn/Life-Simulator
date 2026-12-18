@@ -48,6 +48,7 @@ var _moodlet_label: Label
 var _rel_label: Label
 var _mem_label: Label
 ## (g) Deník a kapitoly života vlastní postavy (soukromé; LifeChronicle.detail_payload v net_detail).
+const TerritoryH := preload("res://scripts/sim/territory.gd")
 const LifeChronicleH := preload("res://scripts/sim/life_chronicle.gd")
 var _diary_label: Label
 var _diary_button: Button
@@ -763,6 +764,31 @@ func _rebuild_commands(sim) -> void:
 		if main.has_method("disclosure_command_block") and (not main._gossip_authority() \
 				or main.disclosure_command_block(sim, other, "come_out") in ["", "busy"]):
 			_add_cmd("Říct, kdo jsem: " + other.sim_name, ["come_out", String(other.name)])
+		# Ozvěna kapitol: offline/host jen když je o čem mluvit; klientovi v MP rozhodne server.
+		var echo_auth: bool = main.has_method("echo_command_block") and main._gossip_authority()
+		if not echo_auth or main.echo_command_block(sim, other, "talk_past") in ["", "busy"]:
+			_add_cmd("Promluvit si o tom, co se stalo: " + other.sim_name, ["talk_past", String(other.name)])
+		if not echo_auth or main.echo_command_block(sim, other, "offer_talk") in ["", "busy"]:
+			_add_cmd("Nabídnout rozhovor: " + other.sim_name, ["offer_talk", String(other.name)])
+		# Tajemství z čekárny: offline/host jen když je koho vynést (sok potkaný na poliklinice); klientovi rozhodne server.
+		var cs_auth: bool = main.has_method("clinic_secret_command_block") and main._gossip_authority()
+		if _cmd_allowed(ActionLibrary.get_action("out_clinic"), gs) and (not cs_auth \
+				or main.clinic_secret_command_block(sim, other, "out_clinic") in ["", "busy", "not_now"]):
+			_add_cmd("Vynést sokovo tajemství z polikliniky – před: " + other.sim_name, ["out_clinic", String(other.name)])
+		# Říct oběti, kdo ji vynesl: offline/host jen když to postava od někoho slyšela a ještě to neřekla; klientovi
+		# rozhodne server (tam se nabízí jen věcná varianta, ať seznam nezahltí).
+		if _cmd_allowed(ActionLibrary.get_action("tell_victim_neutral"), gs):
+			if cs_auth and main.has_method("clinic_tell_command_block"):
+				if main.clinic_tell_command_block(sim, other, "tell_victim_neutral") in ["", "busy"]:
+					_add_cmd("Říct jí/mu, kdo vynáší, kam chodí – zastat se: " + other.sim_name, ["tell_victim_defend", String(other.name)])
+					_add_cmd("Říct jí/mu, kdo vynáší, kam chodí – věcně: " + other.sim_name, ["tell_victim_neutral", String(other.name)])
+					_add_cmd("Říct jí/mu, kdo vynáší, kam chodí – s odstupem (pozná, že si myslíš své; vztah ochladne): " + other.sim_name, ["tell_victim_cold", String(other.name)])
+				# Zprávou: i když ten člověk není doma nebo spí (přečte si to po probuzení).
+				if main.clinic_tell_command_block(sim, other, "tell_victim_text") == "":
+					_add_cmd("Napsat jí/mu zprávou, kdo vynáší, kam chodí (i na dálku): " + other.sim_name, ["tell_victim_text", String(other.name)])
+			elif not cs_auth:
+				_add_cmd("Říct jí/mu, kdo vynáší, kam chodí: " + other.sim_name, ["tell_victim_neutral", String(other.name)])
+				_add_cmd("Napsat jí/mu zprávou, kdo vynáší, kam chodí: " + other.sim_name, ["tell_victim_text", String(other.name)])
 		# Vyříkat si to: offline/host jen při dusnu či studené válce; klientovi v MP rozhodne server.
 		if not main.has_method("cold_war_stage") or not main._gossip_authority() or main.cold_war_stage(sim, other) > 0:
 			_add_cmd("Vyříkat si to: " + other.sim_name, ["clear_air", String(other.name)])
@@ -816,6 +842,10 @@ func _rebuild_commands(sim) -> void:
 			# Šedá ekonomika (K2): kšefty jen v otevírací době, přiznání / slib jen když dávají smysl; klientovi rozhodne server.
 			if (bool(a.get("hustle", false)) or bool(a.get("hustle_exit", false))) and main.has_method("hustle_command_block") \
 					and main._gossip_authority() and main.hustle_command_block(sim, String(a["id"])) != "":
+				continue
+			# (b) Hospoda: jen když je otevřeno, bez zákazu a s penězi / útratou; klientovi rozhodne server.
+			if bool(a.get("pub", false)) and main.has_method("pub_command_block") and main._gossip_authority() \
+					and main.pub_command_block(sim, String(a["id"])) != "":
 				continue
 			# (a) Terapie: objednat / jít na sezení / úkol jen když dávají smysl; klientovi rozhodne server.
 			if bool(a.get("therapy", false)) and main.has_method("therapy_command_block") and main._gossip_authority() \
@@ -1052,6 +1082,10 @@ func _process(delta: float) -> void:
 	var iso = info.get("isolation", "")
 	if typeof(iso) == TYPE_STRING and String(iso) != "":
 		_mind_label.text += "\n" + String(iso).left(400)
+	# (a) Vlastní místa: soukromá slova jen vlastníkovi; ze sítě jen String s délkou, bez řídicích znaků.
+	var terl = info.get("territory", "")
+	if typeof(terl) == TYPE_STRING and String(terl) != "":
+		_mind_label.text += "\n" + TerritoryH._clean(String(terl))
 	_render_thoughts(mind)
 	if _emotion_button.visible:
 		_render_emotion_details(info)
