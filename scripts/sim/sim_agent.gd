@@ -147,6 +147,11 @@ const OutfitSituation := preload("res://scripts/sim/outfit_situation.gd")
 const IdentitySpeech := preload("res://scripts/character/identity_speech.gd")
 const AspirationGoals := preload("res://scripts/sim/aspiration_goals.gd")
 var outfit = OutfitSituation.new()
+## (a) Tělo podle života (BodyDrift): soukromý stav jen na autoritě; veřejně jen kvantovaný posun net_body.
+const BodyDrift := preload("res://scripts/sim/body_drift.gd")
+var body_drift = BodyDrift.new()
+## Veřejný vizuální posun stavby (promile: x svaly, y tuk; BodyDrift.public_offset). Replikuje se všem.
+var net_body := Vector2i.ZERO
 ## Veřejná kategorie aktivního oblečení (replikuje se všem; klient ji ověří proti schématu).
 var net_outfit := ""
 ## C7c: křestní jméno a přezdívka z CharacterData.identity – first_name() už nedělí sim_name podle mezer
@@ -406,6 +411,7 @@ func _ready() -> void:
 	visual = SimVisual.new()
 	visual.configure(body_color, female)
 	_outfit_init()
+	_body_apply()
 	if given_name == "" and typeof(look.get("identity")) == TYPE_DICTIONARY:
 		_apply_identity_names(look["identity"])
 	if not look.is_empty():
@@ -413,6 +419,9 @@ func _ready() -> void:
 	add_child(visual)
 	_clock.time_advanced.connect(sim_tick)
 	_clock.day_changed.connect(_on_day_changed)
+	var gs_bd := get_node_or_null("/root/GameSettings")
+	if gs_bd != null and gs_bd.has_signal("changed"):
+		gs_bd.changed.connect(_on_body_setting_changed)
 	think_cooldown = rng.randf_range(0.0, 3.0)
 	for c in Traits.cravings(trait_profile):
 		last_tag_time[c[0]] = _clock.total_minutes - rng.randf_range(0.0, float(c[1]) * 42.0)
@@ -423,6 +432,7 @@ func _ready() -> void:
 
 func _on_day_changed(_day: int) -> void:
 	mental.new_day()
+	_body_day()
 	_aspiration_day(_day)
 	var closed: Array = chronicle.new_day(_day)
 	# (g) Ozvěna kapitol: uzavřená kapitola se vrací ve světě (jizvy, rozhovory, pověst) – jen autorita.
@@ -486,6 +496,10 @@ func sim_tick(dm: float) -> void:
 		suppress["energy"] = float(suppress["energy"]) * psy.voice.energy_drain_mult()
 	if psy.eating.food_anxiety > 0.0:
 		suppress["energy"] = float(suppress["energy"]) * psy.eating.energy_mult()
+	# (a) Kondice z dlouhodobého pohybu: menší únava (BodyDrift; vypnuto = beze změny).
+	if body_drift.fitness > 0.0 and body_change_enabled():
+		suppress["energy"] = float(suppress["energy"]) * body_drift.energy_mult()
+	body_drift.note_minute(dm, float(mental.stress), _is_sleeping())
 	needs.tick(dm, suppress)
 	mood.tick(dm)
 	sensory.tick(dm)
@@ -1536,7 +1550,10 @@ func _act(dm: float) -> void:
 			dv *= mental.dep.fun_mult()  # anhedonie: totéž baví méně
 		if oq != 1.0 and dv > 0.0 and k in ["fun", "comfort", "energy"]:
 			dv *= oq
+		if k == "hunger" and dv > 0.0:
+			body_drift.note_intake(dv, float(needs.values["hunger"]), action_elapsed <= dm + 0.0001)  # (a) jídlo bez hladu → BodyDrift
 		needs.add(k, dv)
+	body_drift.note_activity(String(current_action.get("id", "")), current_action.get("tags", []), dm)
 	var rate: Dictionary = current_action.get("rate", {})
 	var sq: float = mental.sleep_quality() if current_action.get("tags", []).has("sleep") else 1.0
 	if sq != 1.0 and not psy.mood.is_empty():
@@ -3754,6 +3771,10 @@ func _build_detail() -> Dictionary:
 	var dp: Dictionary = chronicle.detail_payload()
 	if not dp.is_empty():
 		d["diary"] = dp
+	# (a) Tělo podle života: jen kondice slovy, bez čísel a bez hodnocení postavy; jen vlastníkovi.
+	var bl: String = body_drift.private_line() if body_change_enabled() else ""
+	if bl != "":
+		d["body"] = bl
 	# (a) Vlastní místa: jen slova, jen vlastníkovi (moje postel, kdo mi do ní lezl).
 	var terl: String = String(world.territory_line(self)) if world != null and is_instance_valid(world) \
 		and world.has_method("territory_line") else ""
@@ -5098,6 +5119,44 @@ func restore_outfit(d: Variant) -> bool:
 		outfit = OutfitSituation.new()
 		outfit.ensure(OutfitSituation.base_from_look(look))
 	_outfit_apply()
+	return ok
+
+# ---------------------------------------------------------------- (a) Tělo podle života (BodyDrift)
+
+## Nastavení „Tělo se mění podle života“ – simulace, platí nastavení autority (offline / server).
+func body_change_enabled() -> bool:
+	var gs := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
+	return gs == null or bool(gs.get_value("body_change"))
+
+
+## Konec dne: BodyDrift vyhodnotí den (pohyb, jídlo bez hladu, alkohol, spánek, stres) a posune stavbu.
+func _body_day() -> void:
+	var b: Variant = look.get("body", {})
+	var age: float = float((b as Dictionary).get("age", 30)) if typeof(b) == TYPE_DICTIONARY else 30.0
+	var alcohol: int = psy.subs.uses_today("alcohol", now()) if psy != null and psy.subs != null else 0
+	body_drift.end_day({"enabled": body_change_enabled(), "age": age, "alcohol": alcohol,
+		"eating_guard": psy != null and psy.eating != null and psy.eating.active()})
+	_body_apply()
+
+
+## Promítne veřejný posun do replikované vlastnosti a vizuálu. Vypnuté nastavení = postava jako z editoru.
+func _body_apply() -> void:
+	net_body = body_drift.public_offset() if body_change_enabled() else Vector2i.ZERO
+	if visual != null and is_instance_valid(visual) and visual.has_method("set_body_offset"):
+		visual.set_body_offset(net_body)
+	_detail_dirty = true
+
+
+## Přepnutí „Tělo se mění podle života“ se projeví hned (vizuál i net_body), ne až další den.
+func _on_body_setting_changed(key: String) -> void:
+	if key == "body_change":
+		_body_apply()
+
+
+## Obnova ze savu (strict); vadná data nebo starší save → výchozí stavba (posun 0).
+func restore_body(d: Variant) -> bool:
+	var ok: bool = body_drift.from_dict(d)
+	_body_apply()
 	return ok
 
 # ---------------------------------------------------------------- C7c: identita v řeči a aspirace

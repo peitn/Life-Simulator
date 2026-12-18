@@ -101,6 +101,9 @@ const DEFAULTS := {
 	"crowd_detail": 1,
 	## Adaptivní hudba „Tíha“ podle tlaku domácnosti (dluhy, hádky, skleslost). Jen prezentace tohoto hráče.
 	"adaptive_music": true,
+	## (a) Tělo se mění podle života (BodyDrift): pohyb, jídlo bez hladu, alkohol, spánek, stres. Simulace –
+	## v multiplayeru platí nastavení serveru. Vypnuto = postavy vypadají přesně jako z editoru.
+	"body_change": true,
 	## C6a: měřítko písma a ovládacích prvků editoru postavy (0,8–1,6 po 0,1). Jen prezentace tohoto hráče.
 	"ui_scale": 1.0,
 	## C6a: editor postavy v režimu Pokročilé (jemné ladění). Jen zobrazení, data postavy se nemění.

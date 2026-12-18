@@ -923,3 +923,20 @@ with voucher consequences, MP mitigation, save/load, `GameSave` rejects a forged
 - `tests/test_pub_v11.tscn` (17 Dec 2026): pub v1.1 – snapshot v2 migration, soft-drink streak, drinking-gossip cap, forced leave at closing time (no scene, drunk share paid), short visits paid, leaving early, public ban line without amount, cash vs tab effects. 64 checks.
 
 - `tests/test_pub_regulars.tscn` (17 Dec 2026, 102 checks): pub regulars from other households – cast (all adults), deterministic presence and its distribution vs. schedule (±15 % over 700 days), after-midnight evenings, NPC bans, bonds/partner choice/personality fit, Mirek's loans (ask rules, rent-first refusal, repayment or 21-day write-off through the lot budget, ~3 of 4 repaid), Vlasta's district talk (TTL, cap, dedupe, silence about friends, owner never sees it, topics off), Tonda (argument with bans, never with topics off, round goodwill), Jarka at the table (no mocking, support), Radek's choice and story, AI pull, privacy of HUD lines, strict snapshot with 300-mutation fuzz, GameSave round trip and rejection, two-world determinism, timing. `tests/test_pub_v11.tscn` disables the regulars (`active = false`) to isolate v1.1 mechanics.
+- `tests/test_light_fixture_assets.tscn` (18 Dec 2026, 116 checks): Blender light fixtures – GLB files and manifest
+  (MD5, size, source), catalog references, import through `AssetLibrary` (`<model>`, `<model>_glow`, `LightSocket`),
+  height = catalog, floor contact, whole model inside the footprint, triangle budget 3,000, Godot winding, PBR
+  prefixes, the right glowing part per lamp kind; `LotFurnisher` with the model (no primitives, light in the socket,
+  colour/range/energy/shadows/`lamp_on` identical to the procedural lamp, per-instance emissive copies, glow without
+  shadow), fallback (library disabled, failed load, model without conventions), `DayNight` dimming of bulb and shade,
+  cache and build time for 40 lamps.
+- `tests/test_venue_props.tscn` (18 Dec 2026, 68 checks): clinic and pub props from `venue_props.py` – files =
+  manifest, sizes in metres, floor contact, centred origin, budgets, winding, material prefixes, transparent mug
+  glass, orientation (customer side +Z, taps / monitor / backrests at −Z) and that the catalog does not use them yet.
+
+## test_body_drift (18 Dec 2026)
+`res://tests/test_body_drift.tscn` – 62 checks: training vs. sedentary life, age, saturation, detraining, a year of
+sedentary life without runaway, comfort eating/alcohol/sleep/stress, starving gives the same body as normal eating,
+eating-distress guard, private line without numbers or body judgements, snapshot round trip + 400× fuzz, public offset
+quantisation and clamping, offset → body blend shape weights, a real 14-day world (treadmill vs. none), save/load
+including a corrupted body state, instant switch-off, multiplayer puppet clamping.

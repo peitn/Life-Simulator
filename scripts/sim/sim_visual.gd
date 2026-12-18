@@ -76,6 +76,10 @@ var look_params := {}
 ## Jen pohled – snapshot ani data postavy se nemění; apply_look() ji použije i při živé úpravě vzhledu.
 var outfit_override := ""
 var _last_snap: Dictionary = {}
+## (a) Tělo podle života: veřejný posun stavby (promile svaly/tuk, BodyDrift.public_offset). Jen pohled – snapshot
+## ani data postavy se nemění; apply_look() ho použije i při živé úpravě vzhledu.
+const BodyDriftV := preload("res://scripts/sim/body_drift.gd")
+var body_offset := Vector2i.ZERO
 
 var _body_pivot: Node3D
 var _gem: MeshInstance3D
@@ -514,7 +518,7 @@ func apply_look(snap: Dictionary) -> void:
 	if prior_anatomy != "off":
 		set_anatomy_view("off")
 	_last_snap = snap
-	look_params = AppearanceResolver.resolve(with_outfit(snap, outfit_override))
+	look_params = AppearanceResolver.resolve(BodyDriftV.with_body(with_outfit(snap, outfit_override), body_offset))
 	skin_color = look_params["skin"]
 	hair_color = look_params["hair"]
 	body_color = look_params["top"]
@@ -2107,6 +2111,17 @@ func set_outfit(cat: String) -> bool:
 	if cat == outfit_override:
 		return false
 	outfit_override = cat
+	if not _last_snap.is_empty():
+		apply_look(_last_snap)
+	return true
+
+
+## (a) Tělo podle života: nový posun stavby (ořezaný na meze BodyDrift). true = změnil se a vzhled se přepočítal.
+func set_body_offset(off: Vector2i) -> bool:
+	var o := BodyDriftV.clamp_public(off)
+	if o == body_offset:
+		return false
+	body_offset = o
 	if not _last_snap.is_empty():
 		apply_look(_last_snap)
 	return true

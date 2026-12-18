@@ -395,3 +395,6 @@ No license has been chosen yet. Until one is added, all rights are reserved by t
 - 7 Dec 2026 (morning): server rules in the Settings panel – a "Server and players" section (offline / hosting / client), the server's rules and the differences against your own settings, a locked server cap on clients, and your confirmed protection level from the server including the countdown after your own attack (`tests/test_settings_server_rules` 78/78).
 - 9 Dec 2026 (morning): floors and wall finishes B5d – per-room floors and wall finishes, reflectance-aware lighting, damp and mould in wet rooms, LotGrid v5 (`tests/test_surface_finish.tscn` 117/117).
 - 7 Dec 2026 (evening): artificial light B5c – lamps with lumens, watts and colour temperature (bare bulb, table lamp, floor lamp, cool LED), lit only in occupied rooms after dusk, a power cut from unpaid energy darkens the house, mild evening moodlets, lamp running cost on the energy bill, server-driven lamp state in multiplayer; indoor items can now be placed in self-built rooms (`tests/test_room_lighting.tscn` 94/94).
+
+- **Body drift (18 Dec 2026):** a character's muscle and body fat change slowly with how they live, on top of the
+  creator build; can be switched off in Settings. See `docs/body-drift.md`; test `tests/test_body_drift.tscn`.

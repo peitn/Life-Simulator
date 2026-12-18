@@ -254,6 +254,7 @@ Character creation is the priority again until it is finished. Remaining runs, e
 - ✅ **B5b rooms and daylight** (5 Dec 2026): `LotGrid.rooms_layout` (all doors closed, windows to the outside or a neighbouring room), daylight factor × sun, wall-aware appeal, *daylight* / *a whole day in the dark* moodlets with a small effect on depressive burden (capped by content settings), crowding, room info in buy mode (`scripts/world/room_atmosphere.gd`, `tests/test_room_atmosphere.tscn`). Next in B5: floors and wallpapers, lamps as artificial light.
 - ✅ **B5c artificial light** (7 Dec 2026): bought lamps with lumens, watts and colour temperature; illuminance per room; lamps switch on in occupied rooms at dusk; a power cut darkens the whole house; mild evening moodlets (dark evening, no power, bare bulb, cosy warm light); running cost on the energy bill; server-driven lamp state replicated to clients; built rooms count as indoors for indoor items (`tests/test_room_lighting.tscn` 94/94). Next in (b): floors and wallpaper, ceiling fittings, light switches / forgotten lights.
 - ✅ **B5d floors and wall finishes** (9 Dec 2026): five floors and six wall finishes bought per region (LotGrid v5 with anchors, newest wins on merge), price per m² computed by the server, flat appeal per room, wall reflectance changes lamp and daylight levels, damp and mould in wet rooms (strip for free or replace), procedural PBR textures, cutaway-aware wall overlays, buy-mode tool (`tests/test_surface_finish.tscn` 117/117). Next in (b): ceiling fittings and light switches, a cleaning action, footstep noise by floor, Blender light fittings.
+- ✅ **B5 light fixtures from Blender** (18 Dec 2026): the four catalog lamps as GLB models (bare bulb on a stand, ceramic table lamp, floor lamp with a linen shade, LED uplighter; 1.8–2.3 k triangles, real sizes) with per-lamp emissive bulb/shade/diffuser and the light in the model's `LightSocket`; procedural fallback; lighting rules unchanged. Plus reusable clinic and pub props (not placed yet). `test_light_fixture_assets` 116/116, `test_venue_props` 68/68.
 - ✅ **B5a wall cutaway**: walls between the camera and the selected character (or the camera's focus point)
   drop to 0.5 m; modes *Cut near character* / *Lowered* / *Full* (key C, Settings). Client-side presentation
   only. All house walls are now full height. Open: render inspection, cutting long walls per segment.
@@ -386,3 +387,9 @@ Character creation is the priority again until it is finished. Remaining runs, e
 - 17 Dec 2026: pub v1.1 (closing time, paid short visits, soft-drink streak relief, drinking-gossip cap, public ban line, snapshot v2).
 
 - 17 Dec 2026 (evening): (d)/(c) pub regulars – six named people from other households of Podviaduktí with schedules, bonds, loans, district talk and rivalry (see [pub-regulars.md](pub-regulars.md)). Next: pub interior and 3D regulars when Blender is available; body composition driven by long-term behaviour (review Grok #728/2); regulars outside the pub.
+
+### 18 Dec 2026 — (a) Body drift ✅
+- Muscle and body fat drift slowly with long-term behaviour (exercise, walking, eating when not hungry, alcohol,
+  short sleep, long stress) on top of the creator build, with a set point and fitness (less fatigue). Not eating never
+  makes a body thinner; no numbers, no rewards, no penalty for body fat; can be switched off. See `docs/body-drift.md`.
+- Next: physical jobs count as movement; gym / sport in the city; ageing of the body over game time.

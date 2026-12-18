@@ -99,16 +99,23 @@ static func build_item(lot, uid: int, use_models: bool = true) -> Node3D:
 			m.name = "Model"
 			node.add_child(m)
 			used_model = true
+			if bool(it.get("light", false)):
+				_setup_lamp_model(node, m, it)
 	if not used_model:
 		_build_style(node, it)
 	if bool(it.get("light", false)):
 		# B5c: barva podle teploty (K), dosah a síla podle světelného toku; zapnutí řídí main (RoomLighting) přes
 		# meta "lamp_on" a DayNight (soumrak, odpojený proud). Stínidlo svítí jen se světlem (meta "shade").
+		# B5 (18. 12.): s modelem z Blenderu sedí světlo v jeho LightSocket a "shade" je pole emisních materiálů
+		# (žárovka + stínidlo); bez modelu (chybí GLB, server) zůstává procedurální lampa a stará výška světla.
 		var sp := RoomLighting.spec(id)
 		var lm := float(sp.get("lm", 1100.0))
 		var l := OmniLight3D.new()
 		l.name = "LotLight"
-		l.position = Vector3(0, float(it["h"]) - (0.08 if String(sp.get("kind", "")) == "bare" else 0.15), 0)
+		if node.has_meta("lot_light_socket"):
+			l.position = node.get_meta("lot_light_socket")
+		else:
+			l.position = Vector3(0, float(it["h"]) - (0.08 if String(sp.get("kind", "")) == "bare" else 0.15), 0)
 		l.light_color = RoomLighting.kelvin_color(float(sp.get("kelvin", 2700.0)))
 		l.omni_range = clampf(2.5 + lm / 600.0, 3.0, 7.0)
 		l.light_energy = 0.8
@@ -120,6 +127,57 @@ static func build_item(lot, uid: int, use_models: bool = true) -> Node3D:
 		node.add_child(l)
 		node.set_meta("lot_light", l)
 	return node
+
+
+## B5 (18. 12. 2026): emisní části a patice světla svítidla z Blenderu (assets/models/lamp_*.glb).
+## Konvence GLB (tools/blender/lamps_b5.py): síť "<model>_glow" = části, které svítí (žárovka, stínidlo, difuzor),
+## prázdný uzel "LightSocket" = střed světla. Každý povrch glow sítě dostane VLASTNÍ kopii materiálu (PackedScene
+## z AssetLibrary sdílí materiály mezi instancemi, ale každá lampa svítí sama) s emisí v barvě teploty světla;
+## látka a opál barvu propouštějí přes svou albedo barvu. Glow síť nevrhá stín (světlo sedí uvnitř stínidla).
+## Výsledek: meta "lot_shade" = pole materiálů (DayNight je ztlumí se světlem), "lot_light_socket" = pozice světla
+## v souřadnicích uzlu položky. Když GLB konvenci nemá (chybí glow nebo patice), meta se nenastaví a použije se
+## výchozí výška světla – lampa pak jen nesvítí stínidlem.
+const GLOW_BASE := {"glass": 1.6, "fabric": 0.55, "acrylic": 0.9}
+
+
+static func glow_base_for(mat_name: String) -> float:
+	var kind := AssetLibrary.material_kind(mat_name)
+	if kind == "glass" and mat_name.contains("frosted"):
+		return 1.2
+	return float(GLOW_BASE.get(kind, 0.5))
+
+
+static func _setup_lamp_model(node: Node3D, model: Node3D, it: Dictionary) -> void:
+	var glow_col := RoomLighting.kelvin_color(float(it.get("kelvin", 2700)))
+	var mats: Array = []
+	for c in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi.mesh == null or not String(mi.name).ends_with("_glow"):
+			continue
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for s in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(s) as StandardMaterial3D
+			var gm: StandardMaterial3D = src.duplicate() if src != null else StandardMaterial3D.new()
+			var kind := AssetLibrary.material_kind(gm.resource_name)
+			gm.emission_enabled = true
+			# Světlo prošlé látkou / opálem má barvu materiálu; sklo žárovky svítí barvou vlákna.
+			gm.emission = glow_col if kind == "glass" else glow_col * gm.albedo_color
+			gm.emission_energy_multiplier = glow_base_for(gm.resource_name)
+			gm.set_meta("glow_base", gm.emission_energy_multiplier)
+			mi.set_surface_override_material(s, gm)
+			mats.append(gm)
+	if not mats.is_empty():
+		node.set_meta("lot_shade", mats)
+	for c in model.find_children("LightSocket*", "Node3D", true, false):
+		var sock := c as Node3D
+		# Transformace patice vůči uzlu položky (model může mít vlastní posun/otočení).
+		var xf := Transform3D.IDENTITY
+		var p: Node = sock
+		while p != null and p != node:
+			xf = (p as Node3D).transform * xf
+			p = p.get_parent()
+		node.set_meta("lot_light_socket", xf.origin)
+		break
 
 
 ## Nastaví pozici a otočení uzlu podle záznamu (i po přesunu).

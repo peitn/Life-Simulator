@@ -227,3 +227,56 @@ cylinders authored in Godot coordinates, glass as a separate `*_glass` mesh) and
 the Blender script writes the GLB as base64 text to the renders repository, a Godot script downloads it with
 `HTTPRequest`, checks the MD5 and writes `res://assets/models/*.glb`. Budgets: door 2,840 and windows 2,164
 triangles. Visual check: Cycles render of all three models.
+
+## Light fixtures (B5, 18 Dec 2026)
+
+`tools/blender/lamps_b5.py` models the four catalog lamps directly in Blender (lathe profiles, cylinders and
+bevelled boxes authored in Godot coordinates, like `openings_b4b.py`) and exports one GLB per lamp:
+
+| Model | Real size (m) | Triangles (glow) | Materials |
+|---|---|---|---|
+| `lamp_bare_bulb` | base Ø 0.26, height 1.50 | 1,848 (360) | painted black steel base, chrome pole, bakelite E27 socket with the leftover shade ring, clear A60 bulb, black cord with inline switch |
+| `lamp_table` | base Ø 0.18, shade Ø 0.26, height 0.55 | 2,316 (480) | glazed ceramic vase base (`enamel_`), brass stem and uno fitter, linen cone shade (`fabric_`, catalog colour), frosted P45 bulb, felt pad |
+| `lamp_floor` | base Ø 0.31, shade Ø 0.40, height 1.60 | 2,248 (680) | marble disc base, brushed steel pole, linen cone shade, frosted A60 bulb |
+| `lamp_led_cool` | base Ø 0.28, head Ø 0.34, height 1.80 | 2,200 (160) | white powder-coated base and bowl head, anodised aluminium pole with dimmer, opal acrylic diffuser |
+
+Conventions (checked by `tests/test_light_fixture_assets.tscn`):
+- origin = floor centre of the 0.5 × 0.5 m footprint, front = +Z, heights equal to the catalog `h`; the power cord
+  runs to the back-left corner and ends inside the footprint;
+- mesh `<model>` (solid, casts shadows) + mesh `<model>_glow` (bulb glass, fabric shade or opal diffuser) + empty
+  `LightSocket` at the light centre; no colliders (LotGrid owns the footprint, as for every catalog item);
+- material prefixes drive `AssetLibrary` detail (`fabric_`, `enamel_`, …); the GLB carries no emission.
+
+Runtime: the catalog entries name the models; `LotFurnisher._setup_lamp_model` gives every glow surface its own
+duplicated material with emission in the lamp's colour temperature (fabric and opal tint it by their albedo; glow
+base: clear glass 1.6, frosted glass 1.2, opal 0.9, fabric 0.55), turns off the glow mesh's shadow and puts the
+`OmniLight3D` into `LightSocket`. Colour, range, energy, shadows and switching are unchanged (RoomLighting / DayNight);
+`DayNight.apply_lamps` accepts an array of shade materials. Without the GLB (missing file, failed load, dedicated server
+with `AssetLibrary.enabled = false`) the procedural lamp is built as before. The LED uplighter's light now sits 2.5 cm
+above the diffuser (it was 15 cm below the head in the procedural version).
+
+Transfer used in this run: the Blender script fetches its source from the Godot document endpoint
+(`/doc/file:lifesim/tools/blender/lamps_b5.py`, MD5 checked), exports the GLBs, sends them as base64 parts to
+`res://previews/lamps_b5/` through the Godot MCP `godot_file_write` call, and a Godot script checks the MD5 and size,
+imports each buffer with `GLTFDocument` and only then writes `res://assets/models/*.glb` and the manifest entries.
+QA renders (Cycles, evening with emission and a light in every socket, and neutral daylight) go to the renders
+repository and were inspected before closing the step.
+
+## Venue props (18 Dec 2026)
+
+`tools/blender/venue_props.py` (run after `lamps_b5.py`, same helpers) builds reusable props for the two off-lot
+venues. They are in `assets/models/` and the manifest (`meta.placed_in_game = false`), but no catalog item or scene
+uses them yet – the venues are still abstract places.
+
+| Model | Size w × d × h (m) | Triangles | Notes |
+|---|---|---|---|
+| `clinic_waiting_bench` | 1.70 × 0.56 × 0.82 | 1,788 | three moulded seats on a steel beam and two T-legs, seat 0.43 m |
+| `clinic_reception_desk` | 2.00 × 0.80 × 1.21 | 952 | patient ledge at 1.10 m (+Z), staff worktop at 0.75 m, drawers, monitor (off) facing staff (−Z) |
+| `pub_bar_counter` | 2.40 × 0.68 × 1.56 | 2,416 | panelled dark oak, 6 cm bar top at 1.10 m, brass foot rail (+Z), drip tray and plain two-tap tower on the staff side |
+| `pub_table` | 0.80 × 0.80 × 0.76 | 476 | stained oak, apron, tapered legs |
+| `pub_chair` | 0.43 × 0.49 × 0.88 | 488 | beech, seat 0.455 m, backrest at −Z |
+| `pub_beer_mug` | 0.13 × 0.085 × 0.16 | 776 | half-litre glass (separate transparent `pub_beer_mug_glass` mesh), lager and foam |
+
+`preview_scene("pub" | "clinic", glb_dir, path)` assembles a small interior from the exported GLBs (round trip) for
+QA renders. `tests/test_venue_props.tscn` checks the files, sizes, floor contact, budgets, winding, materials,
+orientation and that the catalog does not use them yet.

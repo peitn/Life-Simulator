@@ -10,6 +10,7 @@ const SimVisual := preload("res://scripts/sim/sim_visual.gd")
 const Grammar := preload("res://scripts/core/grammar_cs.gd")
 const Validator := preload("res://scripts/character/character_validator.gd")
 const OutfitSituation := preload("res://scripts/sim/outfit_situation.gd")
+const BodyDriftP := preload("res://scripts/sim/body_drift.gd")
 
 signal action_started(sim: Node3D, action: Dictionary)
 signal action_finished(sim: Node3D, action_id: String, interrupted: bool)
@@ -59,6 +60,12 @@ var net_outfit := "":
 		net_outfit = v
 		if is_instance_valid(visual):
 			visual.set_outfit(v)
+## (a) Tělo podle života: veřejný posun stavby ze serveru (promile). Data ze sítě se ořežou na meze BodyDrift.
+var net_body := Vector2i.ZERO:
+	set(v):
+		net_body = BodyDriftP.clamp_public(v)
+		if is_instance_valid(visual):
+			visual.set_body_offset(net_body)
 var net_speech := "":
 	set(v):
 		var changed: bool = v != net_speech
@@ -91,6 +98,7 @@ func _ready() -> void:
 	visual = SimVisual.new()
 	visual.configure(body_color, female)
 	visual.outfit_override = net_outfit
+	visual.body_offset = net_body
 	if not look.is_empty():
 		visual.apply_look(look)
 	add_child(visual)

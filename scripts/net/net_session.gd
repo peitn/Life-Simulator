@@ -47,7 +47,7 @@ const CLOCK_SYNC_INTERVAL := 0.5
 const CLOCK_SNAP := 1.5
 ## Veřejný stav – jen to, co ostatní postavy/hráči mohou pozorovat.
 const SYNC_PROPS := ["net_pos", "net_rot", "net_label", "net_emotion", "net_mood", "net_posture",
-	"net_action", "net_speech", "net_outfit"]
+	"net_action", "net_speech", "net_outfit", "net_body"]
 ## Soukromý stav (potřeby, pocity, vztahy, vzpomínky) chodí jen vlastníkovi postavy přes RPC.
 const PRIVATE_INTERVAL := 0.25
 const MAX_CHAT_LOG := 100

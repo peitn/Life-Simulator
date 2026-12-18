@@ -133,7 +133,9 @@ static func capture(world: Node, allow_authority: bool = false, max_sims: int = 
 			# C7c: denní naplňování aspirací (AspirationGoals v1; strict validate při načtení).
 			"aspiration": sim.aspiration.to_dict() if sim.get("aspiration") != null else {},
 			# (g) Kronika života a deník (LifeChronicle v1; strict validate při načtení, starší save = prázdná kronika).
-			"chronicle": sim.chronicle.to_dict() if sim.get("chronicle") != null else {}
+			"chronicle": sim.chronicle.to_dict() if sim.get("chronicle") != null else {},
+			# (a) Tělo podle života (BodyDrift v1; strict validate při načtení, starší save = výchozí stavba).
+			"body_drift": sim.body_drift.to_dict() if sim.get("body_drift") != null else {}
 		}
 		out.append({"node": key, "character": world._character_records[key].to_dict(),
 			"revision": int(world._character_revisions.get(key, 0)), "state": state})
@@ -422,6 +424,8 @@ static func _restore_state(world: Node, sim: Node, data: Dictionary) -> void:
 		sim.restore_aspiration(data["aspiration"])
 	if sim.has_method("restore_chronicle") and data.has("chronicle"):
 		sim.restore_chronicle(data["chronicle"])
+	if sim.has_method("restore_body"):
+		sim.restore_body(data.get("body_drift", {}))
 	for field in ["action_counts", "relationships", "last_talk", "last_tag_time", "insulted_by", "pending_complaints",
 			"last_coping_result", "last_experience", "last_apology"]:
 		if typeof(data.get(field)) == TYPE_DICTIONARY:

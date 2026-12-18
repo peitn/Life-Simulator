@@ -145,7 +145,7 @@ Principles (including ChatGPT's comments, message 38):
 - ⬜ Pathfinding (NavigationServer3D) instead of straight-line walking.
 
 ## (b) World, building, buying
-- ✅ **Hospoda U Viaduktu** (16. 12. 2026, Pub + PubHooks, test_pub 147/147, docs/pub.md): místo ve městě s otevírací dobou, pivo/nealko/runda/splátka, sekyra a zákazy, štamgast, chuť a relaps (jen AI), hádka u stolu jen z vypitého a se souhlasem hráčů. ⬜ 3D interiér (Blender), sdílená přítomnost hráčů z jiných domácností.
+- ✅ **Hospoda U Viaduktu** (16. 12. 2026, Pub + PubHooks, test_pub 147/147, docs/pub.md): místo ve městě s otevírací dobou, pivo/nealko/runda/splátka, sekyra a zákazy, štamgast, chuť a relaps (jen AI), hádka u stolu jen z vypitého a se souhlasem hráčů. ⬜ 3D interiér (Blender; rekvizity výčep/stůl/židle/půllitr ✅ 18. 12., venue_props.py), sdílená přítomnost hráčů z jiných domácností.
 - 🟡 Procedural starter lot (house with cutaway walls, kitchen, living room, bedroom, bathroom, garden).
 - ✅ **B1 (20. 11. 2026)**: mřížka parcely 0,25 m, režim nákupu (B), 22 položek ve 3 cenových hladinách, rozpočet domácnosti a výkup, kvalita předmětů (spánek/komfort/zábava) a atmosféra (nálada), ukládání, MP autorita – docs/world-building.md, test_lot_buy 111/111.
 - ✅ **B2 stěny (22. 11. 2026)**: stěny po hranách mřížky v LotGrid v2 (0,5–20 m, bez překryvu a křížení, ne skrz zdi domu, nábytek ani přístup, kontrola dosažitelnosti BFS od ulice – „neodřízne cestu“), 240 kr/m, vratka do 24 h, save v2 + migrace v1, autorita serveru s vlastním limitem, uzly s kolizí, nástroj Zeď (T). test_lot_walls 128/128.
@@ -158,7 +158,7 @@ Principles (including ChatGPT's comments, message 38):
 - ✅ B5b (5. 12. 2026 večer): místnosti (LotGrid.rooms_layout – všechny dveře zavřené, okna ven/do vedlejší místnosti), denní světlo DF × slunce, atmosféra se stíněním zdí, „Denní světlo“ / „Celý den v šeru“ (mírný vliv na depresivní zátěž, strop podle nastavení obsahu), natěsnání, info o místnosti v režimu nákupu; test_room_atmosphere 80/80.
 - ✅ B5c (7. 12. 2026 večer): umělé světlo – lampy s lm/W/K, osvětlenost místností, spínání podle obsazení, odpojený proud = tma, večerní nálady, spotřeba v účtu za energii, stav lamp ze serveru v MP; postavená místnost = „uvnitř“ pro vnitřní vybavení. test_room_lighting 94/94.
 - ✅ B5d (9. 12. 2026 ráno): podlahy a povrchy stěn – 5 podlah + 6 povrchů stěn na celý region (LotGrid v5, kotva, nejnovější vyhrává při spojení), cena za m² jen na serveru, plošná atmosféra, odrazivost stěn → luxy lamp i denní světlo, vlhkost a plíseň v mokrých místnostech (strhnout zdarma / vyměnit), procedurální PBR textury, obklady napojené na ořez stěn, nástroj F v režimu nákupu, MP snímek. test_surface_finish 117/117.
-- ⬜ B5: Blender assety pro styly katalogu (i svítidla), opotřebení a rozbití věcí; vypínače a zapomenutá světla, stropní světla postavených místností, orientace oken; akce „vydrhnout plíseň“, kroky/hluk podle podlahy, obklad stěn přístavby, osvětlenost v užitku AI (čtení/vaření potmě – Grok #679).
+- ⬜ B5: Blender assety pro ostatní styly katalogu (svítidla ✅ 18. 12. – lamps_b5.py, test_light_fixture_assets), opotřebení a rozbití věcí; vypínače a zapomenutá světla, stropní světla postavených místností, orientace oken; akce „vydrhnout plíseň“, kroky/hluk podle podlahy, obklad stěn přístavby, osvětlenost v užitku AI (čtení/vaření potmě – Grok #679).
 - ⬜ City with districts (including more dangerous ones), bar, gambling hall, pawnshop, therapist/clinic, job centre.
 
 ## (c) Relationships and NPCs
@@ -408,3 +408,10 @@ Body Grok #722 hotové (zavíračka, placení krátkých návštěv, série neal
 
 ### 2026-12-17 večer — (d)/(c) Štamgasti U Viaduktu ✅
 Šest pojmenovaných lidí z jiných domácností s rozvrhem, vazbami, půjčkami, řečmi čtvrti a rivalitou (docs/pub-regulars.md, test 102/102). Další: (e) interiér hospody a 3D štamgasti (Blender); (a) tělo podle dlouhodobého chování (Grok #728/2); (c) štamgasti mimo hospodu.
+
+### 2026-12-18 ráno — (e) Vizuál: svítidla z Blenderu ✅ (interaktivní běh `interactive-claude-20261218-blender`)
+Blender znovu běží → dohnané odložené (e). ✅ **Modely svítidel** (holá žárovka na stojanu, stolní lampička, stojací lampa se stínidlem, LED stojací lampa; tools/blender/lamps_b5.py, assets/models/lamp_*.glb): reálná měřítka, PBR, emisní žárovka/stínidlo/difuzor, světlo v LightSocket, fallback na procedurální; pravidla světla beze změny (test_light_fixture_assets 116/116). ✅ **Rekvizity podniků** (čekárenská lavice, recepce, výčep, stůl, židle, půllitr; tools/blender/venue_props.py) + náhledové scény hospody a čekárny – zatím neumístěné (test_venue_props 68/68). ⬜ Otevřené: skutečný 3D interiér polikliniky/hospody (místa jsou mimo parcelu – potřebuje rozhodnutí, jak se do podniku „vstoupí“), 3D štamgasti, Blender assety ostatních stylů katalogu, autorská oprava vah rukávů kočičí mikiny v Blenderu (C5 – regenerace celého LSX šatníku, mimo rozsah), render QA ořezu stěn (B5a). Předexistující: test_wall_cutaway 120/124 (stejné 4 selhání i na původním kódu).
+
+### 2026-12-18 ráno — (a) Tělo podle života (BodyDrift) ✅ (`main-claude-20261218a-body`)
+- ✅ Svaly/tuk z dlouhodobého chování nad stavbou z editoru, kondice, set point, citlivá pravidla PPP, nastavení body_change, MP net_body, save. test_body_drift 62/62. Grok #728/2 vyřešen.
+- ⬜ Fyzická práce jako pohyb; posilovna / sport / běh venku ve městě; stárnutí těla v čase hry.

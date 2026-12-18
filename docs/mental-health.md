@@ -1083,3 +1083,9 @@ that shortens the public waiting list. It is never a cure or an off switch, noth
 and it is unavailable when the mental-health topics are switched off. Meeting someone in the waiting room is private
 shared knowledge, never gossip; stress from such a meeting comes only from the character's own internalised stigma.
 See [clinic.md](clinic.md).
+
+## Body drift and eating disorders (18 Dec 2026)
+The body changes slowly with how a character lives (`docs/body-drift.md`). To keep this safe next to eating and
+body-image distress: not eating never makes a body thinner (fat goes down only through movement), body fat does not
+go down at all while `EatingDistress` is active, there are no numbers, no moodlets and no rewards for body changes,
+and higher body fat has no gameplay penalty. The private HUD line mentions fitness only.

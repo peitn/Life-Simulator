@@ -470,6 +470,38 @@
     "tris": 27462.0,
     "verts": 14916.0
   },
+  "clinic_reception_desk": {
+    "aabb_max": [1.0,1.21,0.4],
+    "aabb_min": [-1.0,0.0,-0.4],
+    "bones": 0,
+    "glb_bytes": 71056,
+    "md5": "ffe4cb693af0af6ad33b28f246548359",
+    "meta": {
+      "meshes": ["clinic_reception_desk"],
+      "placed_in_game": false,
+      "venue": "clinic"
+    },
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/venue_props.py",
+    "tris": 952
+  },
+  "clinic_waiting_bench": {
+    "aabb_max": [0.85,0.8183,0.27],
+    "aabb_min": [-0.85,0.0,-0.29],
+    "bones": 0,
+    "glb_bytes": 133720,
+    "md5": "3928d69d6d750f9ec87df84d1e2ed4f0",
+    "meta": {
+      "meshes": ["clinic_waiting_bench"],
+      "placed_in_game": false,
+      "venue": "clinic"
+    },
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/venue_props.py",
+    "tris": 1788
+  },
   "door_leaf": {
     "bones": 0,
     "glb_bytes": 156392,
@@ -501,6 +533,138 @@
     "source": "tools/blender/furn.py",
     "tris": 868.0,
     "verts": 800.0
+  },
+  "lamp_bare_bulb": {
+    "aabb_max": [0.13,1.5,0.13],
+    "aabb_min": [-0.2391,0.0,-0.2391],
+    "bones": 0,
+    "glb_bytes": 61120,
+    "md5": "b4f0a9043bfd6ab7df3cdc431ffcf906",
+    "meta": {
+      "catalog_id": "lamp_bare_bulb",
+      "glow_mesh": "lamp_bare_bulb_glow",
+      "glow_tris": 360,
+      "light_socket": [0.0,1.466,0.0]
+    },
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/lamps_b5.py",
+    "tris": 1848
+  },
+  "lamp_floor": {
+    "aabb_max": [0.2018,1.601,0.2018],
+    "aabb_min": [-0.2391,0.0,-0.2391],
+    "bones": 0,
+    "glb_bytes": 69048,
+    "md5": "14f9181e0bd85a12edb408884c2fe2b0",
+    "meta": {
+      "catalog_id": "lamp_floor",
+      "glow_mesh": "lamp_floor_glow",
+      "glow_tris": 680,
+      "light_socket": [0.0,1.4254,0.0]
+    },
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/lamps_b5.py",
+    "tris": 2248
+  },
+  "lamp_led_cool": {
+    "aabb_max": [0.17,1.8,0.17],
+    "aabb_min": [-0.2391,0.0,-0.2391],
+    "bones": 0,
+    "glb_bytes": 65192,
+    "md5": "d3c2dc7017545f6e7a85f60b50b26597",
+    "meta": {
+      "catalog_id": "lamp_led_cool",
+      "glow_mesh": "lamp_led_cool_glow",
+      "glow_tris": 160,
+      "light_socket": [0.0,1.815,0.0]
+    },
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/lamps_b5.py",
+    "tris": 2200
+  },
+  "lamp_table": {
+    "aabb_max": [0.1314,0.5506,0.1314],
+    "aabb_min": [-0.2391,0.0,-0.2391],
+    "bones": 0,
+    "glb_bytes": 70572,
+    "md5": "122e390dd372514aada879d356eaebdc",
+    "meta": {
+      "catalog_id": "lamp_table",
+      "glow_mesh": "lamp_table_glow",
+      "glow_tris": 480,
+      "light_socket": [0.0,0.457,0.0]
+    },
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/lamps_b5.py",
+    "tris": 2316
+  },
+  "pub_bar_counter": {
+    "aabb_max": [1.2,1.5612,0.327],
+    "aabb_min": [-1.2,0.0,-0.35],
+    "bones": 0,
+    "glb_bytes": 154324,
+    "md5": "bd56796294c5ae9c016b65b8e517ee01",
+    "meta": {
+      "meshes": ["pub_bar_counter"],
+      "placed_in_game": false,
+      "venue": "pub"
+    },
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/venue_props.py",
+    "tris": 2416
+  },
+  "pub_beer_mug": {
+    "aabb_max": [0.0843,0.16,0.0425],
+    "aabb_min": [-0.0425,0.0,-0.0425],
+    "bones": 0,
+    "glb_bytes": 24748,
+    "md5": "2cd69d911cad7878d97ce82781a2ce6c",
+    "meta": {
+      "meshes": ["pub_beer_mug","pub_beer_mug_glass"],
+      "placed_in_game": false,
+      "venue": "pub"
+    },
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/venue_props.py",
+    "tris": 776
+  },
+  "pub_chair": {
+    "aabb_max": [0.215,0.8814,0.235],
+    "aabb_min": [-0.215,-0.0012,-0.2559],
+    "bones": 0,
+    "glb_bytes": 30092,
+    "md5": "4f8b142035c83c0cf84fe077dec0f35a",
+    "meta": {
+      "meshes": ["pub_chair"],
+      "placed_in_game": false,
+      "venue": "pub"
+    },
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/venue_props.py",
+    "tris": 488
+  },
+  "pub_table": {
+    "aabb_max": [0.4,0.76,0.4],
+    "aabb_min": [-0.4,0.0,-0.4],
+    "bones": 0,
+    "glb_bytes": 33800,
+    "md5": "472a694bd5a67f16ba1d12a2d753b049",
+    "meta": {
+      "meshes": ["pub_table"],
+      "placed_in_game": false,
+      "venue": "pub"
+    },
+    "morphs": 0,
+    "ok": true,
+    "source": "tools/blender/venue_props.py",
+    "tris": 476
   },
   "sofa": {
     "aabb_max": [

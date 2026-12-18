@@ -413,3 +413,22 @@ Tests: `tests/test_room_lighting.tscn` (94 checks).
 **Known limitations.** Damp is driven by the presence of a shower, not by individual showers; no cleaning action yet (only stripping or replacing); floors do not change footstep noise or night-time friction yet; annex walls have no visual overlay; wall areas of fixed regions are estimates; no visual QA in a real window yet.
 
 Tests: `tests/test_surface_finish.tscn` (117 checks).
+
+## B5: Blender light fixtures (18 December 2026)
+
+The four catalog lamps (`lamp_bare_bulb`, `lamp_table`, `lamp_floor`, `lamp_led_cool`) now use Blender models
+(`assets/models/lamp_*.glb`, source `tools/blender/lamps_b5.py`, details in
+[asset-pipeline.md](asset-pipeline.md#light-fixtures-b5-18-dec-2026)). Real sizes match the catalog heights and stay
+inside the 0.5 × 0.5 m footprint; 1,848–2,316 triangles each.
+
+- `LotFurnisher.build_item` instantiates the model; `_setup_lamp_model` makes per-lamp emissive copies of the
+  `<model>_glow` materials (bulb, shade, diffuser) and places the `OmniLight3D` in the model's `LightSocket`.
+- Lighting rules are unchanged: lamps light only in an occupied room after dusk, a power cut means darkness, lux,
+  moodlets, energy use and multiplayer state come from `RoomLighting` as before. `DayNight` dims all glow materials
+  of a lamp (meta `shade` may be an array).
+- Fallback: without the GLB, with a failed load or with `AssetLibrary` disabled (dedicated server) the procedural
+  lamp is built exactly as in B5c.
+- The buy-mode placement ghost stays the generic footprint box used for every item.
+
+Still open in B5: Blender models for the other catalog styles, switches and forgotten lights, ceiling lights of
+built rooms; venue interiors (props exist, see [asset-pipeline.md](asset-pipeline.md#venue-props-18-dec-2026)).

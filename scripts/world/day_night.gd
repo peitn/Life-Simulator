@@ -90,7 +90,7 @@ func _process(delta: float) -> void:
 
 ## Nastaví všechny vnitřní lampy podle soumraku, výpadku proudu a meta "lamp_on" jednotlivé lampy (B5c: koupené
 ## lampy svítí jen v obsazené místnosti – rozhoduje RoomLighting v main). Meta "energy_mul" = síla lampy,
-## "shade" = materiál stínidla, který svítí jen s ní. Veřejné kvůli testům.
+## "shade" = materiál stínidla (nebo pole materiálů u svítidel z Blenderu), který svítí jen s ní. Veřejné kvůli testům.
 func apply_lamps() -> void:
 	for i in range(interior_lights.size() - 1, -1, -1):
 		if not is_instance_valid(interior_lights[i]):
@@ -101,9 +101,12 @@ func apply_lamps() -> void:
 		l.light_energy = level * LAMP_ENERGY * float(l.get_meta("energy_mul", 1.0))
 		l.visible = level > 0.01
 		var shade = l.get_meta("shade") if l.has_meta("shade") else null
-		if shade is StandardMaterial3D:
-			var sm := shade as StandardMaterial3D
-			sm.emission_energy_multiplier = float(sm.get_meta("glow_base", 0.5)) * (0.12 + 0.88 * level)
+		# B5 (18. 12.): svítidlo z Blenderu má víc emisních materiálů (žárovka + stínidlo) → pole.
+		var shades: Array = shade if shade is Array else [shade]
+		for s in shades:
+			if s is StandardMaterial3D:
+				var sm := s as StandardMaterial3D
+				sm.emission_energy_multiplier = float(sm.get_meta("glow_base", 0.5)) * (0.12 + 0.88 * level)
 
 
 ## t: 0 = půlnoc, 0.25 = 6:00, 0.5 = poledne, 0.75 = 18:00.

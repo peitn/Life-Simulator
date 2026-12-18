@@ -27,6 +27,7 @@ var _sh_ed: CheckBox
 var _adult_intimacy: CheckBox
 var _crowd: OptionButton
 var _adaptive_music: CheckBox
+var _body_change: CheckBox
 ## (e) Filmový obraz a přístupnost kamery (PsycheCinema).
 var _film: CheckBox
 var _reduce_motion: CheckBox
@@ -289,6 +290,10 @@ func _build_menu() -> void:
 	_adaptive_music.name = "AdaptiveMusic"
 	_adaptive_music.tooltip_text = "Když je doma zle, hraje skladba Tíha s vrstvami podle toho, co tlačí. Vypnuto = jen hudba podle denní doby."
 	_adaptive_music.toggled.connect(func(on: bool): _apply("adaptive_music", on))
+	_body_change = _check(v, "Tělo se mění podle života (pohyb, jídlo, pití, spánek)")
+	_body_change.name = "BodyChange"
+	_body_change.tooltip_text = "Pomalé změny postavy během týdnů: pohyb přidá svaly a kondici, dlouhé sezení, jídlo bez hladu, pití a nedostatek spánku spíš přidají. Hladovění postavu nezhubne a hra změny těla nijak neodměňuje. V multiplayeru rozhoduje server. Vypnuto = postavy vypadají jako z editoru."
+	_body_change.toggled.connect(func(on: bool): _apply("body_change", on))
 	# B5: ořez stěn kamerou (klávesa C ve hře).
 	_walls = _option(v, "Stěny domu (C)", ["Ořez u postavy", "Snížené", "Plné"])
 	_walls.name = "WallMode"
@@ -535,6 +540,8 @@ func _sync_from_settings() -> void:
 	_profanity.button_pressed = bool(_settings.get_value("profanity"))
 	if _adaptive_music != null:
 		_adaptive_music.button_pressed = bool(_settings.get_value("adaptive_music"))
+	if _body_change != null:
+		_body_change.button_pressed = bool(_settings.get_value("body_change"))
 	if _ui_scale != null:
 		_ui_scale.value = float(_settings.get_value("ui_scale"))
 		_ui_scale_label.text = "Velikost textu v editoru postavy: %d %%" % roundi(_ui_scale.value * 100.0)

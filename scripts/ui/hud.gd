@@ -1086,6 +1086,10 @@ func _process(delta: float) -> void:
 	var terl = info.get("territory", "")
 	if typeof(terl) == TYPE_STRING and String(terl) != "":
 		_mind_label.text += "\n" + TerritoryH._clean(String(terl))
+	# (a) Tělo podle života: jen kondice slovy; ze sítě jen String s délkou, bez řídicích znaků.
+	var bodyl = info.get("body", "")
+	if typeof(bodyl) == TYPE_STRING and String(bodyl) != "":
+		_mind_label.text += "\n" + TerritoryH._clean(String(bodyl))
 	_render_thoughts(mind)
 	if _emotion_button.visible:
 		_render_emotion_details(info)
