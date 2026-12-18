@@ -163,6 +163,12 @@ func _units_templates() -> void:
 				misc.append(String(path).get_file() + ": " + tpl)
 	check(total >= 100, "nalezeno dost šablon (%d, dynamických %d)" % [total, dynamic])
 	check(misc.is_empty(), "žádná šablona nespadne do „ostatní“", " | ".join(misc))
+	check(LC.classify("Půjčila jsem Mirkovi 700 Kč. Prý do týdne.") == "loan"
+		and LC.classify("700 Kč, co jsem půjčila Mirkovi, už neuvidím.") == "betrayed_money",
+		"půjčka štamgastovi a ztráta peněz patří do peněz, ne do neznámých událostí")
+	check(LC.classify("Helena mi vyprávěla o rozvodu.") == "someone_struggles"
+		and LC.classify("Přišlo mi to zprávou od Jany.") == "gossip",
+		"cizí příběh se neplete s vlastním rozchodem; soukromá zpráva je vztahová událost")
 	# Paměťové zážitky z akcí (ActionLibrary "memory").
 	check(LC.classify("Dal si pořádný trénink") == "good_moment" and LC.classify("Uvařila si výborné jídlo") == "good_moment",
 		"zážitky z akcí (trénink, jídlo) jsou dobré chvíle")

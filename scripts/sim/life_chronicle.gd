@@ -134,6 +134,14 @@ const RULES := [
 	["posmívali", "stigma"],
 	["rundu pro všechny", "good_moment"],
 	["v hospodě u viaduktu\\.$", "good_moment"],
+	# Pevné šablony štamgastů a zprávy z čekárny. Cizí příběh neotevírá vlastní životní oblouk.
+	["^přišlo mi to zprávou od ", "gossip"],
+	["^tonda se mi posmíval, že piju kofolu", "stigma"],
+	["^radek se při té hádce zvedl|^v hospodě jsem se chytil\\S* s tondou|^hospodský vyhodil tondu i mě", "conflict"],
+	["^radek mi řekl, že po návratu z mise|^helena mi vyprávěla o rozvodu", "someone_struggles"],
+	["^jarka se na mě dlouho dívala", "support"],
+	["^půjčil\\S* jsem mirkovi|^mirek si chtěl půjčit|^mirek mi vrátil", "loan"],
+	["^\\d+ kč, co jsem půjčil\\S* mirkovi", "betrayed_money"],
 	# (a) Vlastní místa (Territory, 12. 12. večer): někdo mi lezl do postele / nemám tu ani vlastní postel.
 	["mi vlezl\\S* do postele|mi ležel\\S* v posteli", "territory"],
 	["ani vlastní postel", "rootless"],
