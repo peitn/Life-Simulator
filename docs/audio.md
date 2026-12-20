@@ -359,3 +359,40 @@ the network, and other peers never receive more data because of it.
   result yet; all checks are measurements.
 
 Test: `tests/test_psyche_sound.tscn` (91 checks), see [testing.md](testing.md).
+
+## Pub sound rules (PubAudio, 20 December 2026)
+
+`scripts/audio/pub_audio.gd` holds the pure, deterministic sound rules of the pub "U Viaduktu";
+`scripts/audio/pub_audio_rig.gd` is the node that applies them inside the pub interior (the interior scene itself is
+still waiting for the Blender kit to be imported). Everything is derived from the synchronised game clock
+(`GameClock.total_minutes`), so nothing is sent over the network or saved, and a late-joining client sees and hears the
+same as everyone else.
+
+- **Slot machine states** (server-equivalent, same on every peer): `powered_off` while the pub is closed
+  (`Pub.is_open`), `broken` for a whole business day chosen with a seeded hash (about one day in twelve; the
+  Friday/Saturday night until 2:00 belongs to the previous day), otherwise `active`. A broken machine is dark and
+  silent except for a rare flicker (≈ 6 % of game minutes) with a short faulty-contact buzz.
+- **Transition sounds**: `active → powered_off/broken` plays `slot_power_down`, back to `active` plays
+  `slot_power_up`. Time skips (fast speed, loading a save, more than 5 game minutes between steps) never play them.
+- **No reward sound**: the small win is short (≤ 2.9 s) and never louder than the spin; there is no big win and no
+  near-miss; a win neither ducks nor boosts the jukebox and does not trigger the attract loop. Whatever pull the
+  machine has comes from the gambling and debt systems, not from the audio.
+- **Content settings**: with addiction topics off, the machine is presented as powered off for that client (no light,
+  no attract loop, no sounds); switching the setting at runtime never plays a transition sound. The jukebox still
+  plays.
+- **Jukebox**: plays only while the pub is open; the loop position is game time since opening × real seconds per game
+  minute. It is synchronised when listening starts (entering, late join) and once when the game returns to normal
+  speed; it is never adjusted every frame. Full volume up to 9 m, a smooth fade to silence at 14 m (τ 0.6 s), no
+  hard cuts.
+- **Bus `PubJukebox`** sends into `SFX`, so PsycheSound muffles it like the rest of the world and never boosts it;
+  small-speaker EQ: high-pass 90 Hz, low-pass 7 kHz, light overdrive with negative post-gain.
+
+Sound files come from the Audio Engine library (`lifesim/sounds/pub/…`, generators and presets included):
+`jukebox_viadukt_raw` (loop 0 → 2 886 545 samples), `slot_attract_loop` (loop 0 → 235 200), `slot_spin`, `slot_lose`,
+`slot_win_small`, and – new on 20 December – `slot_power_down`, `slot_power_up` and `slot_fault_buzz` (two-layer
+renders: built-in synth presets for the transformer hum, relay click, cabinet thunk and buzz; GM music box for the
+machine's own tune). They belong in `res://assets/audio/pub/<cue>.ogg|wav`; until they are imported the rig stays
+silent and the logic still runs. Listening checks so far were done only by Gemini (flash, later flash-lite after the
+daily quota ran out), not by a person.
+
+Test: `tests/test_pub_audio.tscn` (117 checks), see [testing.md](testing.md).
