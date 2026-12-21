@@ -1,0 +1,1057 @@
+diff --git a/README.md b/README.md
+index 7fc5b90..f3c7ac6 100644
+--- a/README.md
++++ b/README.md
+@@ -397,4 +397,4 @@ No license has been chosen yet. Until one is added, all rights are reserved by t
+ - 7 Dec 2026 (evening): artificial light B5c – lamps with lumens, watts and colour temperature (bare bulb, table lamp, floor lamp, cool LED), lit only in occupied rooms after dusk, a power cut from unpaid energy darkens the house, mild evening moodlets, lamp running cost on the energy bill, server-driven lamp state in multiplayer; indoor items can now be placed in self-built rooms (`tests/test_room_lighting.tscn` 94/94).
+ 
+ - **Body drift (18 Dec 2026):** a character's muscle and body fat change slowly with how they live, on top of the
+-  creator build; can be switched off in Settings. See `docs/body-drift.md`; tests `tests/test_body_drift.tscn` and `tests/test_body_drift_v11.tscn` (fitness eases starting to exercise, 1000-day stability).
++  creator build; can be switched off in Settings. See `docs/body-drift.md`; tests `tests/test_body_drift.tscn`, `tests/test_body_drift_v11.tscn` (fitness eases starting to exercise, 1000-day stability) and `tests/test_body_drift_v12.tscn` (physical activity, eating without hunger as a behaviour pattern, snapshot v2).
+diff --git a/docs/body-drift.md b/docs/body-drift.md
+index 010d686..69afb80 100644
+--- a/docs/body-drift.md
++++ b/docs/body-drift.md
+@@ -63,6 +63,23 @@ penalty.
+   still uses the nominal effort.
+ - The utility planner does not read the body state at all; food choices do not depend on body drift.
+ 
++## Other physical activity and eating without hunger (v1.2, 21 Dec 2026, evening)
++
++- **`physical` tag.** Actions that are physical but not training (`go_walk`, `hustle_cash_job`; later chores and
++  repairs) get a smaller fitness relief: `effort_mult` = `1 − 0.15 × fitness` (training keeps `1 − 0.3 × fitness`;
++  an action with both tags uses the training value). Only the barrier to *start* changes – energy use, duration and
++  yield stay the same, and physical work does not build muscle (only `exercise` and the walk weight feed activity).
++- **Eating without hunger as a pattern of behaviour.** Each meal *started* with the hunger need ≥ 80 is counted
++  (`acc.comfort`, per day in `recent[].c`). With 3 or more such meals in the last 3 days (today included):
++  - the owner sees a private line in words, without numbers and without any judgement of the body
++    ("Poslední dny jím, i když nemám hlad – spíš z nervů nebo z nudy než z hladu.");
++  - the AI is slightly less drawn to *another* meal without hunger (`UtilityPlanner` × 0.8 via
++    `SimAgent.comfort_eating_weight`).
++  The input is behaviour (count of meals), never body state – the same pattern gives the same weight at any body
++  fat. Eating when hungry is never damped, the player's commands are never damped, and the pattern disappears after
++  three days without such meals. Characters with eating or body-image distress (`EatingDistress` active) get neither
++  the line nor the damping, and with `body_change` off nothing applies. Not eating is never counted or rewarded.
++
+ ## Long-term stability
+ 
+ Under the worst sustained sedentary day (two meals without hunger, three drinks, short sleep, high stress) body fat
+@@ -73,8 +90,9 @@ periods produce a stable cycle without year-to-year drift.
+ 
+ ## Saving
+ 
+-Per-character state `body_drift` (v1) with strict validation (exact keys, ranges, NaN/Inf). Invalid data or an older
+-save means the default build (zero offset); the rest of the save still loads. This also holds for the H4b server
++Per-character state `body_drift` (v2 since v1.2: `acc.comfort` and `recent[].c` added) with strict validation (exact
++keys per version, ranges, NaN/Inf). A v1 snapshot is migrated on load (meal counts start at 0). Invalid data or an
++unknown version means the default build (zero offset); the rest of the save still loads. This also holds for the H4b server
+ world snapshot: a truncated `body_drift` section survives a dedicated-server restart as the default build for that
+ character only (`tests/test_body_drift_v11.tscn`).
+ 
+diff --git a/docs/roadmap.md b/docs/roadmap.md
+index da9a0d8..c2a01e0 100644
+--- a/docs/roadmap.md
++++ b/docs/roadmap.md
+@@ -398,3 +398,11 @@ Character creation is the priority again until it is finished. Remaining runs, e
+ - Fitness makes it easier to start exercising (lower initiation barrier and higher AI appetite for training), never
+   locks anything; verified long-term stability (1000 days), comfort eating when full, truncated save sections and
+   dedicated-server restart. Pending import into the canonical Godot project (Godot connector unavailable).
++
++### 21 Dec 2026 (evening) — (a) Body drift v1.2 ✅
++- Fitness also eases starting other physical activity (`physical` tag: walk, cash-in-hand labour), half the relief of
++  training and only the start barrier. Eating without hunger is tracked as a behaviour pattern over three days: a
++  private line in words and slightly less AI appetite for further meals without hunger; never when hungry, never for
++  characters with eating distress, independent of body state. Save snapshot v2 with v1 migration. Pending import
++  into the canonical Godot project together with v1.1 and PubAudio (Godot connector unavailable).
++- Open: visual QA of extreme body offsets in poses (needs Blender render); chores/repairs as `physical` actions.
+diff --git a/docs/testing.md b/docs/testing.md
+index 1bced0c..75021c5 100644
+--- a/docs/testing.md
++++ b/docs/testing.md
+@@ -949,4 +949,15 @@ real `_act` comfort eating at hunger 90 (small fat gain, no moodlet, no line); t
+ of body state; fitness lowers the depression barrier and raises AI appetite for training, no effect with the setting
+ off; 15 truncated/invalid `body_drift` save variants; H4b dedicated-server restart with a truncated section and a
+ late ENet client that receives only the quantised `net_body`. Runtime ≈ 20 s headless.
++## test_body_drift_v12 (21 Dec 2026, evening)
++`res://tests/test_body_drift_v12.tscn` – 99 checks for BodyDrift v1.2: `physical` tag relief (exactly 1.0 without
++fitness, smaller than training, training wins when both tags, no muscle from physical work, nominal efforts
++unchanged); eating without hunger counted once per meal, 3-day window, ×0.8 only for further meals without hunger,
++never when hungry, never for characters with eating distress, independent of body fat, 60 days without food give the
++same result as normal eating; private line in words without numbers or body judgement; snapshot v2 round trip, v1
++migration, strict rejection of 13 invalid variants and a 600-mutation fuzz; `body_change` off keeps the body still for
++1000 worst days; ages 80–120 with heavy drinking never go below the muscle floor; real `_act` counting, the player's
++snack always runs; AI scores in a real world; offline save; H4b restart with three characters (truncated section,
++wrong type, valid v1 → migrated) and a late ENet client that never receives accumulators, also after a new
++`net_body` sync. Mutation runs (guard removed, hunger check removed, physical = training) fail 3–6 checks each.
+ 
+diff --git a/scripts/sim/action_library.gd b/scripts/sim/action_library.gd
+index 4b564a7..d20cfb9 100644
+--- a/scripts/sim/action_library.gd
++++ b/scripts/sim/action_library.gd
+@@ -141,7 +141,7 @@ const ACTIONS: Array = [
+ 	},
+ 	{
+ 		"id": "go_walk", "label": "Jde se projít", "object": "", "duration": 40.0,
+-		"effects": {"fun": 8.0, "energy": -6.0, "comfort": -2.0}, "tags": ["coping", "solo"], "posture": "stand",
++		"effects": {"fun": 8.0, "energy": -6.0, "comfort": -2.0}, "tags": ["coping", "solo", "physical"], "posture": "stand",
+ 		"coping": "walk", "base_appeal": 0.0, "leisure": true, "effort": 0.6,
+ 	},
+ 	{
+@@ -459,7 +459,7 @@ const ACTIONS: Array = [
+ 			{
+ 				"id": "hustle_cash_job", "label": "Fuška načerno", "object": "", "duration": 240.0,
+ 				"rate": {"hunger": 4.5, "social": 2.0}, "suppress": {"hygiene": 0.8, "comfort": 0.5, "fun": 1.0, "energy": 1.4},
+-				"tags": ["work"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
++				"tags": ["work", "physical"], "posture": "away", "interruptible": false, "player_only": true, "away": true,
+ 				"hustle": true, "effort": 0.8,
+ 			},
+ 			{
+@@ -617,6 +617,8 @@ const ACTIONS: Array = [
+ 		]
+ 	
+ 	## Výchozí námaha podle tagů (když akce nemá klíč `effort`). Bere se maximum.
++## Tag "physical" (BodyDrift v1.2) námahu sám nenastavuje – jen říká, že jde o fyzickou činnost (procházka,
++## fuška načerno, později úklid a opravy), kterou kondice usnadní začít (méně než cvičení).
+ const TAG_EFFORT := {"exercise": 0.9, "cooking": 0.6, "hygiene": 0.5, "social": 0.5, "reading": 0.3,
+ 	"coping": 0.3, "fun": 0.2, "food": 0.15}
+ ## Kolik z kladného zisku zábavy se počítá do očekávané radosti (vedle moodletu).
+diff --git a/scripts/sim/body_drift.gd b/scripts/sim/body_drift.gd
+index a88baff..c77b2e2 100644
+--- a/scripts/sim/body_drift.gd
++++ b/scripts/sim/body_drift.gd
+@@ -26,8 +26,22 @@ extends RefCounted
+ ## v1.1 (21. 12. 2026, Grok #738): kondice usnadní začít s pohybem (effort_mult); formát snímku beze změny (v 1).
+ ## Dlouhodobá stabilita (1000+ dní, set point vs. rychlost), jídlo „na nervy“ ve světě a vadné sekce savu
+ ## ověřuje tests/test_body_drift_v11.gd.
+-
+-const VERSION := 1
++##
++## v1.2 (21. 12. 2026 večer, Grok #748):
++##   * kondice usnadní i ZAČÍT s jinou fyzickou činností (tag physical – procházka, fuška načerno, později úklid
++##     a opravy), ale méně než u cvičení (FITNESS_PHYSICAL 0,15 vs. 0,3) a jen bariéru zahájení: spotřeba energie,
++##     trvání ani výnos se nemění a svaly z ní nerostou;
++##   * „jím, i když nemám hlad“ – počítá se CHOVÁNÍ (kolik jídel postava začala bez hladu za poslední 3 dny), ne
++##     tělo. Od COMFORT_HABIT jídel: soukromá myšlenka (slovy, bez čísel a bez hodnocení těla) a u AI mírně menší
++##     chuť na další jídlo BEZ hladu (×0,8). Jídlo s hladem se nikdy netlumí, hráčův příkaz se nikdy netlumí,
++##     a když má postava potíže s jídlem (EatingDistress aktivní), myšlenka ani tlumení se nespouští – nic tu
++##     nepočítá ani neodměňuje nejedení;
++##   * snímek v2 (acc.comfort, recent[].c); snímek v1 se při načtení převede (počty 0).
++## Ověřuje tests/test_body_drift_v12.gd.
++
++const VERSION := 2
++## Starší verze snímku, které from_dict převede (migrace).
++const MIGRATABLE := [1]
+ ## Meze posunů vůči výchozí stavbě (jednotky schématu 0..1).
+ const MUSCLE_UP := 0.18
+ const MUSCLE_DOWN := 0.06
+@@ -52,6 +66,15 @@ const FITNESS_DAYS := 14.0
+ const FITNESS_ENERGY := 0.08
+ ## v1.1: o kolik nejvýš kondice sníží námahu začít cvičit (effort_mult).
+ const FITNESS_EFFORT := 0.3
++## v1.2: o kolik nejvýš kondice sníží námahu začít jinou fyzickou činnost (tag physical).
++const FITNESS_PHYSICAL := 0.15
++## v1.2: „jídlo bez hladu“ jako vzorec chování – kolik takových jídel za COMFORT_DAYS dní (včetně dneška)
++## spustí soukromou myšlenku a mírné tlumení chuti AI na další jídlo bez hladu (COMFORT_AI_MULT).
++const COMFORT_HABIT := 3
++const COMFORT_DAYS := 3
++const COMFORT_AI_MULT := 0.8
++## Horní mez počtu jídel bez hladu za den ve snímku (validace savu).
++const COMFORT_MAX := 1000
+ ## Kvantizace veřejného posunu (promile; 10 ‰ = 0,01 schématu).
+ const PUBLIC_STEP := 10
+ const SHORT_SLEEP := 360.0
+@@ -64,14 +87,15 @@ const W_SHORT_SLEEP := 0.10
+ const W_STRESS := 0.12
+ const W_ACTIVITY := 0.7
+ 
+-const ACC_KEYS := ["ex", "surplus", "sleep", "stress_sum", "awake"]
++const ACC_KEYS := ["ex", "surplus", "sleep", "stress_sum", "awake", "comfort"]
++const ACC_KEYS_V1 := ["ex", "surplus", "sleep", "stress_sum", "awake"]
+ 
+ var muscle_off := 0.0
+ var fat_off := 0.0
+ var fitness := 0.0
+ ## Akumulátory aktuálního dne.
+-var acc := {"ex": 0.0, "surplus": 0.0, "sleep": 0.0, "stress_sum": 0.0, "awake": 0.0}
+-## Poslední vyhodnocené dny (nejvýš 7): [{a, b}] – pro soukromý řádek a testy.
++var acc := {"ex": 0.0, "surplus": 0.0, "sleep": 0.0, "stress_sum": 0.0, "awake": 0.0, "comfort": 0.0}
++## Poslední vyhodnocené dny (nejvýš 7): [{a, b, c}] – aktivita, bilance tuku, počet jídel bez hladu.
+ var recent: Array = []
+ var days := 0
+ ## Hlad na začátku právě probíhajícího jídla (neukládá se – po načtení uprostřed jídla se nic nepočítá).
+@@ -101,6 +125,8 @@ func note_intake(amount: float, hunger_now: float, first_tick: bool) -> void:
+ 		return
+ 	if first_tick:
+ 		_meal_start = hunger_now
++		if hunger_now >= COMFORT_HUNGER:
++			acc["comfort"] += 1.0
+ 	if _meal_start >= COMFORT_HUNGER:
+ 		acc["surplus"] += amount
+ 
+@@ -172,7 +198,7 @@ func end_day(ctx: Dictionary) -> bool:
+ 	fat_off = clampf(fat_off + df, -FAT_DOWN, FAT_UP)
+ 	fitness += (minf(a, 1.0) - fitness) / FITNESS_DAYS
+ 	fitness = clampf(fitness, 0.0, 1.0)
+-	recent.append({"a": snappedf(a, 0.001), "b": snappedf(b, 0.001)})
++	recent.append({"a": snappedf(a, 0.001), "b": snappedf(b, 0.001), "c": int(minf(float(acc["comfort"]), COMFORT_MAX))})
+ 	while recent.size() > 7:
+ 		recent.pop_front()
+ 	days += 1
+@@ -230,15 +256,51 @@ func energy_mult() -> float:
+ ## exercise, 1,0 .. 1 − FITNESS_EFFORT. Hra nemá u pohybu hod na úspěch, takže „vyšší úspěšnost“ = menší bariéra
+ ## zahájení (deprese/neuro váhání, chuť AI). Nikdy nic nezamyká: bez kondice je násobič přesně 1,0 (žádná
+ ## extra bariéra) a nárůst svalů na kondici nezávisí (MUSCLE_GAIN platí naplno i od nuly).
++## v1.2: tag physical (bez exercise) dostane menší úlevu FITNESS_PHYSICAL; exercise má přednost.
+ func effort_mult(tags: Variant) -> float:
+-	if typeof(tags) != TYPE_ARRAY or not (tags as Array).has("exercise"):
++	if typeof(tags) != TYPE_ARRAY:
++		return 1.0
++	var t: Array = tags
++	var k := 0.0
++	if t.has("exercise"):
++		k = FITNESS_EFFORT
++	elif t.has("physical"):
++		k = FITNESS_PHYSICAL
++	else:
+ 		return 1.0
+ 	var f := fitness if not is_nan(fitness) else 0.0
+-	return 1.0 - FITNESS_EFFORT * clampf(f, 0.0, 1.0)
++	return 1.0 - k * clampf(f, 0.0, 1.0)
++
++
++## v1.2: kolik jídel postava začala bez hladu za posledních COMFORT_DAYS dní (dnešek + předchozí dny).
++func comfort_recent() -> int:
++	var n := int(minf(float(acc.get("comfort", 0.0)), COMFORT_MAX))
++	var take := mini(COMFORT_DAYS - 1, recent.size())
++	for i in range(recent.size() - take, recent.size()):
++		n += int((recent[i] as Dictionary).get("c", 0))
++	return n
++
+ 
++## v1.2: je jídlo bez hladu u postavy opakovaný vzorec? Při potížích s jídlem (guard) nikdy – postavu s
++## EatingDistress hra na jídlo neupozorňuje ani jí ho netlumí.
++func comfort_habit(eating_guard: bool) -> bool:
++	return not eating_guard and comfort_recent() >= COMFORT_HABIT
+ 
+-## Soukromý řádek pro vlastníka (jen kondice, žádná čísla ani hodnocení postavy). "" = nic.
+-func private_line() -> String:
++
++## v1.2: násobič chuti AI na akci. Tlumí JEN jídlo bez hladu (akce sytí a hlad je nad COMFORT_HUNGER) a jen
++## když je to vzorec (comfort_habit). Jídlo s hladem, nejídelní akce a postava s potížemi s jídlem = 1,0.
++## Nic se tím nezakazuje (×0,8) a hráčovy příkazy tudy nejdou (jen UtilityPlanner, tedy AI).
++func comfort_weight(feeds: bool, hunger: float, eating_guard: bool) -> float:
++	if not feeds or is_nan(hunger) or hunger < COMFORT_HUNGER or not comfort_habit(eating_guard):
++		return 1.0
++	return COMFORT_AI_MULT
++
++
++## Soukromý řádek pro vlastníka (kondice; v1.2 i vzorec jídla bez hladu – slovy, žádná čísla ani hodnocení
++## postavy či těla). "" = nic. `eating_guard` = potíže s jídlem: o jídle se pak nic neříká.
++func private_line(eating_guard: bool = false) -> String:
++	if comfort_habit(eating_guard):
++		return "Poslední dny jím, i když nemám hlad – spíš z nervů nebo z nudy než z hladu."
+ 	if recent.size() < 3:
+ 		return ""
+ 	var avg := 0.0
+@@ -274,8 +336,10 @@ static func validate_snapshot(d: Variant) -> String:
+ 	for k in x:
+ 		if not (String(k) in ["v", "muscle", "fat", "fitness", "days", "acc", "recent"]):
+ 			return "key"
+-	if typeof(x.get("v")) != TYPE_INT or int(x["v"]) != VERSION:
++	if typeof(x.get("v")) != TYPE_INT or not (int(x["v"]) == VERSION or int(x["v"]) in MIGRATABLE):
+ 		return "version"
++	var ver := int(x["v"])
++	var keys: Array = ACC_KEYS if ver == VERSION else ACC_KEYS_V1
+ 	if not _okf(x.get("muscle"), -MUSCLE_DOWN, MUSCLE_UP) or not _okf(x.get("fat"), -FAT_DOWN, FAT_UP):
+ 		return "range"
+ 	if not _okf(x.get("fitness"), 0.0, 1.0):
+@@ -283,22 +347,29 @@ static func validate_snapshot(d: Variant) -> String:
+ 	if typeof(x.get("days")) != TYPE_INT or int(x["days"]) < 0 or int(x["days"]) > 1000000:
+ 		return "days"
+ 	var a: Variant = x.get("acc")
+-	if typeof(a) != TYPE_DICTIONARY or (a as Dictionary).size() != ACC_KEYS.size():
++	if typeof(a) != TYPE_DICTIONARY or (a as Dictionary).size() != keys.size():
+ 		return "acc"
+-	for k in ACC_KEYS:
++	for k in keys:
+ 		if not _okf((a as Dictionary).get(k), 0.0, 1.0e7):
+ 			return "acc"
++	if ver == VERSION and not _okf((a as Dictionary).get("comfort"), 0.0, COMFORT_MAX):
++		return "acc"
++	var rsize := 3 if ver == VERSION else 2
+ 	var r: Variant = x.get("recent")
+ 	if typeof(r) != TYPE_ARRAY or (r as Array).size() > 7:
+ 		return "recent"
+ 	for e in r:
+-		if typeof(e) != TYPE_DICTIONARY or (e as Dictionary).size() != 2 \
++		if typeof(e) != TYPE_DICTIONARY or (e as Dictionary).size() != rsize \
+ 				or not _okf((e as Dictionary).get("a"), 0.0, ACTIVITY_CAP) or not _okf((e as Dictionary).get("b"), -1.0, 1.0):
+ 			return "recent"
++		if ver == VERSION and (typeof((e as Dictionary).get("c")) != TYPE_INT \
++				or int(e["c"]) < 0 or int(e["c"]) > COMFORT_MAX):
++			return "recent"
+ 	return ""
+ 
+ 
+-## Obnova ze savu (strict). Neplatná data → výchozí stav a false.
++## Obnova ze savu (strict; snímek v1 se převede na v2 s nulovými počty jídel bez hladu).
++## Neplatná data → výchozí stav a false.
+ func from_dict(d: Variant) -> bool:
+ 	var why := validate_snapshot(d)
+ 	muscle_off = 0.0
+@@ -314,7 +385,7 @@ func from_dict(d: Variant) -> bool:
+ 	fitness = float(d["fitness"])
+ 	days = int(d["days"])
+ 	for k in ACC_KEYS:
+-		acc[k] = float(d["acc"][k])
++		acc[k] = float((d["acc"] as Dictionary).get(k, 0.0))
+ 	for e in d["recent"]:
+-		recent.append({"a": float(e["a"]), "b": float(e["b"])})
++		recent.append({"a": float(e["a"]), "b": float(e["b"]), "c": int((e as Dictionary).get("c", 0))})
+ 	return true
+diff --git a/scripts/sim/sim_agent.gd b/scripts/sim/sim_agent.gd
+index 6afb360..c9e835e 100644
+--- a/scripts/sim/sim_agent.gd
++++ b/scripts/sim/sim_agent.gd
+@@ -3777,7 +3777,7 @@ func _build_detail() -> Dictionary:
+ 	if not dp.is_empty():
+ 		d["diary"] = dp
+ 	# (a) Tělo podle života: jen kondice slovy, bez čísel a bez hodnocení postavy; jen vlastníkovi.
+-	var bl: String = body_drift.private_line() if body_change_enabled() else ""
++	var bl: String = body_drift.private_line(body_eating_guard()) if body_change_enabled() else ""
+ 	if bl != "":
+ 		d["body"] = bl
+ 	# (a) Vlastní místa: jen slova, jen vlastníkovi (moje postel, kdo mi do ní lezl).
+@@ -5135,8 +5135,8 @@ func body_change_enabled() -> bool:
+ 
+ 
+ ## Námaha akci začít pro tuto postavu: ActionLibrary.effort × kondice (BodyDrift v1.1 – s kondicí se líp začíná
+-## cvičit; bez kondice nebo s vypnutým nastavením přesně ActionLibrary.effort). Používá bariéra váhání hráčova
+-## příkazu i chuť AI (UtilityPlanner); úleva z aktivity v depresi (_experience_finished) dál bere nominální námahu.
++## cvičit, v1.2 i jiná fyzická činnost – tag physical, méně; bez kondice nebo s vypnutým nastavením přesně
++## ActionLibrary.effort). Používá bariéra váhání hráčova příkazu i chuť AI (UtilityPlanner); úleva z aktivity v depresi (_experience_finished) dál bere nominální námahu.
+ func action_effort(a: Dictionary) -> float:
+ 	var e := ActionLibrary.effort(a)
+ 	if body_drift.fitness > 0.0 and body_change_enabled():
+@@ -5144,13 +5144,29 @@ func action_effort(a: Dictionary) -> float:
+ 	return e
+ 
+ 
++## Potíže s jídlem / vztahem k tělu (EatingDistress aktivní): BodyDrift pak tuk nesnižuje a o jídle nic neříká
++## ani netlumí (v1.2).
++func body_eating_guard() -> bool:
++	return psy != null and psy.eating != null and psy.eating.active()
++
++
++## v1.2 (Grok #748/2): násobič chuti AI (jen UtilityPlanner – hráčův příkaz tudy nejde) na jídlo BEZ hladu, když
++## je to u postavy opakovaný vzorec za poslední dny. Čte chování (počet jídel bez hladu), nikdy stav těla.
++## Vypnuté „Tělo se mění podle života“ = 1,0. `eff` = očekávané účinky akce (UtilityPlanner.expected_effects).
++func comfort_eating_weight(eff: Dictionary) -> float:
++	if not body_change_enabled():
++		return 1.0
++	return body_drift.comfort_weight(float(eff.get("hunger", 0.0)) > 0.0, float(needs.values["hunger"]),
++		body_eating_guard())
++
++
+ ## Konec dne: BodyDrift vyhodnotí den (pohyb, jídlo bez hladu, alkohol, spánek, stres) a posune stavbu.
+ func _body_day() -> void:
+ 	var b: Variant = look.get("body", {})
+ 	var age: float = float((b as Dictionary).get("age", 30)) if typeof(b) == TYPE_DICTIONARY else 30.0
+ 	var alcohol: int = psy.subs.uses_today("alcohol", now()) if psy != null and psy.subs != null else 0
+ 	body_drift.end_day({"enabled": body_change_enabled(), "age": age, "alcohol": alcohol,
+-		"eating_guard": psy != null and psy.eating != null and psy.eating.active()})
++		"eating_guard": body_eating_guard()})
+ 	_body_apply()
+ 
+ 
+diff --git a/scripts/sim/utility_planner.gd b/scripts/sim/utility_planner.gd
+index afe625b..6334019 100644
+--- a/scripts/sim/utility_planner.gd
++++ b/scripts/sim/utility_planner.gd
+@@ -246,6 +246,10 @@ static func score_action(sim, a: Dictionary, hour: int) -> float:
+ 	# hledání pomoci nikdy neztlumí. Vstupem jsou jen id aspirací, ne identita postavy.
+ 	if sim.has_method("aspiration_action_weight"):
+ 		mult *= sim.aspiration_action_weight(a)
++	# BodyDrift v1.2: opakované jídlo bez hladu (vzorec chování za poslední dny, ne stav těla) mírně tlumí chuť
++	# na DALŠÍ jídlo bez hladu (×0,8). Jídlo s hladem 1,0; postava s potížemi s jídlem 1,0.
++	if sim.has_method("comfort_eating_weight"):
++		mult *= sim.comfort_eating_weight(eff)
+ 	return gain * mult
+ 
+ 
+diff --git a/tests/test_body_drift.gd b/tests/test_body_drift.gd
+index b527692..969a6ba 100644
+--- a/tests/test_body_drift.gd
++++ b/tests/test_body_drift.gd
+@@ -207,7 +207,7 @@ func _snapshot() -> void:
+ 	var r := BodyDrift.new()
+ 	check(r.from_dict(d) and var_to_bytes(r.to_dict()) == var_to_bytes(d), "round trip beze ztráty (i rozběhnutý den)")
+ 	var bads := [null, [], "x", {}]
+-	var v1 := d.duplicate(true); v1["v"] = 2; bads.append(v1)
++	var v1 := d.duplicate(true); v1["v"] = 99; bads.append(v1)
+ 	var v2 := d.duplicate(true); v2["muscle"] = 0.5; bads.append(v2)
+ 	var v3 := d.duplicate(true); v3["fat"] = NAN; bads.append(v3)
+ 	var v4 := d.duplicate(true); v4["fitness"] = 1.5; bads.append(v4)
+@@ -337,6 +337,10 @@ func _scene() -> void:
+ 			s.needs.values["energy"] = 90.0
+ 			s.needs.values["hunger"] = 70.0
+ 		if tread != null:
++			# Izolace testu: pás musí být volný (AI jiné postavy na něm může v noci cvičit – v1.2 posunula volby AI).
++			for s2 in w.sims:
++				if s2 != jana and String(s2.current_action.get("id", "")) == "workout":
++					s2.command({"id": "cancel"}, null)
+ 			jana.command(ActionLibrary.get_action("workout"), tread)
+ 		var day0: int = clock.get_day()
+ 		await _advance_to_day(day0 + 1)
+diff --git a/tests/test_body_drift_v12.gd b/tests/test_body_drift_v12.gd
+new file mode 100644
+index 0000000..d609645
+--- /dev/null
++++ b/tests/test_body_drift_v12.gd
+@@ -0,0 +1,634 @@
++extends "res://tests/test_base.gd"
++## BodyDrift v1.2 ((a) 21. 12. 2026 večer) – body Grok #748:
++##  1) kondice usnadní začít i jinou fyzickou činnost (tag physical), ale méně než cvičení (0,15 vs. 0,3) a jen
++##     bariéru zahájení – svaly z ní nerostou, exercise má přednost, bez kondice přesně nominální;
++##  2) „jím, i když nemám hlad“ jako vzorec CHOVÁNÍ (počet jídel bez hladu za 3 dny), nikdy stav těla:
++##     soukromá myšlenka slovy (bez čísel, bez hodnocení těla) a u AI ×0,8 jen na DALŠÍ jídlo bez hladu;
++##     jídlo s hladem, hráčův příkaz, postava s potížemi s jídlem a vypnuté nastavení = beze změny;
++##  4) H4b: tři postavy – zkrácená sekce, nesmyslný typ a validní snímek v1 (migrace) → jen vadné na výchozí
++##     stavbu; pozdní ENet klient nedostane akumulátory ani po dalším herním dni (nový sync net_body);
++##  5) body_change vypnuto → 1000 dní nejhoršího života tělo nehne; 80+ let a těžké pití → svaly drží tvrdou
++##     mez −MUSCLE_DOWN, tuk ≤ FAT_UP;
++##  + snímek v2: migrace v1 → v2, round-trip, fuzz mutací (nic nespadne, přijaté = v mezích).
++## Spuštění: godot --headless res://tests/test_body_drift_v12.tscn
++const BodyDrift := preload("res://scripts/sim/body_drift.gd")
++const ActionLibrary := preload("res://scripts/sim/action_library.gd")
++const UtilityPlanner := preload("res://scripts/sim/utility_planner.gd")
++const GameSave := preload("res://scripts/save/game_save.gd")
++const Store := preload("res://scripts/save/server_world_store.gd")
++const GameClockScript := preload("res://scripts/core/game_clock.gd")
++const NetSession := preload("res://scripts/net/net_session.gd")
++const Main := preload("res://main.gd")
++
++var clock: Node
++var settings: Node
++var port := 0
++var dir := ""
++
++
++func _ready() -> void:
++	watchdog_seconds = 240.0
++	randomize()
++	port = 28100 + randi() % 600
++	dir = "user://test-bodydrift-v12-%d_%d" % [OS.get_process_id(), randi() % 100000]
++	clock = get_node("/root/GameClock")
++	clock.running = false
++	settings = get_node("/root/GameSettings")
++	settings.persist = false
++	settings.reset()
++	_run.call_deferred()
++
++
++func _run() -> void:
++	_physical_units()
++	_comfort_units()
++	_snapshot_v2()
++	_off_and_floor()
++	await _world_tests()
++	await _server_restart()
++	_cleanup_dir()
++	settings.reset()
++	clock.running = false
++	finish("test_body_drift_v12")
++
++
++static func _day(b, ex: float, comfort_meals: int, hungry_meals: int, sleep_min := 480.0, stress := 20.0) -> void:
++	if ex > 0.0:
++		b.note_activity("workout", ["exercise", "fun", "solo"], ex)
++	for i in comfort_meals:
++		b.note_intake(12.0, 90.0, true)
++		b.note_intake(12.0, 96.0, false)
++	for i in hungry_meals:
++		b.note_intake(30.0, 30.0, true)
++		b.note_intake(30.0, 60.0, false)
++	b.note_minute(sleep_min, 0.0, true)
++	b.note_minute(1440.0 - sleep_min, stress, false)
++
++
++static func _with_fitness(f: float):
++	var b = BodyDrift.new()
++	var d: Dictionary = b.to_dict()
++	d["fitness"] = f
++	b.from_dict(d)
++	return b
++
++
++# ------------------------------------------------------------------ 1) tag physical
++func _physical_units() -> void:
++	section("Kondice a tag physical: menší úleva než cvičení, jen zahájení")
++	var b0 = _with_fitness(0.0)
++	var b1 = _with_fitness(1.0)
++	var bh = _with_fitness(0.5)
++	check(b0.effort_mult(["physical"]) == 1.0 and b0.effort_mult(["exercise"]) == 1.0, "kondice 0: násobič přesně 1,0 (physical i exercise)")
++	check(is_equal_approx(b1.effort_mult(["physical"]), 1.0 - BodyDrift.FITNESS_PHYSICAL), "plná kondice: physical ×%.2f" % b1.effort_mult(["physical"]))
++	check(is_equal_approx(b1.effort_mult(["exercise"]), 1.0 - BodyDrift.FITNESS_EFFORT), "plná kondice: exercise ×%.2f" % b1.effort_mult(["exercise"]))
++	check(b1.effort_mult(["physical"]) > b1.effort_mult(["exercise"]), "physical má menší úlevu než cvičení")
++	check(is_equal_approx(b1.effort_mult(["exercise", "physical"]), 1.0 - BodyDrift.FITNESS_EFFORT), "obojí: platí cvičení (žádné násobení úlev)")
++	check(is_equal_approx(bh.effort_mult(["physical"]), 1.0 - 0.5 * BodyDrift.FITNESS_PHYSICAL), "polovina kondice: lineárně")
++	check(BodyDrift.FITNESS_PHYSICAL >= 0.15 and BodyDrift.FITNESS_PHYSICAL <= 0.2, "max. snížení physical v pásmu 0,15–0,2 (#748/1)")
++	check(b1.effort_mult(["work"]) == 1.0 and b1.effort_mult(["food", "solo"]) == 1.0 and b1.effort_mult(null) == 1.0, "ostatní tagi i vadný vstup beze změny")
++	# Svaly z fyzické práce nerostou: jen exercise (a procházka váhou WALK_WEIGHT) plní aktivitu.
++	var bw = BodyDrift.new()
++	bw.note_activity("hustle_cash_job", ["work", "physical"], 240.0)
++	check(float(bw.acc["ex"]) == 0.0, "fuška načerno (physical) nepřidá aktivitu → žádný přírůstek svalů")
++	bw.end_day({"enabled": true, "age": 30})
++	check(bw.muscle_off <= 0.0, "po dni fyzické práce svaly nevzrostly (%+.5f)" % bw.muscle_off)
++	var walk: Dictionary = ActionLibrary.get_action("go_walk")
++	var hustle: Dictionary = ActionLibrary.get_action("hustle_cash_job")
++	check(walk.get("tags", []).has("physical") and hustle.get("tags", []).has("physical"), "procházka a fuška mají tag physical")
++	check(not ActionLibrary.get_action("workout").get("tags", []).has("physical"), "cvičení zůstává exercise (bez physical)")
++	check(ActionLibrary.effort(walk) == 0.6 and ActionLibrary.effort(hustle) == 0.8, "nominální námaha akcí se nezměnila")
++	var cnt := 0
++	for a in ActionLibrary.ACTIONS:
++		if (a as Dictionary).get("tags", []).has("physical"):
++			cnt += 1
++			check(not (a as Dictionary).get("tags", []).has("food"), "physical nikdy na jídle: %s" % a["id"])
++	check(cnt >= 2, "počet akcí s tagem physical: %d" % cnt)
++
++
++# ------------------------------------------------------------------ 2) jídlo bez hladu jako vzorec chování
++func _comfort_units() -> void:
++	section("Jídlo bez hladu: vzorec za 3 dny, ne stav těla")
++	var b = BodyDrift.new()
++	b.note_intake(10.0, 90.0, true)
++	b.note_intake(10.0, 95.0, false)
++	check(float(b.acc["comfort"]) == 1.0, "jedno jídlo bez hladu = jeden záznam (ne za každý krok)")
++	b.note_intake(10.0, 40.0, true)
++	b.note_intake(10.0, 50.0, false)
++	check(float(b.acc["comfort"]) == 1.0, "jídlo s hladem se nepočítá")
++	b.note_intake(0.0, 95.0, true)
++	b.note_intake(NAN, 95.0, true)
++	check(float(b.acc["comfort"]) == 1.0, "nulový/NaN přírůstek nic nepočítá")
++	b.note_intake(10.0, 90.0, true)
++	check(b.comfort_recent() == 2 and not b.comfort_habit(false), "2 jídla bez hladu: ještě ne vzorec")
++	check(b.comfort_weight(true, 90.0, false) == 1.0 and b.private_line() == "", "pod prahem: chuť AI 1,0, žádná myšlenka")
++	b.end_day({"enabled": true, "age": 30})
++	check(int(b.recent[-1]["c"]) == 2 and float(b.acc["comfort"]) == 0.0, "konec dne: počet do historie, den vynulován")
++	b.note_intake(10.0, 85.0, true)
++	check(b.comfort_recent() == 3 and b.comfort_habit(false), "3 za dva dny: vzorec")
++	check(is_equal_approx(b.comfort_weight(true, 85.0, false), BodyDrift.COMFORT_AI_MULT), "AI: další jídlo bez hladu ×%.2f" % BodyDrift.COMFORT_AI_MULT)
++	check(b.comfort_weight(true, 79.0, false) == 1.0, "jídlo s hladem (79) nikdy netlumeno")
++	check(b.comfort_weight(true, 30.0, false) == 1.0, "hlad 30: netlumeno")
++	check(b.comfort_weight(false, 95.0, false) == 1.0, "nejídelní akce: 1,0")
++	check(b.comfort_weight(true, NAN, false) == 1.0, "NaN hlad: 1,0")
++	check(b.comfort_weight(true, 95.0, true) == 1.0 and not b.comfort_habit(true), "potíže s jídlem: nic se netlumí ani nepočítá jako vzorec")
++	var line: String = b.private_line()
++	check(line != "" and not _has_digit(line), "myšlenka slovy, bez čísel: „%s“" % line)
++	var judged := false
++	for bad in ["tlust", "hubn", "kil", "kalori", "váh", "postav", "bmi", "diet", "nejez", "zhub", "přibr"]:
++		judged = judged or line.to_lower().find(bad) >= 0
++	check(not judged, "myšlenka nehodnotí tělo ani jídlo jako výkon (žádná váha, dieta, postava)")
++	check(line.to_lower().find("nemám hlad") >= 0 and line.to_lower().find("nerv") >= 0, "mluví o chování a emocích (nervy/nuda), ne o těle")
++	check(b.private_line(true) == "" or b.private_line(true).find("jím") < 0, "potíže s jídlem: žádná myšlenka o jídle")
++	# Okno 3 dny: staré dny vypadnou.
++	b.end_day({"enabled": true, "age": 30})
++	b.end_day({"enabled": true, "age": 30})
++	check(b.comfort_recent() == 1, "po dvou dnech bez svačin zůstane jen 1 v okně (%d)" % b.comfort_recent())
++	b.end_day({"enabled": true, "age": 30})
++	check(b.comfort_recent() == 0 and not b.comfort_habit(false), "po třech dnech vzorec zmizí – cesta zpět je vždy otevřená")
++	# Tělo nehraje roli: stejný vzorec při libovolném tuku.
++	var lo = BodyDrift.new()
++	var hi = BodyDrift.new()
++	var hd: Dictionary = hi.to_dict()
++	hd["fat"] = 0.19
++	hd["fitness"] = 0.0
++	hi.from_dict(hd)
++	var ld: Dictionary = lo.to_dict()
++	ld["fat"] = -0.07
++	ld["fitness"] = 1.0
++	lo.from_dict(ld)
++	for x in [lo, hi]:
++		for i in 3:
++			x.note_intake(10.0, 90.0, true)
++	check(lo.comfort_weight(true, 90.0, false) == hi.comfort_weight(true, 90.0, false), "stejný vzorec → stejná chuť při tuku −0,07 i +0,19 (tělo se nečte)")
++	# Nejedení nic neodměňuje: dny bez jídla nemají žádný efekt navíc proti dnům s jídlem s hladem.
++	var fast = BodyDrift.new()
++	var norm = BodyDrift.new()
++	for i in 60:
++		_day(fast, 0.0, 0, 0)
++		_day(norm, 0.0, 0, 3)
++		fast.end_day({"enabled": true, "age": 30})
++		norm.end_day({"enabled": true, "age": 30})
++	check(fast.fat_off == norm.fat_off and fast.private_line() == norm.private_line(), "60 dní bez jídla = totéž jako jídlo s hladem (nic se nedá optimalizovat nejedením)")
++
++
++static func _has_digit(s: String) -> bool:
++	for c in s:
++		if c >= "0" and c <= "9":
++			return true
++	return false
++
++
++# ------------------------------------------------------------------ snímek v2, migrace, fuzz
++func _snapshot_v2() -> void:
++	section("Snímek v2: migrace v1, round-trip, fuzz")
++	var b = BodyDrift.new()
++	for i in 5:
++		_day(b, 40.0, i % 3, 2)
++		b.end_day({"enabled": true, "age": 40})
++	b.note_intake(10.0, 90.0, true)
++	var d: Dictionary = b.to_dict()
++	check(int(d["v"]) == 2 and d["acc"].has("comfort") and (d["recent"][0] as Dictionary).has("c"), "to_dict: v2 s acc.comfort a recent[].c")
++	var r = BodyDrift.new()
++	check(r.from_dict(d) and r.to_dict() == d, "round-trip v2 přesně")
++	var rj = BodyDrift.new()
++	var j: Variant = JSON.parse_string(JSON.stringify(d))
++	check(BodyDrift.validate_snapshot(d) == "", "validace v2 OK")
++	# Starý snímek v1 (jak ho psal BodyDrift v1/v1.1) → převod.
++	var v1 := {"v": 1, "muscle": 0.05, "fat": -0.01, "fitness": 0.3, "days": 12,
++		"acc": {"ex": 20.0, "surplus": 5.0, "sleep": 300.0, "stress_sum": 1000.0, "awake": 600.0},
++		"recent": [{"a": 0.5, "b": 0.1}, {"a": 0.0, "b": 0.3}]}
++	var m = BodyDrift.new()
++	check(m.from_dict(v1), "snímek v1 se načte (migrace)")
++	check(is_equal_approx(m.muscle_off, 0.05) and m.days == 12 and float(m.acc["comfort"]) == 0.0 and int(m.recent[0]["c"]) == 0, "v1 → v2: hodnoty zachovány, počty jídel bez hladu 0")
++	check(int(m.to_dict()["v"]) == 2, "po migraci se ukládá v2")
++	var v1bad: Dictionary = v1.duplicate(true)
++	v1bad["acc"]["comfort"] = 1.0
++	check(not BodyDrift.new().from_dict(v1bad), "v1 s klíčem z v2 odmítnut (striktně podle verze)")
++	var v2bad: Dictionary = d.duplicate(true)
++	v2bad["recent"] = [{"a": 0.5, "b": 0.1}]
++	check(not BodyDrift.new().from_dict(v2bad), "v2 se záznamem bez c odmítnut")
++	var bads: Array = []
++	for cval in [-1, 1001, 1.5, "3", null, NAN]:
++		var x: Dictionary = d.duplicate(true)
++		x["recent"][0]["c"] = cval
++		bads.append(x)
++	for aval in [-1.0, 1001.0, NAN, INF, "1"]:
++		var x2: Dictionary = d.duplicate(true)
++		x2["acc"]["comfort"] = aval
++		bads.append(x2)
++	var x3: Dictionary = d.duplicate(true)
++	x3["v"] = 3
++	bads.append(x3)
++	var x4: Dictionary = d.duplicate(true)
++	x4["v"] = 0
++	bads.append(x4)
++	var rejected := 0
++	for x in bads:
++		var t = BodyDrift.new()
++		if not t.from_dict(x) and t.days == 0 and t.muscle_off == 0.0 and float(t.acc["comfort"]) == 0.0:
++			rejected += 1
++	check(rejected == bads.size(), "%d/%d vadných v2 snímků odmítnuto a stav vynulován" % [rejected, bads.size()])
++	# Fuzz: náhodné mutace platného snímku – nic nespadne, přijaté snímky jsou v mezích.
++	var rng := RandomNumberGenerator.new()
++	rng.seed = 74812
++	var junk: Array = [null, -1, 0, 1, 2, 1.0e9, -1.0e9, NAN, INF, "x", [], {}, true, 0.5, 7]
++	var accepted := 0
++	var in_range := true
++	for i in 600:
++		var f: Dictionary = d.duplicate(true)
++		var which := rng.randi() % 4
++		var val: Variant = junk[rng.randi() % junk.size()]
++		if which == 0:
++			var keys: Array = f.keys()
++			f[keys[rng.randi() % keys.size()]] = val
++		elif which == 1:
++			var ak: Array = f["acc"].keys()
++			f["acc"][ak[rng.randi() % ak.size()]] = val
++		elif which == 2 and not f["recent"].is_empty():
++			var e: Dictionary = f["recent"][rng.randi() % f["recent"].size()]
++			var ek: Array = e.keys()
++			e[ek[rng.randi() % ek.size()]] = val
++		else:
++			f["v"] = 1 if rng.randf() < 0.5 else 2
++		var t2 = BodyDrift.new()
++		if t2.from_dict(f):
++			accepted += 1
++			in_range = in_range and t2.muscle_off >= -BodyDrift.MUSCLE_DOWN and t2.muscle_off <= BodyDrift.MUSCLE_UP \
++				and t2.fat_off >= -BodyDrift.FAT_DOWN and t2.fat_off <= BodyDrift.FAT_UP and t2.fitness >= 0.0 \
++				and t2.fitness <= 1.0 and t2.comfort_recent() >= 0 and t2.comfort_recent() <= 3 * BodyDrift.COMFORT_MAX
++	check(in_range, "fuzz 600 mutací: %d přijato, všechna v mezích, žádný pád" % accepted)
++	# JSON převádí int na float: taková varianta se buď přijme se stejnými hodnotami, nebo čistě odmítne.
++	if typeof(j) == TYPE_DICTIONARY:
++		var okj: bool = rj.from_dict(j)
++		check((okj and is_equal_approx(rj.muscle_off, r.muscle_off)) or (not okj and rj.days == 0),
++			"JSON varianta (int→float): %s bez pádu" % ("přijata" if okj else "odmítnuta"))
++
++
++# ------------------------------------------------------------------ 5) vypnuto / tvrdé meze
++func _off_and_floor() -> void:
++	section("body_change vypnuto: 1000 dní nejhoršího života tělo nehne")
++	var b = BodyDrift.new()
++	var d: Dictionary = b.to_dict()
++	d["muscle"] = 0.03
++	d["fat"] = 0.04
++	d["fitness"] = 0.5
++	b.from_dict(d)
++	var changed := false
++	for i in 1000:
++		_day(b, 0.0, 3, 0, 300.0, 80.0)
++		changed = changed or b.end_day({"enabled": false, "age": 70, "alcohol": 6})
++	check(not changed and b.muscle_off == 0.03 and b.fat_off == 0.04 and b.fitness == 0.5 and b.days == 0,
++		"vypnuto: posuny, kondice i počet dní beze změny")
++	check(float(b.acc["comfort"]) == 0.0 and float(b.acc["surplus"]) == 0.0, "vypnuto: akumulátory se denně nulují")
++	var on = BodyDrift.new()
++	on.from_dict(d)
++	_day(on, 0.0, 3, 0, 300.0, 80.0)
++	on.end_day({"enabled": true, "age": 70, "alcohol": 6})
++	check(on.fat_off > 0.04, "kontrola: zapnuto se týž den posune (tuk %+.4f)" % on.fat_off)
++
++	section("80+ let, těžké pití, gauč: svaly drží tvrdou mez, tuk ≤ strop")
++	for age in [80.0, 95.0, 120.0]:
++		var s = BodyDrift.new()
++		var mn := 1.0
++		var mx_fat := -1.0
++		for i in 3000:
++			_day(s, 0.0, 3, 0, 300.0, 85.0)
++			s.end_day({"enabled": true, "age": age, "alcohol": 6})
++			mn = minf(mn, s.muscle_off)
++			mx_fat = maxf(mx_fat, s.fat_off)
++		check(mn >= -BodyDrift.MUSCLE_DOWN - 1.0e-9, "%d let: nejnižší svaly %+.4f ≥ −%.2f" % [int(age), mn, BodyDrift.MUSCLE_DOWN])
++		check(mx_fat <= BodyDrift.FAT_UP + 1.0e-9, "%d let: nejvyšší tuk %+.4f ≤ %.2f" % [int(age), mx_fat, BodyDrift.FAT_UP])
++	var z = BodyDrift.new()
++	var zd: Dictionary = z.to_dict()
++	zd["muscle"] = -0.06
++	z.from_dict(zd)
++	for i in 50:
++		z.end_day({"enabled": true, "age": 120, "alcohol": 20})
++	check(z.muscle_off >= -BodyDrift.MUSCLE_DOWN, "start na mezi + 20 napití denně: nikdy pod mez (%+.4f)" % z.muscle_off)
++
++
++# ------------------------------------------------------------------ svět
++func _world() -> Node:
++	clock.total_minutes = 1440.0 + 9.0 * 60.0
++	clock._last_day = clock.get_day()
++	clock._last_hour = clock.get_hour()
++	Main.household_override = []
++	var w := Node3D.new()
++	w.set_script(Main)
++	w.name = "BodyDriftV12World"
++	w.net_config = {"mode": "offline", "audio": false, "hud": false, "camera": false, "visuals": false,
++		"autosave": false, "autoload": false, "clock": clock, "careers": false, "bills": false}
++	add_child(w)
++	return w
++
++
++func _find(w: Node, first: String) -> Node:
++	for s in w.sims:
++		if s.first_name() == first:
++			return s
++	return null
++
++
++func _world_tests() -> void:
++	var w := _world()
++	var jana = _find(w, "Jana")
++	var petr = _find(w, "Petr")
++	check(jana != null and petr != null, "Jana a Petr ve světě")
++	if jana == null or petr == null:
++		w.queue_free()
++		return
++	var fridge = null
++	for o in w.get_smart_objects():
++		if String(o.get("object_tag")) == "fridge":
++			fridge = o
++
++	section("Svět: počítání jídla bez hladu přes skutečné _act")
++	jana.command({"id": "cancel"}, null)
++	jana.by_player = true
++	jana.body_drift.from_dict({})
++	jana.body_drift.from_dict(BodyDrift.new().to_dict())
++	jana.needs.values["hunger"] = 90.0
++	jana.command(ActionLibrary.get_action("snack"), fridge)
++	await _until(func(): return jana.last_action_id == "snack", 240.0)
++	check(float(jana.body_drift.acc["comfort"]) == 1.0, "svačina při hladu 90 = 1 jídlo bez hladu (%.0f)" % float(jana.body_drift.acc["comfort"]))
++	jana.command({"id": "cancel"}, null)
++	jana.needs.values["hunger"] = 35.0
++	jana.command(ActionLibrary.get_action("snack"), fridge)
++	await _until(func(): return float(jana.needs.values["hunger"]) > 55.0, 240.0)
++	check(float(jana.body_drift.acc["comfort"]) == 1.0, "svačina s hladem nepřidala")
++
++	section("Hráčova svačina při vzorci: vždy proveditelná, myšlenka jen slovy")
++	var hd: Dictionary = jana.body_drift.to_dict()
++	hd["acc"]["comfort"] = 4.0
++	jana.body_drift.from_dict(hd)
++	check(jana.body_drift.comfort_habit(false), "Jana má vzorec (4 jídla bez hladu)")
++	jana.command({"id": "cancel"}, null)
++	jana.needs.values["hunger"] = 92.0
++	jana.last_action_id = ""
++	check(jana.command(ActionLibrary.get_action("snack"), fridge), "příkaz přijat")
++	await _until(func(): return jana.last_action_id == "snack", 240.0)
++	check(jana.last_action_id == "snack", "hráčova svačina proběhla (nic se nezakazuje)")
++	var line := String(jana._build_detail().get("body", ""))
++	check(line.find("nemám hlad") >= 0 and not _has_digit(line), "soukromý řádek: „%s“" % line)
++	jana.psy.eating.body_image = 0.3
++	check(String(jana._build_detail().get("body", "")).find("jím") < 0, "potíže s jídlem: řádek o jídle zmizí")
++	jana.psy.eating.body_image = 0.0
++	settings.set_value("body_change", false, false)
++	check(String(jana._build_detail().get("body", "")) == "", "vypnuté nastavení: žádný řádek")
++	settings.set_value("body_change", true, false)
++
++	section("AI: ×0,8 jen na další jídlo bez hladu; planner čte chování, ne tělo")
++	var src := FileAccess.get_file_as_string("res://scripts/sim/utility_planner.gd")
++	check(src.find("body_drift") < 0 and src.find("fat_off") < 0 and src.find("surplus") < 0, "utility_planner.gd dál nečte stav těla")
++	var snack: Dictionary = ActionLibrary.get_action("snack")
++	var cook: Dictionary = ActionLibrary.get_action("cook")
++	petr.body_drift.from_dict(BodyDrift.new().to_dict())
++	petr.psy.eating.body_image = 0.0
++	petr.psy.eating.food_anxiety = 0.0
++	petr.needs.values["hunger"] = 88.0
++	var base_sated: float = UtilityPlanner.score_action(petr, snack, 15)
++	petr.needs.values["hunger"] = 50.0
++	var base_hungry: float = UtilityPlanner.score_action(petr, snack, 15)
++	var base_cook: float = UtilityPlanner.score_action(petr, cook, 15)
++	var pd: Dictionary = petr.body_drift.to_dict()
++	pd["acc"]["comfort"] = 3.0
++	petr.body_drift.from_dict(pd)
++	petr.needs.values["hunger"] = 88.0
++	var hab_sated: float = UtilityPlanner.score_action(petr, snack, 15)
++	petr.needs.values["hunger"] = 50.0
++	var hab_hungry: float = UtilityPlanner.score_action(petr, snack, 15)
++	var hab_cook: float = UtilityPlanner.score_action(petr, cook, 15)
++	check(base_sated > 0.0 and is_equal_approx(hab_sated, base_sated * BodyDrift.COMFORT_AI_MULT),
++		"sytý (88): svačina %.4f → %.4f (×%.2f, nezamčeno)" % [base_sated, hab_sated, BodyDrift.COMFORT_AI_MULT])
++	check(hab_hungry == base_hungry and hab_cook == base_cook, "hladový (50): svačina i vaření beze změny")
++	var wk: Dictionary = ActionLibrary.get_action("workout")
++	petr.needs.values["hunger"] = 88.0
++	var wk_hab: float = UtilityPlanner.score_action(petr, wk, 15)
++	petr.body_drift.from_dict(BodyDrift.new().to_dict())
++	var wk_base: float = UtilityPlanner.score_action(petr, wk, 15)
++	check(wk_hab == wk_base, "nejídelní akce (trénink) beze změny")
++	# Tělo nehraje roli: stejný vzorec, jiný tuk/kondice → stejné skóre.
++	var pa: Dictionary = BodyDrift.new().to_dict()
++	pa["acc"]["comfort"] = 3.0
++	pa["fat"] = 0.19
++	petr.body_drift.from_dict(pa)
++	var s_fat: float = UtilityPlanner.score_action(petr, snack, 15)
++	pa["fat"] = -0.07
++	petr.body_drift.from_dict(pa)
++	var s_thin: float = UtilityPlanner.score_action(petr, snack, 15)
++	check(s_fat == s_thin and is_equal_approx(s_fat, hab_sated), "tuk +0,19 i −0,07 při stejném vzorci: stejné skóre %.4f" % s_fat)
++	petr.psy.eating.body_image = 0.3
++	var s_guard: float = UtilityPlanner.score_action(petr, snack, 15)
++	petr.psy.eating.body_image = 0.0
++	settings.set_value("body_change", false, false)
++	var s_off: float = UtilityPlanner.score_action(petr, snack, 15)
++	settings.set_value("body_change", true, false)
++	petr.body_drift.from_dict(BodyDrift.new().to_dict())
++	var s_ref: float = UtilityPlanner.score_action(petr, snack, 15)
++	check(s_off == s_ref, "vypnuté nastavení: bez tlumení (%.4f)" % s_off)
++	# Postava s potížemi s jídlem: náš násobič 1,0 (EatingDistress má vlastní pravidla – porovnáme bez/se vzorcem).
++	petr.psy.eating.body_image = 0.3
++	var s_guard_ref: float = UtilityPlanner.score_action(petr, snack, 15)
++	petr.psy.eating.body_image = 0.0
++	check(s_guard == s_guard_ref, "potíže s jídlem: vzorec nic netlumí (%.4f = %.4f)" % [s_guard, s_guard_ref])
++	check(petr.comfort_eating_weight({"hunger": 24.0}) == 1.0, "SimAgent.comfort_eating_weight bez vzorce = 1,0")
++
++	section("Kondice v SimAgent: procházka a fuška (physical)")
++	var walk: Dictionary = ActionLibrary.get_action("go_walk")
++	var hustle: Dictionary = ActionLibrary.get_action("hustle_cash_job")
++	check(petr.action_effort(walk) == ActionLibrary.effort(walk), "kondice 0: procházka nominálně")
++	var fd: Dictionary = BodyDrift.new().to_dict()
++	fd["fitness"] = 1.0
++	petr.body_drift.from_dict(fd)
++	check(is_equal_approx(petr.action_effort(walk), 0.6 * (1.0 - BodyDrift.FITNESS_PHYSICAL)), "plná kondice: procházka %.3f" % petr.action_effort(walk))
++	check(is_equal_approx(petr.action_effort(hustle), 0.8 * (1.0 - BodyDrift.FITNESS_PHYSICAL)), "plná kondice: fuška %.3f" % petr.action_effort(hustle))
++	check(is_equal_approx(petr.action_effort(wk) / ActionLibrary.effort(wk), 1.0 - BodyDrift.FITNESS_EFFORT)
++		and petr.action_effort(wk) / ActionLibrary.effort(wk) < petr.action_effort(walk) / ActionLibrary.effort(walk),
++		"cvičení má větší relativní úlevu než procházka")
++	petr.mental.dep.vigour = 0.2
++	var bar_walk: float = petr.mental.dep.barrier(petr.action_effort(walk))
++	petr.body_drift.from_dict(BodyDrift.new().to_dict())
++	var bar_walk0: float = petr.mental.dep.barrier(petr.action_effort(walk))
++	check(bar_walk < bar_walk0 and bar_walk0 < 1.0, "v depresi menší bariéra vyjít ven s kondicí (%.3f < %.3f), bez ní nezamčeno" % [bar_walk, bar_walk0])
++	petr.mental.dep.vigour = 1.0
++	settings.set_value("body_change", false, false)
++	petr.body_drift.from_dict(fd)
++	check(petr.action_effort(walk) == ActionLibrary.effort(walk), "vypnuté nastavení: kondice bez vlivu i na physical")
++	settings.set_value("body_change", true, false)
++	petr.body_drift.from_dict(BodyDrift.new().to_dict())
++
++	section("Offline save: v2 round-trip přes GameSave")
++	var jd: Dictionary = BodyDrift.new().to_dict()
++	jd["acc"]["comfort"] = 2.0
++	jd["recent"] = [{"a": 0.2, "b": 0.1, "c": 1}]
++	jd["muscle"] = 0.02
++	jana.body_drift.from_dict(jd)
++	jana._body_apply()
++	var cap: Dictionary = GameSave.capture(w)
++	var res: Dictionary = GameSave.apply(w, cap.get("data", {}))
++	var j2 = _find(w, "Jana")
++	check(bool(res.get("ok", false)) and j2 != null and j2.body_drift.comfort_recent() == 3 and j2.body_drift.comfort_habit(false),
++		"save/load zachová vzorec (3 jídla bez hladu)")
++	w.queue_free()
++	await get_tree().process_frame
++
++
++func _until(cond: Callable, max_minutes: float) -> bool:
++	var t := 0.0
++	while t < max_minutes:
++		if cond.call():
++			return true
++		clock.advance(2.0)
++		t += 2.0
++	return bool(cond.call())
++
++
++# ------------------------------------------------------------------ 4) H4b + pozdní klient
++func _branch(bname: String, cfg: Dictionary) -> Node3D:
++	var holder := Node.new()
++	holder.name = bname
++	add_child(holder)
++	get_tree().set_multiplayer(SceneMultiplayer.new(), holder.get_path())
++	if cfg.get("mode", "") == "client":
++		var c := Node.new()
++		c.set_script(GameClockScript)
++		c.name = "Clock"
++		holder.add_child(c)
++		cfg["clock"] = c
++	var w := Node3D.new()
++	w.set_script(Main)
++	w.name = "World"
++	w.net_config = cfg
++	holder.add_child(w)
++	return w
++
++
++func _server(bname: String, p: int) -> Node3D:
++	return _branch(bname, {"mode": "server", "port": p, "clock": clock, "audio": false, "hud": false,
++		"camera": false, "visuals": false, "reconnect_grace": 30.0, "server_persistence": true,
++		"server_save_directory": dir, "server_autosave_seconds": 3600.0})
++
++
++func _drop(w: Node3D) -> void:
++	if is_instance_valid(w):
++		if w.net != null and w.net.has_method("shutdown"):
++			w.net.shutdown()
++		w.get_parent().queue_free()
++
++
++func _server_restart() -> void:
++	section("H4b: tři postavy – zkrácená, nesmyslná a validní v1 (migrace)")
++	Main.household_override = []
++	clock.total_minutes = 1440.0 + 10.0 * 60.0
++	clock._last_day = clock.get_day()
++	clock._last_hour = clock.get_hour()
++	var srv := _server("BD12Server1", port)
++	check(srv._server_store != null and srv.get_sims().size() >= 3, "server s perzistencí a ≥ 3 postavami")
++	if srv.get_sims().size() < 3:
++		_drop(srv)
++		return
++	var x = srv.get_sims()[0]
++	var y = srv.get_sims()[1]
++	var z = srv.get_sims()[2]
++	for s in [x, y, z]:
++		var sd: Dictionary = BodyDrift.new().to_dict()
++		sd["muscle"] = 0.05
++		sd["fitness"] = 0.3
++		s.body_drift.from_dict(sd)
++		s._body_apply()
++	y.needs.values["hunger"] = 31.5
++	z.needs.values["hunger"] = 42.0
++	var names := [String(x.name), String(y.name), String(z.name)]
++	var saved: Dictionary = srv.server_save_now()
++	check(bool(saved.get("ok", false)), "server uložil svět", str(saved.get("reason", "")))
++	var store := Store.new(dir)
++	var loaded: Dictionary = store.load_data()
++	if not check(bool(loaded.get("ok", false)), "snímek jde načíst"):
++		_drop(srv)
++		return
++	var data: Dictionary = loaded["data"]
++	var hits := 0
++	for rec in data.get("sims", []):
++		if typeof(rec) != TYPE_DICTIONARY or typeof(rec.get("state")) != TYPE_DICTIONARY:
++			continue
++		var nm := String(rec.get("node", ""))
++		if nm == names[0]:
++			var t: Dictionary = (rec["state"]["body_drift"] as Dictionary).duplicate(true)
++			t.erase("recent")
++			rec["state"]["body_drift"] = t
++			hits += 1
++		elif nm == names[1]:
++			rec["state"]["body_drift"] = [1, 2, 3]
++			hits += 1
++		elif nm == names[2]:
++			rec["state"]["body_drift"] = {"v": 1, "muscle": 0.07, "fat": 0.02, "fitness": 0.4, "days": 33,
++				"acc": {"ex": 0.0, "surplus": 0.0, "sleep": 0.0, "stress_sum": 0.0, "awake": 0.0},
++				"recent": [{"a": 0.3, "b": 0.0}]}
++			hits += 1
++	check(hits == 3, "tři sekce upraveny (zkrácená / nesmyslný typ / starý v1)")
++	check(bool(store.save(data).get("ok", false)), "upravený snímek zapsán")
++	_drop(srv)
++	await get_tree().process_frame
++	await get_tree().process_frame
++	clock.total_minutes = 0.0
++
++	var srv2 := _server("BD12Server2", port + 1)
++	check(bool(srv2.server_restore_result.get("ok", false)), "restart bez pádu", JSON.stringify(srv2.server_restore_result))
++	var x2 = srv2.find_sim(names[0])
++	var y2 = srv2.find_sim(names[1])
++	var z2 = srv2.find_sim(names[2])
++	if not check(x2 != null and y2 != null and z2 != null, "všechny tři postavy obnoveny"):
++		_drop(srv2)
++		return
++	check(x2.body_drift.days == 0 and x2.net_body == Vector2i.ZERO, "X (zkrácená): výchozí stavba")
++	check(y2.body_drift.days == 0 and y2.net_body == Vector2i.ZERO and absf(float(y2.needs.values["hunger"]) - 31.5) < 0.001,
++		"Y (nesmyslný typ): výchozí stavba, potřeby platí")
++	check(is_equal_approx(z2.body_drift.muscle_off, 0.07) and z2.body_drift.days == 33 and z2.net_body == Vector2i(70, 20)
++		and int(z2.body_drift.recent[0]["c"]) == 0 and absf(float(z2.needs.values["hunger"]) - 42.0) < 0.001,
++		"Z (v1): převedeno na v2 beze ztráty (net_body %s)" % z2.net_body)
++
++	section("Pozdní klient: ani po dalším herním dni žádné akumulátory")
++	var cl := _branch("BD12Client", {"mode": "client", "address": "127.0.0.1", "port": port + 1, "name": "Late",
++		"audio": false, "hud": false, "camera": false, "visuals": false})
++	check(await wait_until(func(): return cl.net.my_sim != "", 8.0), "klient přivítán")
++	var pz: Node = null
++	if await wait_until(func(): return cl.find_sim(names[2]) != null, 4.0):
++		pz = cl.find_sim(names[2])
++	check(pz != null and await wait_until(func(): return pz.net_body == Vector2i(70, 20), 4.0), "loutka Z má net_body")
++	# Další den na serveru: Z cvičí a jí bez hladu → posun se změní a znovu replikuje.
++	var zd: Dictionary = z2.body_drift.to_dict()
++	zd["acc"]["ex"] = 60.0
++	zd["acc"]["comfort"] = 5.0
++	zd["acc"]["surplus"] = 40.0
++	z2.body_drift.from_dict(zd)
++	var before: Vector2i = z2.net_body
++	for i in 6:
++		z2.body_drift.acc["ex"] = 60.0
++		z2._body_day()
++	check(z2.net_body != before, "server: posun se po dnech změnil (%s → %s)" % [before, z2.net_body])
++	if pz != null:
++		check(await wait_until(func(): return pz.net_body == z2.net_body, 4.0), "klient dostal nový net_body %s" % pz.net_body)
++		check(pz.get("body_drift") == null, "loutka nemá BodyDrift")
++		var leak := false
++		for prop in NetSession.SYNC_PROPS:
++			var s := var_to_str(pz.get(prop))
++			leak = leak or s.find("surplus") >= 0 or s.find("stress_sum") >= 0 or s.find("comfort") >= 0 or s.find("\"acc\"") >= 0
++		check(not leak, "žádná replikovaná vlastnost nenese akumulátory ani počty jídel")
++		if names[2] != cl.net.my_sim:
++			var nd: Variant = pz.get("net_detail")
++			check(typeof(nd) != TYPE_DICTIONARY or String((nd as Dictionary).get("body", "")) == "", "cizí klient nevidí soukromý řádek")
++	_drop(cl)
++	_drop(srv2)
++	await get_tree().process_frame
++	await get_tree().process_frame
++
++
++func _cleanup_dir() -> void:
++	var abs := ProjectSettings.globalize_path(dir)
++	var d := DirAccess.open(abs)
++	if d == null:
++		return
++	for f in d.get_files():
++		DirAccess.remove_absolute(abs.path_join(f))
++	DirAccess.remove_absolute(abs)
+diff --git a/tests/test_body_drift_v12.tscn b/tests/test_body_drift_v12.tscn
+new file mode 100644
+index 0000000..a4f6f1b
+--- /dev/null
++++ b/tests/test_body_drift_v12.tscn
+@@ -0,0 +1,6 @@
++[gd_scene load_steps=2 format=3]
++
++[ext_resource type="Script" path="res://tests/test_body_drift_v12.gd" id="1"]
++
++[node name="BodyDriftV12Test" type="Node"]
++script = ExtResource("1")
