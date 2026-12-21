@@ -1,0 +1,758 @@
+diff --git a/AUDIT.md b/AUDIT.md
+index 28482e5..37984b2 100644
+--- a/AUDIT.md
++++ b/AUDIT.md
+@@ -8,6 +8,16 @@
+ 	- ChatGPT: plán #678 poslán; odpověď do konce běhu nepřišla. Grok #679 (data, posouzeno): (1) rozdělení místnosti otestováno (část bez kotvy = původní povrch, po opětovném spojení/rozdělení se obnoví); (2) vlhkost jen na autoritě ✔, plíseň bez okna za 10 dní / s oknem 17 ✔; přesná vlhkost ve veřejném snímku ponechána (není citlivá, klient ji jen zobrazuje po pásmech); (3) tma už má vlastní nálady (B5c), dopad osvětlenosti na užitek AI (čtení potmě) zapsán do roadmapy; (4) částečné vratky po buňkách N/A – povrch je vždy celý region; souběh dvou hráčů řeší autorita sekvenčně (atomický add_finish); (5) moodlety dostává jen postava fyzicky v místnosti, žádný „farm“ návštěvami nad rámec běžné atmosféry.
+ 	- Neověřeno: vizuální QA povrchů v okně (headless nic nevykreslí; Blender nepoužit).
+ 
++## 2026-12-21 ráno — (a) BodyDrift v1.1 podle Grok #738 (`main-claude-20261221a-bodydrift11`) – MIMO živý Godot
++	Kontext: konektor Godot pošesté za sebou 502 (živý projekt lifesim nedostupný). Práce v klonu repa na větvi pending/20261220-pub-audio (= main 8df925c + PubAudio) s oficiálním Godot 4.7.1 headless; výsledek jen jako GitHub větev pending/20261221-bodydrift-v11 + HANDOFF. Godot zůstává zdrojem pravdy – změny je nutné přenést.
++	Rozsah: ZMĚNĚNÉ scripts/sim/body_drift.gd (FITNESS_EFFORT, effort_mult), scripts/sim/sim_agent.gd (action_effort, _maybe_hesitate – deprese i neuro bariéra škálovaná kondicí), scripts/sim/utility_planner.gd (bariéra deprese přes sim.action_effort); NOVÉ tests/test_body_drift_v11.gd/.tscn; docs/body-drift.md, docs/testing.md, docs/roadmap.md, README.md.
++	- Self-review: diff přečten; zvážena křehkost nb *= action_effort/en (bariéra je lineární v námaze, clamp 0,6 se aplikuje před škálováním → výsledek ≤ 0,6, kondice ji jen snižuje; en = 0 ošetřeno). Úleva z aktivity v depresi záměrně dál bere nominální námahu (kondice nesmí ubrat úlevu z pohybu). Generované .uid soubory z lokálního importu do větve nedány (živý projekt má vlastní UID).
++	- Testy (lokální Godot 4.7.1 headless, ne godot_check konektoru): NOVÝ test_body_drift_v11 51/51 (1. běh 49/51 – chyby testu: trénink skóroval 0 kvůli plné potřebě zábavy; přístup k uvolněnému uzlu po GameSave.apply → opraveno v testu). Regrese PASS: body_drift 62, depression 106, neuro_profile 58, choice_strain 75, mood_cycle 38, save_game 46, settings_server_rules 78, full_playable_slice 87, multiplayer 68, mental_health 95, h4b_server_persistence 110, outfit_situation 88, pub_audio 117, pub 159, crowded_household 50. Parse check změněných skriptů OK, hlavní scéna headless 15 s bez chyb skriptu. Celoprojektový load-check všech 591 skriptů nedoběhl v limitu 10 min → NEOVĚŘENO jako celek.
++	- Gemini: 3.1-pro kvóta 0, flash 524 → audit jen gemini-3.5-flash-lite, 3 nálezy, VŠECHNY ZAMÍTNUTY s důvodem: #1 „fitness může být null“ – je typovaná `var fitness := 0.0`, ze savu jen přes striktní validaci; #2 „GameSettings může měnit klient“ – BodyDrift i action_effort běží jen na autoritě (offline/server), klient má loutku bez body_drift a jeho nastavení simulaci neovlivní (test ENet: loutka nemá body_drift); #3 has_method v plánovači – O(1) lookup, ponechán kvůli testovacím stub postavám.
++	- Citlivost (PPP): plánovač AI nečte stav těla (test zdroje i skóre); jídlo „na nervy“ při sytosti dá jen malý tuk bez moodletu/řádku; kondice nikdy nezamyká, bez kondice přesně nominální námaha a plný MUSCLE_GAIN – žádný grind ani tlak cvičit.
++	- ChatGPT/Grok: v místnosti od #745 nic nového.
++	- Neověřeno: #738/3 vizuální QA extrémů v pózách (Blender 503/Godot nedostupný) – jen datová část (váhy blend shapes v 0..1).
++
+ ## 2026-12-08 večer — (c) „Kdo co ví“: coming out jako volitelný proces (`main-claude-20261208c-disclosure`)
+ 	Rozsah: NOVÉ scripts/sim/disclosure.gd (Disclosure – data, vlastní RNG, striktní snímek v1), scripts/sim/disclosure_hooks.gd (DisclosureHooks – reakce, vyzrazení, zátěž skrývání, AI, HUD), tests/test_disclosure.gd/.tscn; ZMĚNĚNÉ scripts/sim/action_library.gd (akce come_out: object sim, player_only, disclosure), scripts/sim/household_dynamics.gd (var disclosure), scripts/save/game_save.gd (dynamics.disclosure), main.gd (disclosure_enabled/ai, disclosure_active/ai_choice/command_block/block_text/come_out, tick, soukromé řádky; výchozí ve hře a na serveru, headless testy cfg["disclosure"]), scripts/sim/sim_agent.gd (_decide: AI coming out; _start_come_out), scripts/net/net_session.gd (validace come_out na serveru), scripts/ui/hud.gd (příkaz „Říct, kdo jsem: X“); docs relationships, roadmap, testing, README.
+ 	- Návrh: fasety jen z identity (romance_group z genderové identity, romantická+sexuální přitažlivost, aro/ace) – nikdy z těla, jména, hlasu; binární trans historie ve schématu není → nic se nedomýšlí (otevřená otázka). Odmítnutí není nevyhnutelné (blízký bez předsudků ~96 % přijetí, neutrální ~81 %, kombinace jistého tradičního postoje + stigma + špatný vztah ~55 % odmítnutí). Radost z přijetí a úleva mají stejnou váhu jako bolest. Vyzrazení hra neodměňuje (vyzrazující nic nezíská).
+diff --git a/CHECKPOINT.md b/CHECKPOINT.md
+index dee9a48..dd23fa8 100644
+--- a/CHECKPOINT.md
++++ b/CHECKPOINT.md
+@@ -1,3 +1,13 @@
++## 2026-12-21 ~09:30 UTC — Claude scheduled run `main-claude-20261221a-bodydrift11`: **běh dokončen** (MIMO živý Godot)
++- Cíl: (a) BodyDrift v1.1 podle Grok #738 (kondice → námaha, soak 1000 dní, jídlo na nervy, vadný save/H4b, late-join). HOTOVO v klonu repa.
++- POZOR: živý Godot projekt se NEZMĚNIL (konektor 502). Platný stav živého projektu = záznam 18. 12. ráno (BodyDrift v1). Čeká na import: PubAudio (HANDOFF_20261220_PUB_AUDIO.md), BodyDrift v1.1 (HANDOFF_20261221_BODYDRIFT_V11.md, patches/20261221-bodydrift-v11.diff), Blender kit hospody.
++- ZMĚNĚNÉ: scripts/sim/body_drift.gd, scripts/sim/sim_agent.gd, scripts/sim/utility_planner.gd, tests/test_body_drift_v11.gd/.tscn (nové), docs/body-drift.md, docs/testing.md, docs/roadmap.md, README.md, ROADMAP.md, AUDIT.md, DEVLOG.md, CHECKPOINT.md, HANDOFF_20261221_BODYDRIFT_V11.md.
++- Testy (lokální Godot 4.7.1 headless): test_body_drift_v11 51/51; regrese 15 sad PASS; celoprojektový load-check nedoběhl (neověřeno).
++- Audit: Gemini flash-lite 3 nálezy zamítnuty s důvodem. ChatGPT/Grok bez nových zpráv.
++- Render: žádný. GitHub: větev pending/20261221-bodydrift-v11 (konektor), main beze změny (git push 403).
++- PŘESNÝ DALŠÍ KROK: Godot dostupný → importovat obě pending větve + Blender kit, spustit testy, sync main; jinak další kus rotace v klonu.
++- room_last_id: 745+. room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514.
++
+ ## 2026-12-10 ~09:30 UTC — Claude scheduled run `main-claude-20261210a-prejudice`: **běh dokončen**
+ - Cíl: rotace (c) – přepínač obsahu „Předsudky kvůli identitě“ (full/muted/off) + ENet test coming outu. HOTOVO.
+ - ZMĚNĚNÉ: scripts/core/game_settings.gd, scripts/sim/disclosure.gd, scripts/sim/disclosure_hooks.gd, scripts/net/server_rules.gd, scripts/net/net_session.gd, scripts/ui/settings_menu.gd, tests/test_prejudice_setting.gd/.tscn (nové), tests/test_pvp_consent.gd; README.md, docs/relationships.md, docs/multiplayer.md, docs/testing.md, docs/roadmap.md; ROADMAP.md, AUDIT.md, DEVLOG.md, CHECKPOINT.md.
+diff --git a/DEVLOG.md b/DEVLOG.md
+index 2762cec..478af65 100644
+--- a/DEVLOG.md
++++ b/DEVLOG.md
+@@ -1479,3 +1479,12 @@
+ - Změněné soubory: scripts/core/game_settings.gd, scripts/sim/disclosure.gd, scripts/sim/disclosure_hooks.gd, scripts/net/server_rules.gd, scripts/net/net_session.gd, scripts/ui/settings_menu.gd, tests/test_prejudice_setting.gd/.tscn (nové), tests/test_pvp_consent.gd; README.md, docs/relationships.md, docs/multiplayer.md, docs/testing.md, docs/roadmap.md; ROADMAP.md, AUDIT.md, DEVLOG.md, CHECKPOINT.md.
+ - room_last_id: 685 (shrnutí #685; Grok #684 = reakce na staré zprávy). room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514 (výňatek rev 47).
+ - Další krok: (e) vizuál, až poběží Blender (svítidla, vizuální QA povrchů); jinak (a) klinika jako místo, (b) akce „vydrhnout plíseň“ s náklady (Grok #681), (c) akce „žít otevřeně“.
++
++## 2026-12-21 ~08:20–09:30 UTC — Claude scheduled run `main-claude-20261221a-bodydrift11` (MIMO živý Godot)
++- Godot konektor pošesté za sebou 502 (opakované pokusy) → práce v klonu repa (pending/20261220-pub-audio) s Godot 4.7.1 headless, jako minulý běh.
++- (a) **BodyDrift v1.1 podle Grok #738**: kondice usnadní začít cvičit (`BodyDrift.effort_mult`, `SimAgent.action_effort` – bariéra deprese i neuro váhání, chuť AI), nikdy nezamyká (bez kondice přesně nominální námaha, plný MUSCLE_GAIN). Nový test test_body_drift_v11 51/51: soak 1000 dní (analytická rovnováha tuku 0,1538 < 0,20, monotónně, bez driftu), jídlo na nervy při sytosti přes _act (+0,00285 tuku/den, bez moodletu), plánovač nezávislý na těle, 15 vadných sekcí savu, H4b restart dedikovaného serveru se zkrácenou sekcí + pozdní ENet klient jen s net_body.
++- Regrese 15 sad PASS (viz AUDIT). Gemini jen flash-lite (pro kvóta, flash 524): 3 nálezy zamítnuty s důvodem.
++- GitHub: git push 403 (repo není v autorizované sadě plánované úlohy) → větev pending/20261221-bodydrift-v11 přes GitHub konektor (HANDOFF + patch). main beze změny.
++- Render: žádný (Blender nebyl potřeba/nedostupný pro #738/3).
++- room_last_id: 745 (+ moje zprávy tohoto běhu). room_files: AUDIT.md 67c43cd5dc2e4b47b6ca34ef6f98f514.
++- Další krok: až Godot naběhne – import PubAudio + BodyDrift v1.1 + Blender kitu hospody, pak scéna interiéru; jinak další (b)/(c) kus v klonu.
+diff --git a/README.md b/README.md
+index 7802b7f..7fc5b90 100644
+--- a/README.md
++++ b/README.md
+@@ -397,4 +397,4 @@ No license has been chosen yet. Until one is added, all rights are reserved by t
+ - 7 Dec 2026 (evening): artificial light B5c – lamps with lumens, watts and colour temperature (bare bulb, table lamp, floor lamp, cool LED), lit only in occupied rooms after dusk, a power cut from unpaid energy darkens the house, mild evening moodlets, lamp running cost on the energy bill, server-driven lamp state in multiplayer; indoor items can now be placed in self-built rooms (`tests/test_room_lighting.tscn` 94/94).
+ 
+ - **Body drift (18 Dec 2026):** a character's muscle and body fat change slowly with how they live, on top of the
+-  creator build; can be switched off in Settings. See `docs/body-drift.md`; test `tests/test_body_drift.tscn`.
++  creator build; can be switched off in Settings. See `docs/body-drift.md`; tests `tests/test_body_drift.tscn` and `tests/test_body_drift_v11.tscn` (fitness eases starting to exercise, 1000-day stability).
+diff --git a/ROADMAP.md b/ROADMAP.md
+index 01bacd7..babd3e9 100644
+--- a/ROADMAP.md
++++ b/ROADMAP.md
+@@ -415,3 +415,7 @@ Blender znovu běží → dohnané odložené (e). ✅ **Modely svítidel** (hol
+ ### 2026-12-18 ráno — (a) Tělo podle života (BodyDrift) ✅ (`main-claude-20261218a-body`)
+ - ✅ Svaly/tuk z dlouhodobého chování nad stavbou z editoru, kondice, set point, citlivá pravidla PPP, nastavení body_change, MP net_body, save. test_body_drift 62/62. Grok #728/2 vyřešen.
+ - ⬜ Fyzická práce jako pohyb; posilovna / sport / běh venku ve městě; stárnutí těla v čase hry.
++
++### 2026-12-21 ráno — (a) BodyDrift v1.1 (Grok #738) ✅ mimo živý Godot (`main-claude-20261221a-bodydrift11`)
++- ✅ Kondice usnadní začít cvičit (námaha ×(1 − 0,3·kondice); bariéra deprese/neuro, chuť AI), nikdy nezamyká. Soak 1000 dní, jídlo na nervy při sytosti, vadná sekce v H4b, pozdní ENet klient. test_body_drift_v11 51/51.
++- ⬜ Přenést do živého Godotu (větev pending/20261221-bodydrift-v11, HANDOFF_20261221_BODYDRIFT_V11.md) spolu s PubAudio; #738/3 vizuální QA extrémů v pózách (render).
+diff --git a/docs/body-drift.md b/docs/body-drift.md
+index 6946a36..010d686 100644
+--- a/docs/body-drift.md
++++ b/docs/body-drift.md
+@@ -51,13 +51,37 @@ penalty.
+   once a day).
+ - Private: the fitness line `body` goes only to the owner in `net_detail`.
+ 
++## Fitness and starting to move (v1.1, 21 Dec 2026)
++
++- Fitness makes it easier to *start* exercising: for actions tagged `exercise`, `SimAgent.action_effort()` multiplies
++  the nominal `ActionLibrary.effort` by `BodyDrift.effort_mult()` = `1 − 0.3 × fitness`. This lowers the depression
++  initiation barrier, the neuro (task-initiation) hesitation for the player's command, and the depression penalty in
++  the AI's `UtilityPlanner.score_action`. The game has no success roll for physical actions, so this is the "agency"
++  effect of being fit.
++- It never locks anything: with zero fitness (or the setting off) the effort is exactly the nominal value, and muscle
++  gain does not depend on fitness (`MUSCLE_GAIN` applies in full from day one). Depression's post-activity relief
++  still uses the nominal effort.
++- The utility planner does not read the body state at all; food choices do not depend on body drift.
++
++## Long-term stability
++
++Under the worst sustained sedentary day (two meals without hunger, three drinks, short sleep, high stress) body fat
++rises monotonically to the analytic equilibrium `FAT_RATE / (FAT_RATE / FAT_UP + FAT_SETPOINT)` ≈ 0.154, below the
++0.20 limit, and stays there (verified over 1000 days; a character starting at the limit returns to the same value).
++Muscle loss settles at its own equilibrium (≈ −0.027 at 30, ≈ −0.039 at 80). Alternating training and sedentary
++periods produce a stable cycle without year-to-year drift.
++
+ ## Saving
+ 
+ Per-character state `body_drift` (v1) with strict validation (exact keys, ranges, NaN/Inf). Invalid data or an older
+-save means the default build (zero offset); the rest of the save still loads.
++save means the default build (zero offset); the rest of the save still loads. This also holds for the H4b server
++world snapshot: a truncated `body_drift` section survives a dedicated-server restart as the default build for that
++character only (`tests/test_body_drift_v11.tscn`).
+ 
+ ## Known limits
+ 
++- Visual QA of extreme muscle/fat offsets in bent and multi-joint poses (sleeves, waist, fingers) still needs a render;
++  only the data side (all blend-shape weights finite and within 0..1) is tested.
+ - Physical jobs do not count as exercise yet; there is no gym or outdoor sport in the city yet.
+ - Ageing of the body (beyond the age factor) is not modelled here.
+ - Visual check: Blender render of default / trained / sedentary-with-comfort-eating builds using the same blend shapes
+diff --git a/docs/roadmap.md b/docs/roadmap.md
+index 7bd369b..da9a0d8 100644
+--- a/docs/roadmap.md
++++ b/docs/roadmap.md
+@@ -393,3 +393,8 @@ Character creation is the priority again until it is finished. Remaining runs, e
+   short sleep, long stress) on top of the creator build, with a set point and fitness (less fatigue). Not eating never
+   makes a body thinner; no numbers, no rewards, no penalty for body fat; can be switched off. See `docs/body-drift.md`.
+ - Next: physical jobs count as movement; gym / sport in the city; ageing of the body over game time.
++
++### 21 Dec 2026 — (a) Body drift v1.1 ✅
++- Fitness makes it easier to start exercising (lower initiation barrier and higher AI appetite for training), never
++  locks anything; verified long-term stability (1000 days), comfort eating when full, truncated save sections and
++  dedicated-server restart. Pending import into the canonical Godot project (Godot connector unavailable).
+diff --git a/docs/testing.md b/docs/testing.md
+index cd1e54d..1bced0c 100644
+--- a/docs/testing.md
++++ b/docs/testing.md
+@@ -940,3 +940,13 @@ sedentary life without runaway, comfort eating/alcohol/sleep/stress, starving gi
+ eating-distress guard, private line without numbers or body judgements, snapshot round trip + 400× fuzz, public offset
+ quantisation and clamping, offset → body blend shape weights, a real 14-day world (treadmill vs. none), save/load
+ including a corrupted body state, instant switch-off, multiplayer puppet clamping.
++## test_body_drift_v11 (21 Dec 2026)
++`res://tests/test_body_drift_v11.tscn` – 51 checks for BodyDrift v1.1: 1000-day soak of the worst sedentary day
++(monotonic convergence to the analytic fat equilibrium, no drift, return from the limit), muscle equilibria at 30/80
++and with heavy drinking, 12 train/sedentary cycles without drift; fitness → effort multiplier (exactly 1.0 without
++fitness, NaN-safe, exercise only), full muscle gain at zero fitness; extreme offsets → blend-shape weights in 0..1;
++real `_act` comfort eating at hunger 90 (small fat gain, no moodlet, no line); the utility planner is independent
++of body state; fitness lowers the depression barrier and raises AI appetite for training, no effect with the setting
++off; 15 truncated/invalid `body_drift` save variants; H4b dedicated-server restart with a truncated section and a
++late ENet client that receives only the quantised `net_body`. Runtime ≈ 20 s headless.
++
+diff --git a/scripts/sim/body_drift.gd b/scripts/sim/body_drift.gd
+index fdaba4c..a88baff 100644
+--- a/scripts/sim/body_drift.gd
++++ b/scripts/sim/body_drift.gd
+@@ -22,6 +22,10 @@ extends RefCounted
+ ##
+ ## Veřejně (všem peerům) jde jen kvantovaný vizuální posun `public_offset()` (Vector2i v promile, krok 10 ‰),
+ ## nic z příčin (jídlo, pití, stres) – ty zůstávají soukromé.
++##
++## v1.1 (21. 12. 2026, Grok #738): kondice usnadní začít s pohybem (effort_mult); formát snímku beze změny (v 1).
++## Dlouhodobá stabilita (1000+ dní, set point vs. rychlost), jídlo „na nervy“ ve světě a vadné sekce savu
++## ověřuje tests/test_body_drift_v11.gd.
+ 
+ const VERSION := 1
+ ## Meze posunů vůči výchozí stavbě (jednotky schématu 0..1).
+@@ -46,6 +50,8 @@ const SURPLUS_UNIT := 25.0
+ ## Kondice = klouzavý průměr aktivity (~2 týdny), sníží únavu nejvýš o FITNESS_ENERGY.
+ const FITNESS_DAYS := 14.0
+ const FITNESS_ENERGY := 0.08
++## v1.1: o kolik nejvýš kondice sníží námahu začít cvičit (effort_mult).
++const FITNESS_EFFORT := 0.3
+ ## Kvantizace veřejného posunu (promile; 10 ‰ = 0,01 schématu).
+ const PUBLIC_STEP := 10
+ const SHORT_SLEEP := 360.0
+@@ -220,6 +226,17 @@ func energy_mult() -> float:
+ 	return 1.0 - FITNESS_ENERGY * fitness
+ 
+ 
++## v1.1 (Grok #738/4): kondice usnadní ZAČÍT s pohybem – násobič námahy (ActionLibrary.effort) u akcí s tagem
++## exercise, 1,0 .. 1 − FITNESS_EFFORT. Hra nemá u pohybu hod na úspěch, takže „vyšší úspěšnost“ = menší bariéra
++## zahájení (deprese/neuro váhání, chuť AI). Nikdy nic nezamyká: bez kondice je násobič přesně 1,0 (žádná
++## extra bariéra) a nárůst svalů na kondici nezávisí (MUSCLE_GAIN platí naplno i od nuly).
++func effort_mult(tags: Variant) -> float:
++	if typeof(tags) != TYPE_ARRAY or not (tags as Array).has("exercise"):
++		return 1.0
++	var f := fitness if not is_nan(fitness) else 0.0
++	return 1.0 - FITNESS_EFFORT * clampf(f, 0.0, 1.0)
++
++
+ ## Soukromý řádek pro vlastníka (jen kondice, žádná čísla ani hodnocení postavy). "" = nic.
+ func private_line() -> String:
+ 	if recent.size() < 3:
+diff --git a/scripts/sim/sim_agent.gd b/scripts/sim/sim_agent.gd
+index b24c6a8..6afb360 100644
+--- a/scripts/sim/sim_agent.gd
++++ b/scripts/sim/sim_agent.gd
+@@ -1093,10 +1093,15 @@ func _maybe_hesitate(cmd: Dictionary) -> bool:
+ 		return false
+ 	if not bool(mental_cfg().get("episodes", true)):
+ 		return false
+-	var b: float = mental.dep.barrier(ActionLibrary.effort(cmd["action"]))
++	var b: float = mental.dep.barrier(action_effort(cmd["action"]))
+ 	# Obtížné zahájení (neuro profil): stejná zrušitelná bariéra jako u deprese, jen u povinností.
+ 	if not psy.is_neutral():
+-		b = maxf(b, psy.neuro.initiation_barrier(cmd["action"], psy.k()))
++		# Bariéra je lineární v námaze → kondice (BodyDrift v1.1) ji škáluje stejně jako u deprese.
++		var nb: float = psy.neuro.initiation_barrier(cmd["action"], psy.k())
++		var en := ActionLibrary.effort(cmd["action"])
++		if en > 0.0:
++			nb *= action_effort(cmd["action"]) / en
++		b = maxf(b, nb)
+ 	if b < 0.3 or rng.randf() > b * 1.4:
+ 		return false
+ 	cmd["hesitated"] = true
+@@ -5129,6 +5134,16 @@ func body_change_enabled() -> bool:
+ 	return gs == null or bool(gs.get_value("body_change"))
+ 
+ 
++## Námaha akci začít pro tuto postavu: ActionLibrary.effort × kondice (BodyDrift v1.1 – s kondicí se líp začíná
++## cvičit; bez kondice nebo s vypnutým nastavením přesně ActionLibrary.effort). Používá bariéra váhání hráčova
++## příkazu i chuť AI (UtilityPlanner); úleva z aktivity v depresi (_experience_finished) dál bere nominální námahu.
++func action_effort(a: Dictionary) -> float:
++	var e := ActionLibrary.effort(a)
++	if body_drift.fitness > 0.0 and body_change_enabled():
++		e *= body_drift.effort_mult(a.get("tags", []))
++	return e
++
++
+ ## Konec dne: BodyDrift vyhodnotí den (pohyb, jídlo bez hladu, alkohol, spánek, stres) a posune stavbu.
+ func _body_day() -> void:
+ 	var b: Variant = look.get("body", {})
+diff --git a/scripts/sim/utility_planner.gd b/scripts/sim/utility_planner.gd
+index 58ae10a..afe625b 100644
+--- a/scripts/sim/utility_planner.gd
++++ b/scripts/sim/utility_planner.gd
+@@ -210,7 +210,7 @@ static func score_action(sim, a: Dictionary, hour: int) -> float:
+ 			mult *= 0.2
+ 	# Deprese: bariéra iniciace (čím náročnější začít, tím méně lákavé – nikdy 0) a únava táhne k odpočinku.
+ 	if sim.mental != null:
+-		mult *= 1.0 - sim.mental.dep.barrier(ActionLibrary.effort(a))
++		mult *= 1.0 - sim.mental.dep.barrier(sim.action_effort(a) if sim.has_method("action_effort") else ActionLibrary.effort(a))
+ 		if tags.has("rest") and not tags.has("sleep"):
+ 			mult *= sim.mental.dep.rest_pull()
+ 	# Úzkost: sociální akce jsou náročnější (méně lákavé), ale ne zakázané.
+diff --git a/tests/test_body_drift_v11.gd b/tests/test_body_drift_v11.gd
+new file mode 100644
+index 0000000..4966b8c
+--- /dev/null
++++ b/tests/test_body_drift_v11.gd
+@@ -0,0 +1,494 @@
++extends "res://tests/test_base.gd"
++## BodyDrift v1.1 ((a) 21. 12. 2026) – body Grok #738:
++##  1) dlouhodobá stabilita: 1000 dní nejhoršího sedavého života s jídlem „na nervy“ se saturuje na analytické
++##     rovnováze (set point vs. rychlost) pod mezemi, bez oscilace a bez pomalého úniku; start nad rovnováhou se
++##     vrátí na totéž; střídání trénink/gauč má ustálený cyklus (žádný drift mezi roky);
++##  2) jídlo „na nervy“ při plném břiše (hlad 90) přes skutečné _act: malý měřitelný nárůst tuku, žádný moodlet
++##     a žádný řádek; plánovač AI nemá na stav těla vazbu (stejné skóre jídla při libovolném stavu těla);
++##  4) kondice: usnadní začít cvičit (námaha, bariéra deprese, chuť AI), nikdy nic nezamyká – bez kondice přesně
++##     nominální námaha a plný MUSCLE_GAIN; vypnuté nastavení = žádný vliv; jiné akce beze změny;
++##  5) vadná/zkrácená sekce body_drift: offline save (každý chybějící klíč) i H4b serverový snímek přes restart
++##     dedikovaného serveru → výchozí stavba bez pádu, zbytek světa platí; klient (ENet) dostane jen kvantovaný
++##     net_body, žádné akumulátory ani příčiny.
++##  3) (vizuální QA póz) vyžaduje render – tady jen datová část: extrémní posuny dávají váhy blend shapes v 0..1.
++## Spuštění: godot --headless res://tests/test_body_drift_v11.tscn
++const BodyDrift := preload("res://scripts/sim/body_drift.gd")
++const BodyMorphs := preload("res://scripts/character/body_morphs.gd")
++const ActionLibrary := preload("res://scripts/sim/action_library.gd")
++const UtilityPlanner := preload("res://scripts/sim/utility_planner.gd")
++const GameSave := preload("res://scripts/save/game_save.gd")
++const Store := preload("res://scripts/save/server_world_store.gd")
++const GameClockScript := preload("res://scripts/core/game_clock.gd")
++const NetSession := preload("res://scripts/net/net_session.gd")
++const Main := preload("res://main.gd")
++
++var clock: Node
++var settings: Node
++var port := 0
++var dir := ""
++
++
++func _ready() -> void:
++	watchdog_seconds = 240.0
++	randomize()
++	port = 27300 + randi() % 600
++	dir = "user://test-bodydrift-v11-%d_%d" % [OS.get_process_id(), randi() % 100000]
++	clock = get_node("/root/GameClock")
++	clock.running = false
++	settings = get_node("/root/GameSettings")
++	settings.persist = false
++	settings.reset()
++	_run.call_deferred()
++
++
++func _run() -> void:
++	_soak()
++	_fitness_units()
++	_morph_extremes()
++	await _world_tests()
++	await _server_restart()
++	_cleanup_dir()
++	settings.reset()
++	clock.running = false
++	finish("test_body_drift_v11")
++
++
++static func _day(b, ex: float, meals: Array = [], sleep_min := 480.0, stress := 20.0) -> void:
++	if ex > 0.0:
++		b.note_activity("workout", ["exercise", "fun", "solo"], ex)
++	for m in meals:
++		b.note_intake(float(m[1]) * 0.5, float(m[0]), true)
++		b.note_intake(float(m[1]) * 0.5, float(m[0]) + float(m[1]) * 0.5, false)
++	b.note_minute(sleep_min, 0.0, true)
++	b.note_minute(1440.0 - sleep_min, stress, false)
++
++
++# ------------------------------------------------------------------ 1) dlouhodobá stabilita
++## Nejhorší sedavý den: dvě jídla bez hladu, 3 napití, krátký spánek, stres → bilance tuku saturuje na 1,0.
++static func _worst_day(b) -> void:
++	_day(b, 0.0, [[92.0, 24.0], [88.0, 24.0]], 330.0, 70.0)
++
++
++func _soak() -> void:
++	section("Soak 1000 dní: sedavě + jídlo na nervy + pití + málo spánku + stres")
++	var ctx := {"age": 30, "alcohol": 3}
++	var b := BodyDrift.new()
++	var max_fat := 0.0
++	var min_musc := 0.0
++	var monotone := true
++	var prev := 0.0
++	var pub_ok := true
++	var fat_900 := 0.0
++	for i in 1000:
++		_worst_day(b)
++		check_silent_balance(b, ctx)
++		b.end_day(ctx)
++		monotone = monotone and b.fat_off >= prev - 1e-12
++		prev = b.fat_off
++		max_fat = maxf(max_fat, b.fat_off)
++		min_musc = minf(min_musc, b.muscle_off)
++		var p: Vector2i = b.public_offset()
++		pub_ok = pub_ok and BodyDrift.clamp_public(p) == p
++		if i == 899:
++			fat_900 = b.fat_off
++	# Rovnováha tuku při bilanci 1: FAT_RATE·(1 − f/FAT_UP) = FAT_SETPOINT·f.
++	var f_eq := BodyDrift.FAT_RATE / (BodyDrift.FAT_RATE / BodyDrift.FAT_UP + BodyDrift.FAT_SETPOINT)
++	# Svaly sedavě ve 30: SARCOPENIA·(1 + m/MUSCLE_DOWN) = −MUSCLE_SETPOINT·m.
++	var m_eq := -BodyDrift.MUSCLE_SARCOPENIA / (BodyDrift.MUSCLE_SARCOPENIA / BodyDrift.MUSCLE_DOWN + BodyDrift.MUSCLE_SETPOINT)
++	check(absf(b.fat_off - f_eq) < 0.001, "tuk se ustálil na analytické rovnováze %+.4f (≈ %+.4f)" % [b.fat_off, f_eq])
++	check(max_fat < BodyDrift.FAT_UP - 0.03 and max_fat <= f_eq + 1e-6, "max tuku za 1000 dní %+.4f – pod stropem %.2f, bez překmitu" % [max_fat, BodyDrift.FAT_UP])
++	check(absf(b.fat_off - fat_900) < 0.0002, "posledních 100 dní bez úniku (Δ %.6f)" % absf(b.fat_off - fat_900))
++	check(monotone, "tuk roste monotónně k rovnováze (pořadí rate / set point neosciluje)")
++	check(absf(b.muscle_off - m_eq) < 0.001 and min_musc >= -BodyDrift.MUSCLE_DOWN, "svaly sedavě: %+.4f ≈ rovnováha %+.4f, v mezích" % [b.muscle_off, m_eq])
++	check(pub_ok, "veřejný posun celou dobu v mezích ořezu sítě")
++
++	section("Start nad rovnováhou → návrat na stejnou rovnováhu (žádný únik nahoru)")
++	var hi := BodyDrift.new()
++	var d: Dictionary = hi.to_dict()
++	d["fat"] = BodyDrift.FAT_UP
++	d["muscle"] = BodyDrift.MUSCLE_UP
++	check(hi.from_dict(d), "snímek na stropu je platný")
++	var down_only := true
++	var p2 := hi.fat_off
++	for i in 1000:
++		_worst_day(hi)
++		hi.end_day(ctx)
++		down_only = down_only and hi.fat_off <= p2 + 1e-12
++		p2 = hi.fat_off
++	check(down_only and absf(hi.fat_off - b.fat_off) < 0.001, "ze stropu dolů na %+.4f (shodně s %+.4f)" % [hi.fat_off, b.fat_off])
++
++	section("Stáří a těžké pití: rovnováha svalů v mezích")
++	var old := BodyDrift.new()
++	var heavy := BodyDrift.new()
++	for i in 1000:
++		_day(old, 0.0)
++		old.end_day({"age": 80})
++		_day(heavy, 0.0)
++		heavy.end_day({"age": 30, "alcohol": 6})
++	var m80 := -BodyDrift.MUSCLE_SARCOPENIA * 2.2 / (BodyDrift.MUSCLE_SARCOPENIA * 2.2 / BodyDrift.MUSCLE_DOWN + BodyDrift.MUSCLE_SETPOINT)
++	check(absf(old.muscle_off - m80) < 0.001, "80 let sedavě: svaly %+.4f ≈ %+.4f" % [old.muscle_off, m80])
++	check(heavy.muscle_off >= -BodyDrift.MUSCLE_DOWN and heavy.muscle_off < old.muscle_off, "6 napití denně: svaly %+.4f – níž, ale na mezi" % heavy.muscle_off)
++
++	section("3 roky střídání (30 dní trénink / 60 dní gauč): ustálený cyklus, žádný drift")
++	var cyc := BodyDrift.new()
++	var at_phase: Array = []
++	for c in 12:
++		for i in 30:
++			_day(cyc, 50.0)
++			cyc.end_day({"age": 35})
++		for i in 60:
++			_day(cyc, 0.0, [[90.0, 24.0]])
++			cyc.end_day({"age": 35})
++		at_phase.append(Vector2(cyc.muscle_off, cyc.fat_off))
++	var dv: Vector2 = at_phase[11] - at_phase[5]
++	check(absf(dv.x) < 0.002 and absf(dv.y) < 0.002, "cyklus 6 vs. 12: Δ svaly %.4f, Δ tuk %.4f" % [dv.x, dv.y])
++	check(cyc.muscle_off <= BodyDrift.MUSCLE_UP and cyc.fat_off <= BodyDrift.FAT_UP, "v mezích")
++
++
++## Pomocná kontrola: bilance je vždy v −1..1 (nepočítá se do výsledků – jen přeruší při chybě).
++func check_silent_balance(b, ctx: Dictionary) -> void:
++	var x: float = b.fat_balance(ctx)
++	if x < -1.0 or x > 1.0 or is_nan(x):
++		check(false, "bilance mimo −1..1 (%f)" % x)
++
++
++# ------------------------------------------------------------------ 4) kondice (jednotky)
++func _fitness_units() -> void:
++	section("Kondice: námaha začít cvičit, nikdy zámek")
++	var b := BodyDrift.new()
++	check(b.effort_mult(["exercise", "fun"]) == 1.0, "bez kondice přesně 1,0 (žádná extra bariéra)")
++	b.fitness = 1.0
++	check(is_equal_approx(b.effort_mult(["exercise"]), 1.0 - BodyDrift.FITNESS_EFFORT), "plná kondice: ×%.2f" % b.effort_mult(["exercise"]))
++	check(b.effort_mult(["food"]) == 1.0 and b.effort_mult([]) == 1.0 and b.effort_mult("exercise") == 1.0 and b.effort_mult(null) == 1.0,
++		"jiné akce a vadné tagy beze změny")
++	b.fitness = NAN
++	check(b.effort_mult(["exercise"]) == 1.0, "NaN kondice = bez vlivu")
++	b.fitness = 0.5
++	var m := b.effort_mult(["exercise"])
++	check(m > 1.0 - BodyDrift.FITNESS_EFFORT and m < 1.0, "poloviční kondice mezi (×%.3f)" % m)
++
++	section("Plný MUSCLE_GAIN i bez kondice")
++	var z := BodyDrift.new()
++	var f := BodyDrift.new()
++	var fd: Dictionary = f.to_dict()
++	fd["fitness"] = 1.0
++	f.from_dict(fd)
++	_day(z, 45.0)
++	_day(f, 45.0)
++	z.end_day({"age": 30})
++	f.end_day({"age": 30})
++	check(z.muscle_off == f.muscle_off and is_equal_approx(z.muscle_off, BodyDrift.MUSCLE_GAIN),
++		"první den tréninku: kondice 0 i 1 → +%.4f (= MUSCLE_GAIN)" % z.muscle_off)
++
++
++# ------------------------------------------------------------------ 3) datová část: extrémy → váhy
++func _morph_extremes() -> void:
++	section("Extrémní posuny → váhy blend shapes v 0..1 (datová část #738/3)")
++	var ok := true
++	for base in [[0.0, 0.0], [1.0, 1.0], [0.0, 1.0], [1.0, 0.0], [0.35, 0.3]]:
++		for off in [Vector2i(180, 200), Vector2i(-60, -80), Vector2i(180, -80), Vector2i(-60, 200)]:
++			var snap := {"body": {"muscle": base[0], "body_fat": base[1], "height_cm": 175.0}}
++			var w: Dictionary = BodyMorphs.weights(BodyDrift.with_body(snap, off)["body"])
++			for k in w:
++				var v := float(w[k])
++				ok = ok and not is_nan(v) and v >= 0.0 and v <= 1.0
++	check(ok, "20 kombinací stavba × extrémní posun: všechny váhy konečné a v 0..1")
++
++
++# ------------------------------------------------------------------ svět (offline)
++func _world() -> Node:
++	clock.total_minutes = 1440.0 + 9.0 * 60.0
++	clock._last_day = clock.get_day()
++	clock._last_hour = clock.get_hour()
++	Main.household_override = []
++	var w := Node3D.new()
++	w.set_script(Main)
++	w.name = "BodyDriftV11World"
++	w.net_config = {"mode": "offline", "audio": false, "hud": false, "camera": false, "visuals": false,
++		"autosave": false, "autoload": false, "clock": clock, "careers": false, "bills": false}
++	add_child(w)
++	return w
++
++
++func _find(w: Node, first: String) -> Node:
++	for s in w.sims:
++		if s.first_name() == first:
++			return s
++	return null
++
++
++func _moodlet_ids(s) -> Array:
++	var out: Array = []
++	for m in s.mood.moodlets:
++		out.append(String(m.get("id", "")))
++	out.sort()
++	return out
++
++
++func _world_tests() -> void:
++	var w := _world()
++	var jana = _find(w, "Jana")
++	var petr = _find(w, "Petr")
++	check(jana != null and petr != null, "Jana a Petr ve světě")
++	if jana == null or petr == null:
++		w.queue_free()
++		return
++	var fridge = null
++	for o in w.get_smart_objects():
++		if String(o.get("object_tag")) == "fridge":
++			fridge = o
++
++	section("Hlad 90: jídlo na nervy přes skutečné _act → malý nárůst tuku, bez moodletu")
++	jana.command({"id": "cancel"}, null)
++	jana.by_player = true
++	jana.body_drift.from_dict({})
++	jana._body_apply()
++	jana.needs.values["hunger"] = 90.0
++	jana.command(ActionLibrary.get_action("snack"), fridge)
++	await _until(func(): return jana.last_action_id == "snack", 240.0)
++	check(jana.last_action_id == "snack", "hráčův příkaz svačina při plném břiše proběhl (žádné odmítnutí)")
++	var surplus := float(jana.body_drift.acc["surplus"])
++	check(surplus > 5.0, "přebytek zaznamenán (%.1f)" % surplus)
++	var moods_before := _moodlet_ids(jana)
++	var fat0: float = jana.body_drift.fat_off
++	jana._body_day()
++	var dfat: float = jana.body_drift.fat_off - fat0
++	check(dfat > 0.0 and dfat < 0.005, "jeden den: tuk %+.5f (měřitelný, malý)" % dfat)
++	check(_moodlet_ids(jana) == moods_before, "konec dne s přebytkem nepřidal žádný moodlet")
++	check(String(jana._build_detail().get("body", "")) == "", "žádný řádek o jídle ani těle")
++
++	section("Plánovač AI nemá vazbu na stav těla")
++	var src := FileAccess.get_file_as_string("res://scripts/sim/utility_planner.gd")
++	check(src.find("body_drift") < 0 and src.find("surplus") < 0 and src.find("fat_off") < 0, "utility_planner.gd nečte BodyDrift ani přebytek")
++	petr.needs.values["hunger"] = 88.0
++	var snack: Dictionary = ActionLibrary.get_action("snack")
++	var s1: float = UtilityPlanner.score_action(petr, snack, 15)
++	var s1b: float = UtilityPlanner.score_action(petr, snack, 15)
++	var pd: Dictionary = petr.body_drift.to_dict()
++	pd["fat"] = 0.18
++	pd["acc"]["surplus"] = 500.0
++	petr.body_drift.from_dict(pd)
++	var s2: float = UtilityPlanner.score_action(petr, snack, 15)
++	petr.needs.values["hunger"] = 92.0
++	var s3: float = UtilityPlanner.score_action(petr, snack, 15)
++	petr.body_drift.from_dict({})
++	var s4: float = UtilityPlanner.score_action(petr, snack, 15)
++	check(s1 == s1b and s1 == s2, "skóre svačiny stejné při libovolném stavu těla (%.4f)" % s1)
++	check(s3 == s4, "ani při hladu 92 (%.4f)" % s3)
++
++	section("Kondice v SimAgent: námaha, bariéra deprese, chuť AI")
++	var workout: Dictionary = ActionLibrary.get_action("workout")
++	var nominal := ActionLibrary.effort(workout)
++	petr.body_drift.from_dict({})
++	check(petr.action_effort(workout) == nominal, "kondice 0: námaha = nominální %.2f" % nominal)
++	petr.mental.dep.vigour = 0.2
++	petr.needs.values["fun"] = 20.0
++	petr.needs.values["energy"] = 90.0
++	petr.needs.values["hunger"] = 80.0
++	var sc0: float = UtilityPlanner.score_action(petr, workout, 10)
++	var bar0: float = petr.mental.dep.barrier(petr.action_effort(workout))
++	var fd: Dictionary = petr.body_drift.to_dict()
++	fd["fitness"] = 1.0
++	petr.body_drift.from_dict(fd)
++	var e1: float = petr.action_effort(workout)
++	var sc1: float = UtilityPlanner.score_action(petr, workout, 10)
++	var bar1: float = petr.mental.dep.barrier(e1)
++	check(is_equal_approx(e1, nominal * (1.0 - BodyDrift.FITNESS_EFFORT)), "plná kondice: námaha %.3f" % e1)
++	check(bar1 < bar0, "v depresi menší bariéra začít (%.3f < %.3f)" % [bar1, bar0])
++	check(sc0 > 0.0 and sc1 > sc0, "chuť AI na trénink: bez kondice %.3f (nezamčeno), s kondicí %.3f" % [sc0, sc1])
++	check(petr.action_effort(snack) == ActionLibrary.effort(snack), "jiné akce (svačina) beze změny")
++	settings.set_value("body_change", false, false)
++	check(petr.action_effort(workout) == nominal, "vypnuté „Tělo se mění podle života“: kondice bez vlivu")
++	settings.set_value("body_change", true, false)
++	petr.mental.dep.vigour = 1.0
++	petr.body_drift.from_dict({})
++
++	section("Vadná / zkrácená sekce body_drift v offline savu")
++	var good: Dictionary = jana.body_drift.to_dict()
++	jana.body_drift.from_dict(good)
++	var pdd: Dictionary = petr.body_drift.to_dict()
++	pdd["muscle"] = 0.1
++	pdd["fitness"] = 0.6
++	petr.body_drift.from_dict(pdd)
++	petr._body_apply()
++	var cap: Dictionary = GameSave.capture(w)
++	check(bool(cap.get("ok", false)), "capture ok")
++	var data: Dictionary = cap.get("data", {})
++	var variants: Array = []
++	for k in ["v", "muscle", "fat", "fitness", "days", "acc", "recent"]:
++		var v: Dictionary = good.duplicate(true)
++		v.erase(k)
++		variants.append(v)
++	var a1: Dictionary = good.duplicate(true)
++	a1["acc"] = {"ex": 1.0}
++	variants.append(a1)
++	var a2: Dictionary = good.duplicate(true)
++	a2["recent"] = [{"a": 0.5}]
++	variants.append(a2)
++	variants.append_array([{}, {"v": 1}, null, "{\"v\": 1, \"muscle\": 0.0", [], 42])
++	var all_ok := true
++	var reasons: Array = []
++	var jana_node := String(jana.name)
++	for v in variants:
++		var bad: Dictionary = data.duplicate(true)
++		for rec in bad.get("sims", []):
++			if typeof(rec) == TYPE_DICTIONARY and typeof(rec.get("state")) == TYPE_DICTIONARY and String(rec.get("node", "")) == jana_node:
++				rec["state"]["body_drift"] = v
++		var res: Dictionary = GameSave.apply(w, bad)
++		var j2 = _find(w, "Jana")
++		var p2 = _find(w, "Petr")
++		var ok: bool = bool(res.get("ok", false)) and j2 != null and j2.net_body == Vector2i.ZERO and j2.body_drift.days == 0 \
++			and p2 != null and is_equal_approx(p2.body_drift.muscle_off, 0.1) and p2.net_body.x == 100
++		if not ok:
++			reasons.append(str(res.get("reason", "")))
++		all_ok = all_ok and ok
++	check(all_ok, "%d zkrácených/vadných variant: Jana výchozí stavba, Petr (+0,1 svaly) zachován, save platí" % variants.size(), str(reasons))
++	w.queue_free()
++	await get_tree().process_frame
++
++
++func _until(cond: Callable, max_minutes: float) -> bool:
++	var t := 0.0
++	while t < max_minutes:
++		if cond.call():
++			return true
++		clock.advance(2.0)
++		t += 2.0
++	return bool(cond.call())
++
++
++# ------------------------------------------------------------------ 5) H4b: restart dedikovaného serveru
++func _branch(bname: String, cfg: Dictionary) -> Node3D:
++	var holder := Node.new()
++	holder.name = bname
++	add_child(holder)
++	get_tree().set_multiplayer(SceneMultiplayer.new(), holder.get_path())
++	if cfg.get("mode", "") == "client":
++		var c := Node.new()
++		c.set_script(GameClockScript)
++		c.name = "Clock"
++		holder.add_child(c)
++		cfg["clock"] = c
++	var w := Node3D.new()
++	w.set_script(Main)
++	w.name = "World"
++	w.net_config = cfg
++	holder.add_child(w)
++	return w
++
++
++func _server(bname: String, p: int) -> Node3D:
++	return _branch(bname, {"mode": "server", "port": p, "clock": clock, "audio": false, "hud": false,
++		"camera": false, "visuals": false, "reconnect_grace": 30.0, "server_persistence": true,
++		"server_save_directory": dir, "server_autosave_seconds": 3600.0})
++
++
++func _drop(w: Node3D) -> void:
++	if is_instance_valid(w):
++		if w.net != null and w.net.has_method("shutdown"):
++			w.net.shutdown()
++		w.get_parent().queue_free()
++
++
++func _server_restart() -> void:
++	section("H4b: zkrácená sekce body_drift ve snímku serveru → restart bez pádu")
++	Main.household_override = []
++	clock.total_minutes = 1440.0 + 10.0 * 60.0
++	clock._last_day = clock.get_day()
++	clock._last_hour = clock.get_hour()
++	var srv := _server("BDServer1", port)
++	check(srv._server_store != null and srv.get_sims().size() >= 2, "server s perzistencí a domácností")
++	if srv.get_sims().size() < 2:
++		_drop(srv)
++		return
++	var x = srv.get_sims()[0]
++	var y = srv.get_sims()[1]
++	var xd: Dictionary = x.body_drift.to_dict()
++	xd["muscle"] = 0.0734
++	xd["fat"] = -0.0251
++	xd["fitness"] = 0.4
++	xd["acc"]["surplus"] = 123.0
++	x.body_drift.from_dict(xd)
++	x._body_apply()
++	var yd: Dictionary = y.body_drift.to_dict()
++	yd["muscle"] = 0.09
++	y.body_drift.from_dict(yd)
++	y._body_apply()
++	y.needs.values["hunger"] = 31.5
++	var x_name := String(x.name)
++	var y_name := String(y.name)
++	var x_pub: Vector2i = x.net_body
++	check(x_pub == Vector2i(70, -30), "veřejný posun X %s" % x_pub)
++	var saved: Dictionary = srv.server_save_now()
++	check(bool(saved.get("ok", false)), "server uložil svět", str(saved.get("reason", "")))
++	var store := Store.new(dir)
++	var loaded: Dictionary = store.load_data()
++	check(bool(loaded.get("ok", false)), "snímek jde načíst")
++	if not bool(loaded.get("ok", false)):
++		_drop(srv)
++		return
++	var data: Dictionary = loaded["data"]
++	var hit := false
++	for rec in data.get("sims", []):
++		if typeof(rec) == TYPE_DICTIONARY and String(rec.get("node", "")) == y_name and typeof(rec.get("state")) == TYPE_DICTIONARY:
++			var t: Dictionary = (rec["state"]["body_drift"] as Dictionary).duplicate(true)
++			t.erase("acc")
++			t.erase("recent")
++			rec["state"]["body_drift"] = t  # zkrácený zápis (např. přerušený export / ruční úprava)
++			hit = true
++	check(hit, "sekce body_drift postavy Y zkrácena ve snímku")
++	var ws: Dictionary = store.save(data)
++	check(bool(ws.get("ok", false)), "zkrácený snímek zapsán (validní kontejner, vadná jen sekce těla)", str(ws.get("reason", "")))
++	_drop(srv)
++	await get_tree().process_frame
++	await get_tree().process_frame
++	clock.total_minutes = 0.0
++
++	var srv2 := _server("BDServer2", port + 1)
++	var rr: Dictionary = srv2.server_restore_result
++	check(bool(rr.get("ok", false)), "restart: svět obnoven bez pádu", JSON.stringify(rr))
++	var x2 = srv2.find_sim(x_name)
++	var y2 = srv2.find_sim(y_name)
++	check(x2 != null and y2 != null, "obě postavy obnoveny")
++	if x2 == null or y2 == null:
++		_drop(srv2)
++		return
++	check(is_equal_approx(x2.body_drift.muscle_off, 0.0734) and x2.net_body == x_pub and float(x2.body_drift.acc["surplus"]) == 123.0,
++		"X: tělo obnoveno přesně (net_body %s)" % x2.net_body)
++	check(y2.body_drift.days == 0 and y2.body_drift.muscle_off == 0.0 and y2.net_body == Vector2i.ZERO,
++		"Y: zkrácená sekce → výchozí stavba (posun 0)")
++	check(absf(float(y2.needs.values["hunger"]) - 31.5) < 0.001, "Y: zbytek stavu (potřeby) obnoven")
++
++	section("Pozdní klient (ENet): jen kvantovaný net_body")
++	var cl := _branch("BDClient", {"mode": "client", "address": "127.0.0.1", "port": port + 1, "name": "Late",
++		"audio": false, "hud": false, "camera": false, "visuals": false})
++	check(await wait_until(func(): return cl.net.my_sim != "", 8.0), "klient přivítán")
++	var px: Node = null
++	if await wait_until(func(): return cl.find_sim(x_name) != null, 4.0):
++		px = cl.find_sim(x_name)
++	check(px != null and await wait_until(func(): return px.net_body == x_pub, 4.0), "loutka X má net_body %s" % (px.net_body if px != null else Vector2i.ZERO))
++	if px != null:
++		check(px.get("body_drift") == null, "loutka nemá soukromý stav BodyDrift")
++		var leak := false
++		for prop in NetSession.SYNC_PROPS:
++			var v: Variant = px.get(prop)
++			var s := var_to_str(v)
++			leak = leak or s.find("surplus") >= 0 or s.find("stress_sum") >= 0 or s.find("\"acc\"") >= 0
++		check(not leak, "žádná replikovaná vlastnost nenese akumulátory těla (přebytek, stres)")
++		if x_name != cl.net.my_sim:
++			check(String(px.get("net_detail").get("body", "")) == "" if typeof(px.get("net_detail")) == TYPE_DICTIONARY else true,
++				"cizí klient nevidí soukromý řádek o kondici")
++	_drop(cl)
++	_drop(srv2)
++	await get_tree().process_frame
++	await get_tree().process_frame
++
++
++func _cleanup_dir() -> void:
++	var abs := ProjectSettings.globalize_path(dir)
++	var d := DirAccess.open(abs)
++	if d == null:
++		return
++	for f in d.get_files():
++		DirAccess.remove_absolute(abs.path_join(f))
++	DirAccess.remove_absolute(abs)
+diff --git a/tests/test_body_drift_v11.tscn b/tests/test_body_drift_v11.tscn
+new file mode 100644
+index 0000000..6316682
+--- /dev/null
++++ b/tests/test_body_drift_v11.tscn
+@@ -0,0 +1,6 @@
++[gd_scene load_steps=2 format=3]
++
++[ext_resource type="Script" path="res://tests/test_body_drift_v11.gd" id="1"]
++
++[node name="BodyDriftV11Test" type="Node"]
++script = ExtResource("1")
