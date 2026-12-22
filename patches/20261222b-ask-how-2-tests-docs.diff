@@ -1,0 +1,779 @@
+diff --git a/tests/test_seen_check.gd b/tests/test_seen_check.gd
+new file mode 100644
+index 0000000..9388ed4
+--- /dev/null
++++ b/tests/test_seen_check.gd
+@@ -0,0 +1,657 @@
++extends "res://tests/test_base.gd"
++## SeenStruggle v2 + SeenStruggleHooks.ask_*: hráčský dotaz „Jak se máš? Ale fakt.“ (check_in), druhý dotaz po odbytí
++## (ask_again, „Ask twice“), vyptávání, povzbuzení k odborné pomoci a repliky podle konkrétního znaku (22. 12. 2026 večer).
++##  1) Jednotky: blokace (odstup, navázání jen hned po odbytém dotazu a jen jednou), pravděpodobnost otevření
++##     (bonus záměrného dotazu, druhý dotaz, vyptávání se stropem, monotónnost, nesmysly), výsledky fine / opened /
++##     brushed, okno vyptávání, rozložení, determinismus, povzbuzení (týden, forget/retain), dominantní znak,
++##     repliky podle znaku (stejná spotřeba generátoru), texty bez čísel a bez zakázaných obsahů.
++##  2) Snímek v2: kulatý oběh, migrace v1 → v2, neplatné tvary, fuzz.
++##  3) Skutečný svět offline: blokace (sám sebe, spí, pryč, odstup), „není na dně“ = obyčejná odpověď, otevření
++##     (dopady, maskování, povzbuzení, soukromé řádky, úleva v rozhodování o terapii), odbytí → „zeptat se znovu“,
++##     vyptávání naštve, vypnuté téma = obyčejná odpověď, postava jiného hráče = jen vzpomínka, příkaz přes
++##     NetSession a SimAgent, AI repliky podle znaku, save/load.
++##  4) ENet: klient pošle příkaz, rozhoduje server; odstup a podvržený „znovu“ odmítnuty; klient sám nic nespočítá.
++## Spuštění: godot --headless --path . res://tests/test_seen_check.tscn
++const SeenStruggle := preload("res://scripts/sim/seen_struggle.gd")
++const Hooks := preload("res://scripts/sim/seen_struggle_hooks.gd")
++const TherapyHooks := preload("res://scripts/sim/therapy_hooks.gd")
++const Main := preload("res://main.gd")
++const GameClockScript := preload("res://scripts/core/game_clock.gd")
++var clock: Node
++var settings: Node
++var port := 0
++var save_dir := ""
++
++
++class FakeNet:
++	extends Node
++	var owners := {}
++	func owner_peer_of(n: String) -> int:
++		return int(owners.get(n, 0))
++	func is_authority() -> bool:
++		return true
++
++
++func _ready() -> void:
++	watchdog_seconds = 200.0
++	randomize()
++	port = 28100 + randi() % 600
++	save_dir = "user://test-seen-check-%d" % OS.get_process_id()
++	clock = get_node("/root/GameClock")
++	clock.running = false
++	settings = get_node("/root/GameSettings")
++	settings.persist = false
++	settings.reset()
++	_run.call_deferred()
++
++
++func _run() -> void:
++	_units_block()
++	_units_p()
++	_units_ask()
++	_units_encourage()
++	_units_signs()
++	_units_snapshot()
++	await _scene()
++	await _multiplayer()
++	settings.reset()
++	clock.running = false
++	finish("test_seen_check")
++
++
++static func T(day: int, hour: int = 9, minute: int = 0) -> float:
++	return float(day - 1) * 1440.0 + float(hour) * 60.0 + float(minute)
++
++
++static func _has_digit(s: String) -> bool:
++	for ch in s:
++		if ch >= "0" and ch <= "9":
++			return true
++	return false
++
++
++## Najde seed generátoru SeenStruggle, při kterém první hod padne pod / nad p (otevření / odbytí).
++static func _seed_for(p: float, want_open: bool) -> int:
++	var r := RandomNumberGenerator.new()
++	for sd in range(1, 5000):
++		r.seed = sd
++		var v := r.randf()
++		if (v < p) == want_open:
++			return sd
++	return 1
++
++
++# ------------------------------------------------------------------ 1) jednotky
++func _units_block() -> void:
++	section("Blokace dotazu")
++	var d = SeenStruggle.new()
++	check(d.ask_block("B", "A", "kill", T(1)) == "unknown" and d.ask_block("A", "A", "check_in", T(1)) == "unknown"
++		and d.ask_block("", "A", "check_in", T(1)) == "unknown", "neznámý druh / sám sebe / prázdné jméno")
++	check(d.ask_block("B", "A", "check_in", T(1)) == "", "první dotaz jde")
++	check(d.ask_block("B", "A", "ask_again", T(1)) == "no_again", "„znovu“ bez předchozího dotazu nejde")
++	var r: Dictionary = d.ask("B", "A", "check_in", {"rel": 0.0, "burden": 0.0}, T(1), false)
++	check(String(r.get("outcome", "")) == "fine", "není na dně → obyčejná odpověď")
++	check(d.ask_block("B", "A", "check_in", T(1, 12)) == "too_soon", "za 3 h znovu: příliš brzo")
++	check(d.ask_block("B", "A", "check_in", T(1, 15, 1)) == "", "po 6 h zase jde")
++	check(d.ask_block("B", "A", "check_in", T(1, 8)) == "", "čas pozpátku (načtený starší save) nezamkne")
++	check(d.ask_block("B", "A", "ask_again", T(1, 9, 10)) == "no_again", "na obyčejnou odpověď se nenavazuje")
++	check(d.ask("B", "A", "check_in", {}, T(1, 10), true).is_empty(), "zablokovaný dotaz nic nezapíše")
++	# Odbytý dotaz → „znovu“ do 90 min, jednou.
++	var e = SeenStruggle.new()
++	e.rng.seed = _seed_for(SeenStruggle.ask_accept_p({"rel": 0.0, "burden": 0.6, "mask": 0.0, "ordinal": 1}), false)
++	var b: Dictionary = e.ask("B", "A", "check_in", {"rel": 0.0, "burden": 0.6}, T(2), true)
++	check(String(b.get("outcome", "")) == "brushed", "odbyto (%s)" % str(b))
++	check(e.ask_block("B", "A", "ask_again", T(2, 10, 0)) == "", "do 90 min jde zeptat se znovu")
++	check(e.ask_block("B", "A", "ask_again", T(2, 10, 31)) == "no_again", "po 91 min už ne")
++	check(e.ask_block("C", "A", "ask_again", T(2, 9, 30)) == "no_again", "navázat může jen ten, kdo se ptal")
++	e.ask("B", "A", "ask_again", {"rel": 0.0, "burden": 0.6}, T(2, 9, 30), true)
++	check(e.ask_block("B", "A", "ask_again", T(2, 9, 40)) == "no_again", "„znovu“ jen jednou")
++	check(e.ask_block("B", "A", "check_in", T(2, 9, 40)) == "too_soon", "„znovu“ neobchází odstup dalšího dotazu")
++
++
++func _units_p() -> void:
++	section("Šance na otevření")
++	var base := {"rel": 20.0, "mask": 0.2, "burden": 0.6}
++	var acc := SeenStruggle.accept_p(base)
++	var ask := SeenStruggle.ask_accept_p(base)
++	check(absf(ask - (acc + SeenStruggle.ASK_BONUS)) < 1e-6, "záměrný dotaz má bonus proti mimochodné opoře (%.2f → %.2f)" % [acc, ask])
++	var ag := base.duplicate()
++	ag["again"] = true
++	check(SeenStruggle.ask_accept_p(ag) > ask, "druhý dotaz po odbytí má větší šanci (%.2f)" % SeenStruggle.ask_accept_p(ag))
++	var o2 := base.duplicate()
++	o2["ordinal"] = 2
++	var o3 := base.duplicate()
++	o3["ordinal"] = 3
++	var o9 := base.duplicate()
++	o9["ordinal"] = 9
++	check(absf(SeenStruggle.ask_accept_p(o2) - ask) < 1e-6, "druhý dotaz za tři dny ještě neobtěžuje")
++	check(SeenStruggle.ask_accept_p(o3) < SeenStruggle.ask_accept_p(o2), "třetí dotaz už je vyptávání (%.2f)" % SeenStruggle.ask_accept_p(o3))
++	check(SeenStruggle.ask_accept_p(o9) >= ask - SeenStruggle.PESTER_MAX - 1e-6, "srážka za vyptávání má strop")
++	var mono := true
++	var prev := -1.0
++	for rel in [-100.0, -40.0, 0.0, 40.0, 100.0]:
++		var v := SeenStruggle.ask_accept_p({"rel": rel, "mask": 0.3, "burden": 0.6})
++		mono = mono and v >= prev
++		prev = v
++	check(mono, "lepší vztah → větší ochota otevřít se")
++	check(SeenStruggle.ask_accept_p({"rel": 30.0, "mask": 0.9, "burden": 0.6}) < SeenStruggle.ask_accept_p({"rel": 30.0, "mask": 0.0, "burden": 0.6}),
++		"maskování ubírá ochotu")
++	var lo := SeenStruggle.ask_accept_p({"rel": -100.0, "mask": 1.0, "burden": 1.0, "ordinal": 50})
++	var hi := SeenStruggle.ask_accept_p({"rel": 100.0, "mask": 0.0, "burden": 0.0, "again": true})
++	check(lo >= SeenStruggle.ASK_P_MIN and hi <= SeenStruggle.ASK_P_MAX, "nikdy jisté ani nemožné (%.2f..%.2f)" % [lo, hi])
++	var junk := SeenStruggle.ask_accept_p({"rel": NAN, "mask": INF, "burden": "x", "again": 1, "ordinal": NAN})
++	check(is_finite(junk) and junk >= SeenStruggle.ASK_P_MIN and junk <= SeenStruggle.ASK_P_MAX, "nesmysly: konečné v mezích (%.2f)" % junk)
++
++
++func _units_ask() -> void:
++	section("Výsledky dotazu")
++	var d = SeenStruggle.new()
++	d.ask("B", "A", "check_in", {"rel": 0.0}, T(1), false)
++	check(String(d.pair("B", "A")["last"]) == "" and d.pair("B", "A")["c"] == [0, 0, 0, 0] and int(d.stats["support"]) == 0,
++		"obyčejná odpověď se nepočítá jako opora ani odbytí")
++	check(int(d.pair("B", "A")["an"]) == 1 and d.ask_ordinal("B", "A", T(1, 16)) == 2, "dotaz se počítá do okna vyptávání")
++	check(d.ask_ordinal("B", "A", T(4, 10)) == 1, "po třech dnech okno začíná znovu")
++	# Otevření: maskování povolí víc než mimochodná opora, pozorovatel víc věří.
++	var o = SeenStruggle.new()
++	o.people["A"] = {"mask": 0.8, "enc": SeenStruggle.NONE_T, "encb": ""}
++	var inp := {"rel": 30.0, "burden": 0.6}
++	o.rng.seed = _seed_for(SeenStruggle.ask_accept_p({"rel": 30.0, "burden": 0.6, "mask": 0.8, "ordinal": 1}), true)
++	var r: Dictionary = o.ask("B", "A", "check_in", inp, T(1), true)
++	check(String(r.get("outcome", "")) == "opened", "otevřel(a) se (%s)" % str(r))
++	var ai = SeenStruggle.new()
++	ai.people["A"] = {"mask": 0.8, "enc": SeenStruggle.NONE_T, "encb": ""}
++	ai.record("B", "A", "support", T(1))
++	check(o.mask_of("A") < ai.mask_of("A"), "otevřený rozhovor povolí maskování víc než mimochodná opora (%.2f < %.2f)" % [o.mask_of("A"), ai.mask_of("A")])
++	check(float(o.pair("B", "A")["belief"]) > float(ai.pair("B", "A")["belief"]), "tazatel víc věří, že je to opravdu těžké")
++	check(String(o.pair("B", "A")["last"]) == "support" and int(o.pair("B", "A")["c"][0]) == 1, "zapsáno jako opora")
++	check(o.ask_block("B", "A", "ask_again", T(1, 9, 5)) == "no_again", "po otevření se znovu neptá")
++	# Vyptávání: třetí dotaz v okně.
++	var pz = SeenStruggle.new()
++	pz.ask("B", "A", "check_in", inp, T(1, 8), false)
++	pz.ask("B", "A", "check_in", inp, T(1, 15), false)
++	var r3: Dictionary = pz.ask("B", "A", "check_in", inp, T(1, 22), true)
++	check(int(r3.get("ordinal", 0)) == 3 and bool(r3.get("pestered", false)), "třetí dotaz za tři dny = vyptávání (%s)" % str(r3))
++	var pm = SeenStruggle.new()
++	pm.people["A"] = {"mask": 0.2, "enc": SeenStruggle.NONE_T, "encb": ""}
++	pm.note_ask("B", "A", "check_in", T(1, 8))
++	pm.note_ask("B", "A", "check_in", T(1, 15))
++	pm.rng.seed = _seed_for(SeenStruggle.ask_accept_p({"rel": 30.0, "burden": 0.6, "mask": 0.2, "ordinal": 3}), false)
++	pm.ask("B", "A", "check_in", inp, T(1, 22), true)
++	check(pm.mask_of("A") > 0.2 * SeenStruggle.MASK_BRUSHED_KEEP + 0.03, "odbytí při vyptávání: víc se uzavře (maskování %.2f)" % pm.mask_of("A"))
++	# Rozložení odpovídá pravděpodobnosti.
++	var dist = SeenStruggle.new()
++	var opened := 0
++	var n := 3000
++	for i in n:
++		var who := "P%d" % (i % 60)
++		dist.pairs.erase(SeenStruggle.key("Q", who))
++		var rr: Dictionary = dist.ask("Q", who, "check_in", {"rel": 20.0, "burden": 0.6}, T(1), true)
++		if String(rr.get("outcome", "")) == "opened":
++			opened += 1
++		dist.people.erase(who)
++	var expect := SeenStruggle.ask_accept_p({"rel": 20.0, "burden": 0.6, "mask": 0.0, "ordinal": 1})
++	check(absf(float(opened) / n - expect) < 0.04, "četnost otevření odpovídá šanci (%.3f vs %.3f)" % [float(opened) / n, expect])
++	# Determinismus.
++	var x1 = SeenStruggle.new()
++	var x2 = SeenStruggle.new()
++	var seq1 := []
++	var seq2 := []
++	for i in 40:
++		seq1.append(String(x1.ask("B", "S%d" % i, "check_in", {"rel": float(i - 20), "burden": 0.7}, T(1), true).get("outcome", "")))
++		seq2.append(String(x2.ask("B", "S%d" % i, "check_in", {"rel": float(i - 20), "burden": 0.7}, T(1), true).get("outcome", "")))
++	check(seq1 == seq2 and seq1.has("opened") and seq1.has("brushed"), "stejný stav → stejné výsledky (obojí se vyskytne)")
++	check(not d.note_ask("B", "A", "kill", T(5)) and d.note_ask("B", "A", "check_in", T(5)) and int(d.pair("B", "A")["an"]) == 1,
++		"poznámka dotazu (MP) jen posune odstup a okno")
++
++
++func _units_encourage() -> void:
++	section("Povzbuzení k odborné pomoci")
++	var d = SeenStruggle.new()
++	check(not d.encourage("A", "A", T(1)) and not d.encourage("A", "", T(1)), "sám sebe / bez jména ne")
++	check(d.encourage("A", "B", T(1)) and d.encouraged_by("A", T(3)) == "B", "platí")
++	check(d.encouraged_by("A", T(8, 9, 1)) == "", "po týdnu vyprší")
++	check(d.encouraged_by("A", T(1) - 10.0) == "", "čas pozpátku: neplatí")
++	check(d.encouraged_by("Z", T(1)) == "", "kdo nebyl povzbuzen, nic")
++	d.encourage("A", "B", T(10))
++	d.forget("B")
++	check(d.encouraged_by("A", T(10, 10)) == "", "kdo povzbudil a odešel ze hry, ten řádek mizí")
++	d.encourage("A", "C", T(11))
++	d.retain(["A"])
++	check(d.encouraged_by("A", T(11, 10)) == "" and d.people.has("A"), "retain: povzbuzení od odešlé postavy se smaže, osoba zůstane")
++
++
++func _units_signs() -> void:
++	section("Dominantní znak a repliky podle něj")
++	check(Hooks.dominant_sign({"burden": 0.2, "crying": true}) == "", "bez skleslosti žádný znak")
++	check(Hooks.dominant_sign({"burden": 0.6, "crying": true, "day_bed": true}) == "crying", "pláč má přednost")
++	check(Hooks.dominant_sign({"burden": 0.6, "day_bed": true, "withdrawn": true}) == "bed", "postel přes den před stažením")
++	check(Hooks.dominant_sign({"burden": 0.6, "hygiene": 0.0, "withdrawn": true}) == "hygiene", "zanedbaná hygiena")
++	check(Hooks.dominant_sign({"burden": 0.6, "withdrawn": true}) == "withdrawn", "stažení")
++	check(Hooks.dominant_sign({"burden": 0.6, "downcast": true}) == "downcast", "sklíčenost")
++	check(Hooks.dominant_sign({"burden": NAN, "crying": "ano", "hygiene": INF}) == "", "nesmysly: nic")
++	var keys_ok := true
++	for kind in Hooks.SIGN_LINES:
++		for sg in Hooks.SIGNS:
++			keys_ok = keys_ok and Hooks.SIGN_LINES[kind].has(sg)
++	check(keys_ok, "každý znak má repliku v každém druhu")
++	# Stejná spotřeba generátoru se znakem i bez něj (determinismus nezávisí na tom, co je vidět).
++	var fake := _Speaker.new()
++	var r1 := RandomNumberGenerator.new()
++	var r2 := RandomNumberGenerator.new()
++	r1.seed = 77
++	r2.seed = 77
++	var with_sign := Hooks.sign_line("dismiss", "bed", fake, r1)
++	var without := Hooks.sign_line("dismiss", "", fake, r2)
++	check(r1.state == r2.state, "repliky se znakem i bez spotřebují generátor stejně")
++	check(with_sign == String(Hooks.SIGN_LINES["dismiss"]["bed"]).replace("(a)", "") and without != "", "replika podle znaku (%s)" % with_sign)
++	section("Texty")
++	var forbidden := ["sebevra", "zabít se", "zabij", "umřít", "kalori", "váh", "diagnó", "deprese"]
++	var bad := []
++	var texts: Array = []
++	for k in ["ask", "again", "fine", "open", "pester", "encourage", "heard"]:
++		texts.append_array(Hooks.LINES[k])
++	for kind in Hooks.SIGN_LINES:
++		texts.append_array(Hooks.SIGN_LINES[kind].values())
++	texts.append_array(Hooks.ASK_BLOCK_TEXT.values())
++	for t in texts:
++		var low := String(t).to_lower()
++		for f in forbidden:
++			if low.contains(f):
++				bad.append(t)
++		if _has_digit(String(t)):
++			bad.append(t)
++	check(bad.is_empty(), "%d textů bez čísel, diagnóz a zakázaných obsahů %s" % [texts.size(), str(bad)])
++	fake.free()
++
++
++class _Speaker:
++	extends Object
++	func gendered(t: String) -> String:
++		return t.replace("(a)", "")
++
++
++# ------------------------------------------------------------------ 2) snímek
++func _units_snapshot() -> void:
++	section("Snímek v2 a migrace v1")
++	var d = SeenStruggle.new()
++	d.observe("B", "A", 1.0, 300.0)
++	d.ask("B", "A", "check_in", {"rel": 10.0, "burden": 0.6}, T(2), true)
++	d.encourage("A", "B", T(2))
++	var snap: Dictionary = d.to_dict()
++	check(int(snap["v"]) == 2 and SeenStruggle.validate_snapshot(snap), "verze 2, platný")
++	var e = SeenStruggle.new()
++	check(e.from_dict(snap) and var_to_bytes(e.to_dict()) == var_to_bytes(snap), "kulatý oběh binárně shodný")
++	var v1 := {"v": 1, "pairs": {"B|A": {"n": 0.4, "t": T(1), "last": "dismiss", "c": [0, 0, 1, 0], "belief": 0.5}},
++		"people": {"A": {"mask": 0.25}}, "rng": 12345, "stats": {"dismiss": 1}}
++	var m = SeenStruggle.new()
++	check(SeenStruggle.validate_snapshot(v1) and m.from_dict(v1), "snímek v1 se načte")
++	check(float(m.pair("B", "A")["at"]) == SeenStruggle.NONE_T and int(m.pair("B", "A")["an"]) == 0
++		and m.mask_of("A") == 0.25 and String(m.people["A"]["encb"]) == "" and String(m.pair("B", "A")["last"]) == "dismiss",
++		"migrace: stará data zůstanou, dotazy a povzbuzení výchozí")
++	check(SeenStruggle.validate_snapshot(m.to_dict()) and int(m.to_dict()["v"]) == 2 and m.ask_block("B", "A", "check_in", T(1)) == "",
++		"po migraci platná v2 a dotaz jde")
++	var bads := []
++	var b1 := snap.duplicate(true)
++	b1["v"] = 3
++	bads.append(b1)
++	var b2 := snap.duplicate(true)
++	b2["pairs"]["B|A"]["an"] = -1
++	bads.append(b2)
++	var b3 := snap.duplicate(true)
++	b3["pairs"]["B|A"]["at"] = NAN
++	bads.append(b3)
++	var b4 := snap.duplicate(true)
++	b4["people"]["A"]["encb"] = "A"
++	bads.append(b4)
++	var b5 := snap.duplicate(true)
++	b5["people"]["A"]["encb"] = "B|C"
++	bads.append(b5)
++	var b6 := snap.duplicate(true)
++	b6["pairs"]["B|A"].erase("abt")
++	bads.append(b6)
++	var b7 := snap.duplicate(true)
++	b7["people"]["A"].erase("enc")
++	bads.append(b7)
++	var b8 := snap.duplicate(true)
++	b8["pairs"]["B|A"]["an"] = 1.5
++	bads.append(b8)
++	var b9 := v1.duplicate(true)
++	b9["pairs"]["B|A"]["at"] = 0.0   # v1 s polem z v2 = cizí tvar
++	bads.append(b9)
++	var b10 := snap.duplicate(true)
++	b10["people"]["A"]["encb"] = "x".repeat(SeenStruggle.MAX_NAME + 1)
++	bads.append(b10)
++	var rej := 0
++	for b in bads:
++		if not SeenStruggle.validate_snapshot(b):
++			rej += 1
++	check(rej == bads.size(), "neplatné tvary odmítnuty (%d/%d)" % [rej, bads.size()])
++	var rng := RandomNumberGenerator.new()
++	rng.seed = 2212
++	var vals := [NAN, INF, -1, 2.0, "x", null, [], {}, 1e13, -1e13, true, 0, "A", 1001, 999.0]
++	var ok := true
++	for i in 400:
++		var mm := snap.duplicate(true)
++		match rng.randi() % 4:
++			0:
++				mm["pairs"]["B|A"][["n", "t", "last", "c", "belief", "at", "abt", "an", "aw"][rng.randi() % 9]] = vals[rng.randi() % vals.size()]
++			1:
++				mm["people"]["A"][["mask", "enc", "encb"][rng.randi() % 3]] = vals[rng.randi() % vals.size()]
++			2:
++				mm[["v", "rng", "pairs", "people", "stats"][rng.randi() % 5]] = vals[rng.randi() % vals.size()]
++			3:
++				mm["pairs"]["B|A"]["zz"] = vals[rng.randi() % vals.size()]
++		var f = SeenStruggle.new()
++		if f.from_dict(mm):
++			ok = ok and SeenStruggle.validate_snapshot(f.to_dict())
++			f.ask_block("B", "A", "ask_again", T(2))
++			f.encouraged_by("A", T(2))
++		else:
++			ok = ok and f.pairs.is_empty() and f.people.is_empty()
++	check(ok, "400 mutací: žádný pád, vždy platný nebo čistý stav")
++
++
++# ------------------------------------------------------------------ 3) svět
++func _world(seed: int) -> Node:
++	clock.total_minutes = T(2, 11)
++	clock._last_day = clock.get_day()
++	clock._last_hour = clock.get_hour()
++	Main.household_override = []
++	var w := Node3D.new()
++	w.set_script(Main)
++	w.name = "SeenCheckWorld%d" % seed
++	w.net_config = {"mode": "offline", "audio": false, "hud": false, "camera": false, "visuals": false,
++		"autosave": false, "autoload": false, "clock": clock, "careers": false, "bills": false, "disclosure": false,
++		"seen": true, "save_directory": save_dir}
++	add_child(w)
++	var n := 0
++	for sim in w.sims:
++		sim.rng.seed = seed * 7919 + n * 104729 + 13
++		sim.think_cooldown = 999.0
++		n += 1
++	return w
++
++
++func _wake(x) -> void:
++	x.command({"id": "cancel"}, null)
++	x.social_partner = null
++	x.current_action = {}
++	x.state = 0
++	x.away = false
++	x.think_cooldown = 999.0
++
++
++func _low(a) -> void:
++	a.mental.dep.burden = 0.7
++	a.mental.dep.isolation = 2000.0
++	a.needs.values["hygiene"] = 5.0
++	a.needs.values["social"] = 10.0
++
++
++func _calm(a) -> void:
++	a.mental.dep.burden = 0.0
++	a.mental.dep.isolation = 0.0
++	a.needs.values["hygiene"] = 90.0
++	a.needs.values["social"] = 80.0
++
++
++func _reset_pair(sc, o: String, s: String) -> void:
++	sc.pairs.erase(SeenStruggle.key(o, s))
++	sc.people.erase(s)
++
++
++## Nastaví generátor tak, aby další dotaz `b` → `a` dopadl požadovaně.
++func _force(sc, a, b, kind: String, want_open: bool) -> void:
++	var an := String(a.sim_name)
++	var bn := String(b.sim_name)
++	var p := SeenStruggle.ask_accept_p({"rel": float(a.relationships.get(bn, 0.0)), "burden": float(a.mental.dep.burden),
++		"mask": sc.mask_of(an), "again": kind == "ask_again",
++		"ordinal": sc.ask_ordinal(bn, an, clock.total_minutes) if kind == "check_in" else maxi(sc.ask_ordinal(bn, an, clock.total_minutes) - 1, 1)})
++	sc.rng.seed = _seed_for(p, want_open)
++
++
++func _scene() -> void:
++	section("Svět: blokace")
++	var w := _world(53)
++	var adults: Array = []
++	for s in w.sims:
++		if int(s.romance_profile().get("age", 18)) >= 18:
++			adults.append(s)
++	check(adults.size() >= 3, "aspoň tři dospělí (%d)" % adults.size())
++	if adults.size() < 3:
++		return
++	var a = adults[0]
++	var b = adults[1]
++	var c = adults[2]
++	var sc = w.dynamics.seen
++	var an := String(a.sim_name)
++	var bn := String(b.sim_name)
++	for x in adults:
++		_wake(x)
++	check(w.seen_check_block(b, b, "check_in") == "self", "sám sebe ne")
++	a.away = true
++	check(w.seen_check_block(b, a, "check_in") == "busy", "pryč: nejde")
++	a.away = false
++	a.current_action = {"id": "sleep", "tags": ["sleep"]}
++	a.state = 2
++	if a._is_sleeping():
++		check(w.seen_check_block(b, a, "check_in") == "busy", "spí: nejde")
++	_wake(a)
++	check(w.seen_check_block(b, a, "check_in") == "" and w.seen_check_block(b, a, "ask_again") == "no_again", "vzhůru a doma: dotaz jde, „znovu“ ne")
++	check(Hooks.ask_block_text("too_soon") != "" and Hooks.ask_block_text("nesmysl") == Hooks.ASK_BLOCK_TEXT["unknown"], "texty blokací")
++
++	section("Svět: není na dně")
++	_calm(a)
++	var rel0 := float(a.relationships.get(bn, 0.0))
++	var ev: Dictionary = w.seen_check_start(b, a, "check_in")
++	check(String(ev.get("outcome", "")) == "fine" and String(ev.get("reply", "")) in Hooks.LINES["fine"], "„Jo, dobrý. Proč?“ (%s)" % str(ev.get("reply", "")))
++	check(float(a.relationships.get(bn, 0.0)) > rel0 and String(sc.pair(bn, an).get("last", "")) == "", "malý kontakt, žádná opora/odbytí")
++	check(w.seen_check_block(b, a, "check_in") == "too_soon", "hned znovu: příliš brzo")
++
++	section("Svět: otevře se")
++	_reset_pair(sc, bn, an)
++	_low(a)
++	sc.people[an] = {"mask": 0.6, "enc": SeenStruggle.NONE_T, "encb": ""}
++	a.relationships[bn] = 40.0
++	b.relationships[an] = 40.0
++	var bur0 := float(a.mental.dep.burden)
++	var mask0: float = sc.mask_of(an)
++	b.needs.values["energy"] = 80.0
++	_force(sc, a, b, "check_in", true)
++	ev = w.seen_check_start(b, a, "check_in")
++	check(String(ev.get("outcome", "")) == "opened", "otevřel(a) se (%s)" % str(ev.get("outcome", "")))
++	check(String(ev.get("sign", "")) in ["hygiene", "withdrawn"] and String(ev.get("opener", "")) != "", "tazatel zmíní, co opravdu vidí (%s)" % str(ev.get("sign", "")))
++	check(a.mood.has_moodlet("zeptal_se_doopravdy_" + String(b.name)), "moodlet „zeptal(a) se doopravdy“")
++	check(float(b.needs.values["energy"]) < 80.0 and float(b.needs.values["energy"]) >= 80.0 - Hooks.ASKER_ENERGY - 0.01, "poslouchat to tazatele trochu stojí (bez odrazování)")
++	check(float(a.mental.dep.burden) < bur0, "kontakt trochu uleví (%.3f → %.3f)" % [bur0, a.mental.dep.burden])
++	check(sc.mask_of(an) < mask0 * SeenStruggle.MASK_SUPPORT_KEEP, "maskování povolí víc než mimochodná opora")
++	check(String(ev.get("extra", "")) != "" and sc.encouraged_by(an, clock.total_minutes) == bn, "při velké zátěži padne „probrat to s někým odborným“")
++	check(is_equal_approx(Hooks.encourage_relief(w, a), SeenStruggle.ENC_RELIEF) and Hooks.encourage_relief(w, b) == 0.0,
++		"týden menší vlastní obava ze stigmatu (jen povzbuzenému)")
++	var tid: String = TherapyHooks.ai_choice(w, a)
++	check(typeof(tid) == TYPE_STRING, "rozhodování AI o terapii s povzbuzením běží (%s)" % tid)
++	var lines: PackedStringArray = Hooks.private_lines(w, a)
++	check(" ".join(lines).contains("odborným") and not _has_digit(" ".join(lines)), "soukromý řádek slovy: kdo povzbudil")
++	check(w.seen_check_block(b, a, "ask_again") == "no_again", "po otevření není na co navázat")
++
++	section("Svět: odbyde → zeptat se znovu")
++	_reset_pair(sc, bn, an)
++	_low(a)
++	_force(sc, a, b, "check_in", false)
++	ev = w.seen_check_start(b, a, "check_in")
++	check(String(ev.get("outcome", "")) == "brushed" and String(ev.get("reply", "")) in Hooks.LINES["brush"], "„Dobrý. Nic mi není.“")
++	check(a.mood.has_moodlet("zeptal_se_" + String(b.name)) and b.mood.has_moodlet("odbyl_me_" + String(a.name)), "aspoň se někdo zeptal / tazatel tomu nevěří")
++	check(w.seen_check_block(b, a, "ask_again") == "", "hned potom jde zeptat se znovu")
++	_force(sc, a, b, "ask_again", true)
++	ev = w.seen_check_start(b, a, "ask_again")
++	check(String(ev.get("outcome", "")) == "opened" and String(ev.get("opener", "")) != "", "druhý dotaz: otevřel(a) se")
++	check(w.seen_check_block(b, a, "ask_again") == "no_again", "a znovu už ne")
++
++	section("Svět: vyptávání naštve")
++	_reset_pair(sc, bn, an)
++	_low(a)
++	var t0: float = clock.total_minutes
++	sc.note_ask(bn, an, "check_in", t0 - 900.0)
++	sc.note_ask(bn, an, "check_in", t0 - 500.0)
++	var relp := float(a.relationships.get(bn, 0.0))
++	_force(sc, a, b, "check_in", false)
++	ev = w.seen_check_start(b, a, "check_in")
++	check(String(ev.get("outcome", "")) == "brushed" and String(ev.get("reply", "")) in Hooks.LINES["pester"], "„Furt se mě někdo vyptává“ (%s)" % str(ev.get("reply", "")))
++	check(a.mood.has_moodlet("vyptavani_" + String(b.name)) and float(a.relationships.get(bn, 0.0)) < relp, "naštve to a vztah trochu klesne")
++
++	section("Svět: vypnuté téma = obyčejná odpověď")
++	_reset_pair(sc, bn, an)
++	_low(a)
++	settings.set_value("mental_health", settings.MH_OFF, false)
++	ev = w.seen_check_start(b, a, "check_in")
++	check(String(ev.get("outcome", "")) == "fine" and String(sc.pair(bn, an).get("last", "")) == "",
++		"s vypnutým tématem se nic o psychice neodehraje (%s)" % str(ev.get("outcome", "")))
++	check(Hooks.encourage_relief(w, a) == 0.0 and Hooks.private_lines(w, a).is_empty(), "vypnuto: žádná úleva ani soukromé řádky")
++	settings.set_value("mental_health", settings.MH_MUTED, false)
++	_reset_pair(sc, bn, an)
++	_force(sc, a, b, "check_in", true)
++	ev = w.seen_check_start(b, a, "check_in")
++	check(String(ev.get("outcome", "")) == "opened", "ztlumeně: dotaz funguje (dopady × síla tématu)")
++	settings.set_value("mental_health", settings.MH_FULL, false)
++
++	section("Svět: postava jiného hráče = jen vzpomínka")
++	_reset_pair(sc, bn, an)
++	_low(a)
++	var real_net = w.net
++	var fn := FakeNet.new()
++	add_child(fn)
++	fn.owners = {String(a.name): 2, String(b.name): 1}
++	w.net = fn
++	var mood_before := JSON.stringify(a.mood.moodlets) if a.mood.get("moodlets") != null else ""
++	var bur1 := float(a.mental.dep.burden)
++	ev = w.seen_check_start(b, a, "check_in")
++	w.net = real_net
++	fn.queue_free()
++	check(String(ev.get("outcome", "")) == "noted", "jiný hráč: jen poznámka (%s)" % str(ev.get("outcome", "")))
++	check(float(a.mental.dep.burden) == bur1 and (mood_before == "" or JSON.stringify(a.mood.moodlets) == mood_before),
++		"bez jeho rozhodnutí žádný dopad na náladu ani psychiku")
++	check(w.seen_check_block(b, a, "check_in") == "too_soon", "i tak se počítá odstup (spam)")
++
++	section("Svět: příkaz přes NetSession a SimAgent")
++	_reset_pair(sc, bn, an)
++	_low(a)
++	for x in adults:
++		_wake(x)
++	b.global_position = a.global_position + Vector3(1.2, 0, 0)
++	check(w.net.handle_command(1, String(b.name), "ask_again", String(a.name)) != "", "„znovu“ bez odbytého dotazu server odmítne")
++	check(w.net.handle_command(1, String(b.name), "check_in", String(a.name)) == "", "dotaz přijat")
++	var done := false
++	for i in 200:
++		clock.advance(1.0)
++		await get_tree().process_frame
++		if not sc.pair(bn, an).is_empty() and float(sc.pair(bn, an).get("at", SeenStruggle.NONE_T)) > SeenStruggle.NONE_T:
++			done = true
++			break
++	check(done, "postava došla a zeptala se (zapsáno)")
++	var again_txt: String = w.net.handle_command(1, String(b.name), "check_in", String(a.name))
++	check(again_txt == String(b.gendered(Hooks.ask_block_text("too_soon"))), "hned znovu: server odmítne srozumitelně (%s)" % again_txt)
++
++	section("Svět: AI repliky podle znaku")
++	_wake(a)
++	_wake(c)
++	Hooks.apply_reaction(w, a, c, "dismiss", clock.total_minutes, "bed")
++	check(String(c.speech) == String(c.gendered(Hooks.SIGN_LINES["dismiss"]["bed"])), "odsouzení míří na konkrétní chování (%s)" % c.speech)
++	Hooks.apply_reaction(w, a, c, "support", clock.total_minutes, "crying")
++	check(String(c.speech) == String(c.gendered(Hooks.SIGN_LINES["support"]["crying"])), "opora reaguje na to, co je vidět")
++	Hooks.apply_reaction(w, a, c, "support", clock.total_minutes)
++	check(String(c.speech) in Hooks.LINES["support"].map(func(t): return String(c.gendered(t))), "bez znaku obecná replika")
++
++	section("Save / load v2")
++	sc.encourage(an, bn, clock.total_minutes)
++	var snap := JSON.stringify(sc.to_dict())
++	var sv: Dictionary = w.save_game("manual")
++	check(bool(sv.get("ok", false)), "uloženo")
++	sc.pairs.clear()
++	sc.people.clear()
++	var ld: Dictionary = w.load_game("manual")
++	check(bool(ld.get("ok", false)) and JSON.stringify(w.dynamics.seen.to_dict()) == snap, "stav dotazů a povzbuzení přežil uložení")
++	w.queue_free()
++	await get_tree().process_frame
++
++
++# ------------------------------------------------------------------ 4) ENet
++func _branch(bname: String, cfg: Dictionary) -> Node3D:
++	var holder := Node.new()
++	holder.name = bname
++	add_child(holder)
++	get_tree().set_multiplayer(SceneMultiplayer.new(), holder.get_path())
++	if cfg.get("mode", "") == "client":
++		var cl := Node.new()
++		cl.set_script(GameClockScript)
++		cl.name = "Clock"
++		holder.add_child(cl)
++		cfg["clock"] = cl
++	var w := Node3D.new()
++	w.set_script(Main)
++	w.name = "World"
++	w.net_config = cfg
++	holder.add_child(w)
++	return w
++
++
++func _multiplayer() -> void:
++	section("ENet: o dotazu rozhoduje server")
++	clock.total_minutes = 400.0 * 1440.0 + 11.0 * 60.0
++	clock._last_day = clock.get_day()
++	clock._last_hour = clock.get_hour()
++	var server := _branch("SeenServer", {"mode": "server", "port": port, "clock": clock, "audio": false,
++		"hud": false, "camera": false, "visuals": false, "careers": false, "bills": false, "seen": true})
++	var cl := _branch("SeenClient", {"mode": "client", "address": "127.0.0.1", "port": port, "name": "Tazatel",
++		"audio": false, "hud": false, "camera": false, "visuals": false})
++	check(await wait_until(func(): return cl.net.my_sim != "", 6.0), "klient přivítán")
++	var me = server.find_sim(cl.net.my_sim)
++	var subj = null
++	for s in server.sims:
++		if s != me and int(s.romance_profile().get("age", 18)) >= 18:
++			subj = s
++			break
++	check(me != null and subj != null, "postava klienta a dospělý subjekt na serveru")
++	if me == null or subj == null:
++		for w in [cl, server]:
++			w.net.shutdown()
++		await wait_seconds(0.3)
++		for w in [cl, server]:
++			w.get_parent().queue_free()
++		return
++	var sc = server.dynamics.seen
++	_wake(me)
++	_wake(subj)
++	_low(subj)
++	me.global_position = subj.global_position + Vector3(1.2, 0, 0)
++	check(not cl.seen_active() and String(cl.seen_check_start(cl.find_sim(cl.net.my_sim), cl.find_sim(String(subj.name)), "check_in").get("outcome", "")) == "blocked",
++		"klient sám dotaz nevyhodnotí")
++	var rej0: int = int(server.net.stats.get("rejected", 0))
++	cl.net.request_command(cl.net.my_sim, "ask_again", String(subj.name))
++	await wait_seconds(0.4)
++	check(int(server.net.stats.get("rejected", 0)) > rej0, "podvržený „znovu“ bez odbytého dotazu: odmítnuto")
++	cl.net.request_command(cl.net.my_sim, "check_in", String(subj.name))
++	var mn := String(me.sim_name)
++	var sn := String(subj.sim_name)
++	var ok := false
++	var t := 0.0
++	while t < 120.0:
++		clock.advance(1.0)
++		t += 1.0
++		await get_tree().process_frame
++		if float(sc.pair(mn, sn).get("at", SeenStruggle.NONE_T)) > SeenStruggle.NONE_T:
++			ok = true
++			break
++	check(ok, "server přijal dotaz klienta a vyhodnotil ho (%s)" % str(sc.pair(mn, sn).get("last", "")))
++	check(String(sc.pair(mn, sn).get("last", "")) in ["support", "brushed"], "subjekt je na dně → otevře se, nebo odbyde")
++	var rej1: int = int(server.net.stats.get("rejected", 0))
++	_wake(me)
++	cl.net.request_command(cl.net.my_sim, "check_in", String(subj.name))
++	await wait_seconds(0.4)
++	check(int(server.net.stats.get("rejected", 0)) > rej1, "hned znovu: server odmítl (odstup)")
++	check(cl.dynamics == null or cl.dynamics.get("seen") == null or cl.dynamics.seen.pairs.is_empty(), "klient nemá serverová data o psychice ostatních")
++	for w in [cl, server]:
++		w.net.shutdown()
++	await wait_seconds(0.3)
++	for w in [cl, server]:
++		w.get_parent().queue_free()
++	await wait_seconds(0.2)
+diff --git a/tests/test_seen_check.tscn b/tests/test_seen_check.tscn
+new file mode 100644
+index 0000000..87cf573
+--- /dev/null
++++ b/tests/test_seen_check.tscn
+@@ -0,0 +1,6 @@
++[gd_scene load_steps=2 format=3]
++
++[ext_resource type="Script" path="res://tests/test_seen_check.gd" id="1"]
++
++[node name="SeenCheckTest" type="Node"]
++script = ExtResource("1")
+diff --git a/docs/mental-health.md b/docs/mental-health.md
+index c2c9a2e..f4dfac1 100644
+--- a/docs/mental-health.md
++++ b/docs/mental-health.md
+@@ -1041,6 +1041,42 @@ Tests: `tests/test_social_deprivation.tscn`.
+ Tests: `tests/test_seen_struggle.tscn` (112 checks). Diagnostic: `tools/diag_tmp/diag_seen_soak.tscn`
+ (10 days, one character held in low mood: about one reaction per day in a household of three).
+ 
++### Asking how someone is doing (22 Dec 2026, SeenStruggle v2)
++
++Players can now do what the AI observers do, but deliberately: **"Ask how they're doing (for real)"** (`check_in`)
++and, right after being brushed off, **"Ask again – they don't have to pretend"** (`ask_again`, inspired by the
++"ask twice" campaigns). Both are player-only social actions that target an adult housemate who is at home and awake;
++the server decides everything (`SeenStruggleHooks.ask_command_block` / `ask_start`).
++
++- **Not down → an ordinary answer.** If the character is not in low mood (or mental-health topics are off), the
++  answer is just "Yeah, fine. Why?" – a small contact and nothing about mental health is recorded. The action is
++  therefore available with the topics off; it simply never turns into a mental-health scene.
++- **Down → opens up or brushes it off.** The chance uses the same inputs as AI support (relationship, masking,
++  depth of low mood) plus a bonus for a deliberate one-on-one question (+0.1), more for the second question
++  (+0.15), always between 0.1 and 0.92. Opening up is a stronger contact than passing support (more relief within
++  the usual habituation, masking loosens more, the asker believes more that it is real), and listening costs the
++  asker a little energy. The opener refers to the most visible sign the asker actually sees (bed during the day,
++  hygiene, crying, withdrawal, a downcast face) – never a label.
++- **Ask again** is possible only within 90 game minutes after a brushed-off `check_in`, only by the same person and
++  only once. `check_in` itself has a six-hour cooldown per pair.
++- **Pestering.** From the third question in three days the chance drops (−0.1 per question, at most −0.3), and a
++  brush-off then annoys ("Everyone keeps grilling me"), slightly lowers the relationship and makes the character
++  mask a little more.
++- **Encouraging professional help.** After opening up with a heavier burden (≥ 0.5) and when not already in
++  therapy, the asker suggests talking to someone who does this for a living. For a week this lowers the
++  character's own fear of stigma in the AI decision about therapy by 0.25 (`TherapyHooks.ai_choice`); nothing is
++  forced or unlocked, and the owner sees a private line in words.
++- **AI lines by sign.** AI support and dismissal now also refer to the most visible behaviour ("In bed all day
++  again?", "Come here. You don't have to say anything."); dismissal remains harmful for the subject and is never
++  rewarded.
++- **Multiplayer.** Asking another player's character only leaves a private memory for that player ("X asked how I'm
++  doing – for real"); there is no mood effect without their own decision. The cooldown still applies, so it cannot be
++  used for spam. Clients only send the command; outcome, sign and burden are computed on the server.
++- **Saved data.** Snapshot v2 adds per-pair question times and a per-person encouragement (time, by whom); v1 saves
++  migrate with defaults; strict validation as before.
++
++Tests: `tests/test_seen_check.tscn` (112 checks).
++
+ ## Cinematic perception (PsycheCinema, 11 December 2026)
+ 
+ The own character's private state now also changes how the camera and image *feel*, not only their colour.
+diff --git a/docs/testing.md b/docs/testing.md
+index a2ff32c..94d6296 100644
+--- a/docs/testing.md
++++ b/docs/testing.md
+@@ -795,6 +795,22 @@ content; in a real world: noticing (near / far / away / asleep), a reaction in a
+ reactions, masking costs, mental-health off/muted, another player's character does not react, private lines,
+ the main-loop hook, save/load and step cost.
+ 
++### Asking how someone is doing (22 Dec 2026)
++
++`tests/test_seen_check.tscn` (112 checks): blocking rules (unknown kind, self, cooldown, time going backwards,
++ask-again only after a brushed-off question, only by the asker, only once, within 90 minutes), the opening chance
++(deliberate-question bonus, second question, pestering penalty with a cap, monotonic in relationship and masking,
++bounds, malformed input), outcomes (ordinary answer records nothing about mental health, opening loosens masking more
++than passing support, pestering flag and extra masking), observed frequency vs. probability over 3,000 questions,
++determinism, encouragement (one week, forget/retain), dominant sign and sign-specific lines with identical RNG use,
++texts without digits, labels or forbidden content, snapshot v2 round trip, v1 → v2 migration, ten malformed shapes
++and a 400-mutation fuzz; in a real offline world: blocking (self, away, asleep), not down, opening up (effects,
++asker energy, encouragement, therapy relief, private line), brushed off → ask again, pestering, topics off and muted,
++another player's character only gets a memory, the command through `NetSession` and `SimAgent`, AI lines by sign,
++save/load; over ENet: the client cannot evaluate a question itself, a forged ask-again and a repeated question are
++rejected, the server evaluates the client's question. Mutations (no server check / no other-player check / no
++ask-again window) are caught (4 / 2 / 1 failures).
++
+ ### Cinematic perception (PsycheCinema, 11 Dec 2026)
+ 
+ `tests/test_psyche_cinema.tscn` (73 checks): the pure mapping (calm and empty mind neutral, film look only adds grain/aberration/vignette, depression lag/pitch/FOV/pan/zoom/contrast/tone and monotonic lag, anxiety and panic shake, elevated mood without any pan/zoom advantage, intoxication sway and double vision), settings (mental health off/muted, body off, reduce motion: no shake/sway/FOV/double vision, lag ≤ 0.2 s, and with everything off exactly the default image and camera), determinism and blending, `GameSettings.cinema_opts` and type validation, a fuzz of 3,000 malformed inputs (NaN/INF/strings/arrays) that must stay finite and within bounds, `CameraRig` (neutral parameters reproduce the original camera formula exactly, measured lag convergence, pitch −6° and FOV 45°, delayed yaw, bounded roll and shake, reduce motion keeps the horizon level, sanitising of NaN/INF/text), integration in a real `Main` (film layer below the HUD, private `elev`/`drunk` in the mind detail gated by content settings, smooth transitions, camera receives the parameters, reduce motion applies immediately), per-frame cost and shader parsing with all uniforms.
+diff --git a/docs/roadmap.md b/docs/roadmap.md
+index 6417565..8f50fd5 100644
+--- a/docs/roadmap.md
++++ b/docs/roadmap.md
+@@ -408,3 +408,9 @@ Character creation is the priority again until it is finished. Remaining runs, e
+ - Open: visual QA of extreme body offsets in poses (needs Blender render); chores/repairs as `physical` actions.
+ - ✅ **Scrubbing mould** (22 Dec 2026, outside the live Godot project): `scrub_mould` at the shower – cleaner from the lot budget or vinegar for free, result below the mould threshold but still damp, mould returns while the cause remains, `physical` tag, occasional AI scrubbing, server-authoritative (`tests/test_mould_scrub.tscn` 74/74). Next in (b): repairs and general cleaning as `physical` actions, ceiling fittings and light switches.
+ 
++### 22 Dec 2026 (evening) — (c) Asking how someone is doing ✅ (outside the live Godot project)
++- Player actions "ask how they're doing (for real)" and "ask again" (ask twice), pestering backfires, a nudge towards
++  professional help lowers the fear of stigma in the AI therapy decision for a week, AI support/dismissal lines by the
++  most visible sign (`tests/test_seen_check.tscn` 112/112). Pending import with the earlier pending branches.
++- Next in (c): gossip about "laziness" among housemates; in (b) review points on mould (ventilation/dehumidifier as a
++  temporary fix, health effects, no spending another household's budget).
+diff --git a/README.md b/README.md
+index 1bc582e..284e5b5 100644
+--- a/README.md
++++ b/README.md
+@@ -86,6 +86,11 @@ click away.
+ 
+ - **22 Dec 2026 (morning):** scrubbing mould (`scripts/world/mould_scrub.gd`, `scripts/sim/mould_hooks.gd`, `tests/test_mould_scrub.tscn` 74/74): mould in a wet room can now be scrubbed at the shower – an hour of physical work and a 149 Kč cleaner (vinegar for free when there is no money). It brings the finish below the mould threshold but leaves it damp, so mould returns while the cause remains (carpet in a windowless bathroom within a day). The AI scrubs occasionally on its own (tidy people sooner). Server-authoritative in multiplayer. See [docs/world-building.md](docs/world-building.md#scrubbing-the-mould-22-dec-2026).
+ 
++- **22 Dec 2026 (evening):** players can ask a housemate how they are doing "for real" and, after a brush-off, ask
++  once more; the answer depends on the relationship, masking and how low the person is, pestering backfires, and an
++  open conversation can end with a gentle nudge towards professional help. AI reactions now refer to the specific
++  visible behaviour (`tests/test_seen_check.tscn` 112/112). Made outside the live Godot project (connector down);
++  pending import. See [docs/mental-health.md](docs/mental-health.md).
+ - **10 Dec 2026 (evening):** housemates now notice someone's low mood from behaviour only (bed during the day,
+   neglected hygiene, crying, withdrawal, a downcast face) and react with support, support that gets brushed off,
+   dismissal or avoidance; dismissal teaches the character to mask, which hides the signs and costs energy
