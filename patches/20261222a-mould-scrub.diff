@@ -1,0 +1,1056 @@
+diff --git a/README.md b/README.md
+index f3c7ac6..1bc582e 100644
+--- a/README.md
++++ b/README.md
+@@ -84,6 +84,8 @@ click away.
+   drunk. New settings: *Film look* and the accessibility option *Reduce camera motion*. Verified headless; a visual
+   check in a real window is still open. See [docs/mental-health.md](docs/mental-health.md#cinematic-perception-psychecinema-11-december-2026).
+ 
++- **22 Dec 2026 (morning):** scrubbing mould (`scripts/world/mould_scrub.gd`, `scripts/sim/mould_hooks.gd`, `tests/test_mould_scrub.tscn` 74/74): mould in a wet room can now be scrubbed at the shower – an hour of physical work and a 149 Kč cleaner (vinegar for free when there is no money). It brings the finish below the mould threshold but leaves it damp, so mould returns while the cause remains (carpet in a windowless bathroom within a day). The AI scrubs occasionally on its own (tidy people sooner). Server-authoritative in multiplayer. See [docs/world-building.md](docs/world-building.md#scrubbing-the-mould-22-dec-2026).
++
+ - **10 Dec 2026 (evening):** housemates now notice someone's low mood from behaviour only (bed during the day,
+   neglected hygiene, crying, withdrawal, a downcast face) and react with support, support that gets brushed off,
+   dismissal or avoidance; dismissal teaches the character to mask, which hides the signs and costs energy
+@@ -393,6 +395,7 @@ No license has been chosen yet. Until one is added, all rights are reserved by t
+ - 6 Dec 2026 (morning): therapy as a process – booking through insurance (waiting list) or privately (fee), sessions off the lot shown publicly only as an errand, therapeutic alliance with ruptures and repairs, homework, diminishing returns, telling the household (support or stigma) (`tests/test_therapy` 144/144).
+ - 6 Dec 2026 (evening): a psychiatrist and medication – personal response, onset over weeks, side effects that usually fade, regular doses and co-payments, discontinuation symptoms when stopping abruptly vs. tapering, calming tablets with tolerance and dependence and a clear alcohol danger; therapy appointments can be cancelled ahead (`tests/test_medication.tscn` 188/188).
+ - 7 Dec 2026 (morning): server rules in the Settings panel – a "Server and players" section (offline / hosting / client), the server's rules and the differences against your own settings, a locked server cap on clients, and your confirmed protection level from the server including the countdown after your own attack (`tests/test_settings_server_rules` 78/78).
++- 22 Dec 2026 (morning): scrubbing mould – cleaner or vinegar, mould returns while the cause remains, AI scrubs occasionally (`tests/test_mould_scrub.tscn` 74/74).
+ - 9 Dec 2026 (morning): floors and wall finishes B5d – per-room floors and wall finishes, reflectance-aware lighting, damp and mould in wet rooms, LotGrid v5 (`tests/test_surface_finish.tscn` 117/117).
+ - 7 Dec 2026 (evening): artificial light B5c – lamps with lumens, watts and colour temperature (bare bulb, table lamp, floor lamp, cool LED), lit only in occupied rooms after dusk, a power cut from unpaid energy darkens the house, mild evening moodlets, lamp running cost on the energy bill, server-driven lamp state in multiplayer; indoor items can now be placed in self-built rooms (`tests/test_room_lighting.tscn` 94/94).
+ 
+diff --git a/docs/roadmap.md b/docs/roadmap.md
+index c2a01e0..6417565 100644
+--- a/docs/roadmap.md
++++ b/docs/roadmap.md
+@@ -406,3 +406,5 @@ Character creation is the priority again until it is finished. Remaining runs, e
+   characters with eating distress, independent of body state. Save snapshot v2 with v1 migration. Pending import
+   into the canonical Godot project together with v1.1 and PubAudio (Godot connector unavailable).
+ - Open: visual QA of extreme body offsets in poses (needs Blender render); chores/repairs as `physical` actions.
++- ✅ **Scrubbing mould** (22 Dec 2026, outside the live Godot project): `scrub_mould` at the shower – cleaner from the lot budget or vinegar for free, result below the mould threshold but still damp, mould returns while the cause remains, `physical` tag, occasional AI scrubbing, server-authoritative (`tests/test_mould_scrub.tscn` 74/74). Next in (b): repairs and general cleaning as `physical` actions, ceiling fittings and light switches.
++
+diff --git a/docs/testing.md b/docs/testing.md
+index 75021c5..a2ff32c 100644
+--- a/docs/testing.md
++++ b/docs/testing.md
+@@ -961,3 +961,6 @@ snack always runs; AI scores in a real world; offline save; H4b restart with thr
+ wrong type, valid v1 → migrated) and a late ENet client that never receives accumulators, also after a new
+ `net_body` sync. Mutation runs (guard removed, hunger check removed, physical = training) fail 3–6 checks each.
+ 
++## test_mould_scrub (22 Dec 2026, morning)
++`res://tests/test_mould_scrub.tscn` – 74 checks for scrubbing mould (`MouldScrub`, `MouldHooks`): results per finish (carpet, wallpaper, paint), vinegar vs. cleaner, every finish × paid × damp level ends damp but never mouldy or dry, wiping a damp finish, NaN/Inf/unknown ids; return time per finish and window, return lines and advice without digits; command blocks; AI chance ordering and bounds; world run through real `_act` (offline `NetSession.handle_command`): cleaner charged once and logged, damp below threshold, room info band 1, mood and line, mould back within about a day, vinegar without money, interrupted scrub free, finish replaced mid-way → gives up without paying, dry room → server rejects, wiping for free; AI once per day, daytime only, energy gate, lot-wide daily cap, real AI scrub; ENet: client command executed and paid on the server, band reaches the client, forged target/index rejected, client cannot change damp or trigger the payment, no mould → rejected. Mutations (no interruption guard / ignoring funds / no server block) are caught.
++
+diff --git a/docs/world-building.md b/docs/world-building.md
+index 3088efc..c16d1f5 100644
+--- a/docs/world-building.md
++++ b/docs/world-building.md
+@@ -404,7 +404,7 @@ Tests: `tests/test_room_lighting.tscn` (94 checks).
+ - **Price** = price per m² × area, computed only by the authority: floor area of the region; wall area = perimeter × 2.6 m minus window glass for built rooms (cached per building signature), fixed estimates for the house (92 m²), bathroom (27 m²) and annex. Full refund within 24 game hours (a mistake), nothing afterwards. Stripping a finish is free and returns the room to the original plaster or floor.
+ - **Appeal.** Each finish adds a flat appeal to its own region only (walls still block appeal from other rooms): oak boards +3, wood panelling +2, most others +1, linoleum and white paint 0.
+ - **Light.** Wall reflectance changes how much light a room gets from lamps (utilisation factor ≈ 0.30 + 0.36 ρ, normalised to the default plaster): dark blue walls give about 70 % of the lux, white paint slightly more. Daylight changes less (internally reflected component only). Without a wall finish nothing changes.
+-- **Damp and mould.** In a wet region (the bathroom, or a room with a bought shower) a finish takes on damp at its own rate (carpet fastest, wallpaper and laminate fast, paint slowly, tiles never); a window slows it (ventilation). Carpet in a windowless bathroom goes mouldy after about ten days. Mould (−4 appeal, moodlet *Plíseň a zatuchlina* −2 for awake people in the room, *Je tu cítit vlhko* −0.75 before that) does not go away on its own; the way out is to strip the finish (free) or replace it. Dry regions dry out slowly unless mould has already formed. A freshly redone room gives *Nově předělaný pokoj* (+1.5) for two days.
++- **Damp and mould.** In a wet region (the bathroom, or a room with a bought shower) a finish takes on damp at its own rate (carpet fastest, wallpaper and laminate fast, paint slowly, tiles never); a window slows it (ventilation). Carpet in a windowless bathroom goes mouldy after about ten days. Mould (−4 appeal, moodlet *Plíseň a zatuchlina* −2 for awake people in the room, *Je tu cítit vlhko* −0.75 before that) does not go away on its own; the way out is to strip the finish (free), replace it, or scrub it (see below). Dry regions dry out slowly unless mould has already formed. A freshly redone room gives *Nově předělaný pokoj* (+1.5) for two days.
+ - **Visuals** (`scripts/world/finish_visual.gd`, presentation only): floor meshes built from the region's cells just above the original floor; overlays on the inner faces of built walls (doors keep only the lintel, windows the sill and lintel) and of the fixed house and bathroom walls (with the two back windows cut out). Overlays are registered with `WallCutaway`, so they are cut together with the walls. In visual runs the materials get deterministic procedural textures and normal maps (planks, boards, tiles, carpet, speckle, floral wallpaper); damp darkens the material and mould adds dark blotches. The annex walls get no overlay yet (low partitions).
+ - **UI.** Buy mode has a *Povrchy* tool (key F): pick a floor or wall finish, hover a room to see region, area, price and refund for the replaced finish, click to apply, Shift+click to strip. The room description in buy mode lists finishes, notes walls that swallow or brighten light, and shows damp or mould.
+ 
+@@ -414,6 +414,16 @@ Tests: `tests/test_room_lighting.tscn` (94 checks).
+ 
+ Tests: `tests/test_surface_finish.tscn` (117 checks).
+ 
++### Scrubbing the mould (22 Dec 2026)
++`scripts/world/mould_scrub.gd` (pure rules) and `scripts/sim/mould_hooks.gd` (authority-side glue), action `scrub_mould` ("Drhne plíseň").
++- **Where.** Offered at a shower; it treats the floor and wall finishes of the shower's region. Every wet region has a shower (`RoomAtmosphere.wet_keys`), so mould can always be scrubbed where it grows. A formerly wet room whose shower was removed can only be stripped.
++- **What it does.** Mould (damp ≥ 1) drops below the mould threshold but stays damp: `0.55 + 0.35 × the finish's damp rate`, so carpet ends at 0.90, paper wallpaper at 0.865 and paint at about 0.64. While the cause remains (wet room, no window, porous finish) the mould comes back – carpet in a windowless bathroom within about a day, paint in about two weeks. A merely damp finish (band 1) is wiped and aired for free (−0.3).
++- **Cost.** Mould cleaner, 149 Kč from the lot budget, charged only when the scrub completes (ledger kind `mould`). Without money the character scrubs with vinegar for free, with a slightly worse result (+0.08, always still below the threshold) – poverty makes the way out worse, never closes it. An interrupted scrub costs nothing and changes nothing; if someone replaced or stripped the finish meanwhile, the character gives up without paying.
++- **Character.** 60 minutes, energy −12, hygiene −14, fun −6, tagged `physical` (fitness lowers the start barrier a little, BodyDrift v1.2) with a start effort of 0.55. On success a short mood lift (*Konečně bez plísně*, +3) and a spoken line in words, without numbers: whether and how soon it will come back and what would help (a window, tiles instead of carpet or wallpaper).
++- **AI.** Only through `MouldHooks.ai_choice`, never through the utility planner: between 9:00 and 20:00, one roll per character per game day, at most one scrub per lot per day, only for actual mould, only with energy ≥ 35. Base chance 0.25, higher for *pedant*, lower for *lenoch*, much lower in a heavy low mood (never zero). The search for a mouldy shower runs at most once per game hour for the whole lot. The daily memo is not saved (after loading, the AI may roll again the same day).
++- **Multiplayer.** The client sends only the command and the shower index; `NetSession` checks ownership, the index and the tag, then `mould_command_block` on the server's own lot state. Payment, damp and the result are decided by the authority when the action completes; band changes go out in the normal lot snapshot (`finish_damp_changed`). Clients never compute damp.
++- **Tests.** `tests/test_mould_scrub.tscn` (74 checks).
++
+ ## B5: Blender light fixtures (18 December 2026)
+ 
+ The four catalog lamps (`lamp_bare_bulb`, `lamp_table`, `lamp_floor`, `lamp_led_cool`) now use Blender models
+diff --git a/main.gd b/main.gd
+index d1bd7a1..34c0d64 100644
+--- a/main.gd
++++ b/main.gd
+@@ -980,6 +980,7 @@ const RoomAtmosphere := preload("res://scripts/world/room_atmosphere.gd")
+ const RoomLighting := preload("res://scripts/world/room_lighting.gd")
+ ## B5d: podlahy a povrchy stěn (katalog, vlhkost, plíseň) a jejich vizuál.
+ const SurfaceFinish := preload("res://scripts/world/surface_finish.gd")
++const MouldHooks := preload("res://scripts/sim/mould_hooks.gd")
+ const FinishVisual := preload("res://scripts/world/finish_visual.gd")
+ var _finish_visual: Node3D = null
+ ## Jak často (herní minuty) se přepočítá, které lampy svítí, a naúčtuje jejich spotřeba.
+@@ -1284,13 +1285,21 @@ func finish_damp_hour(hours: float = 1.0) -> bool:
+ 		if lot.set_finish_damp(int(fid), d):
+ 			changed = true
+ 	if changed:
+-		lot_sync_nodes()
+-		lot_changed.emit()
+-		if net != null and is_instance_valid(net) and net.has_method("broadcast_lot") and net.is_networked() and net.is_authority():
+-			net.broadcast_lot()
++		finish_damp_changed()
+ 	return changed
+ 
+ 
++## B5d / (b) plíseň: pásmo vlhkosti některého povrchu se změnilo (hodina vlhkosti, vydrhnutí) – přestavět vizuál
++## a rozeslat snímek parcely (jen autorita; klient pásma dostane ve veřejném snímku).
++func finish_damp_changed() -> void:
++	if lot == null or (net != null and net.is_networked() and not net.is_authority()):
++		return
++	lot_sync_nodes()
++	lot_changed.emit()
++	if net != null and is_instance_valid(net) and net.has_method("broadcast_lot") and net.is_networked() and net.is_authority():
++		net.broadcast_lot()
++
++
+ ## Stěny (B2): uzel na každou stěnu z LotGrid; změněná nebo zbořená stěna se postaví znovu / odstraní.
+ func _lot_sync_walls() -> void:
+ 	for wid in _wall_nodes.keys():
+@@ -2118,6 +2127,37 @@ func hustle_finished(s: Node, act: Dictionary, frac: float, interrupted: bool) -
+ 	HustleHooks.finished(self, s, act, frac, interrupted)
+ 
+ 
++# ---------------------------------------------------------------- vydrhnout plíseň ((b) svět, 22. 12. 2026)
++# MouldScrub (pravidla) + MouldHooks (svět). Jen autorita: klient posílá příkaz, NetSession ho ověří přes
++# mould_command_block; vlhkost, čistič z rozpočtu parcely a výsledek určuje autorita po dokončení akce.
++
++## AI: kdo se dnes už rozhodoval / kdy se naposledy drhlo ({jméno: den, "_done": den}). Nepersistuje – po načtení
++## savu může AI ve stejný den hodit kostkou znovu (nanejvýš jedno drhnutí navíc, nic se tím nerozbije).
++var _mould_ai := {}
++
++
++func mould_command_block(s: Node, obj, action_id: String) -> String:
++	if s == null or not _gossip_authority():
++		return "unknown"
++	return MouldHooks.command_block(self, s, obj, action_id)
++
++
++func mould_block_text(code: String) -> String:
++	return MouldHooks.block_text(code)
++
++
++func mould_finished(s: Node, act: Dictionary, obj, interrupted: bool) -> void:
++	if s == null or not _gossip_authority():
++		return
++	MouldHooks.finished(self, s, act, obj, interrupted)
++
++
++func mould_ai_choice(s: Node):
++	if s == null or not _gossip_authority():
++		return null
++	return MouldHooks.ai_choice(self, s, _mould_ai)
++
++
+ # ---------------------------------------------------------------- hospoda U Viaduktu ((b) svět, 16. 12. 2026)
+ # Pub (data) žije v HouseholdDynamics.pub, dopady aplikuje PubHooks. Pivo se platí z rozpočtu parcely, proto je
+ # hospoda zapnutá spolu s účty. Jen autorita (offline / server); klient posílá jen příkaz, NetSession ho ověří.
+diff --git a/scripts/net/net_session.gd b/scripts/net/net_session.gd
+index fb66232..347f05a 100644
+--- a/scripts/net/net_session.gd
++++ b/scripts/net/net_session.gd
+@@ -2006,6 +2006,13 @@ func handle_command(id: int, sim_node: Variant, action_id: Variant, target: Vari
+ 		if pbl != "":
+ 			stats["rejected"] += 1
+ 			return sim.gendered(world.pub_block_text(pbl)) if world.has_method("pub_block_text") else "Tohle teď nejde."
++	# (b) Vydrhnout plíseň: jen u sprchy, v jejímž regionu je plíseň nebo vlhko – rozhoduje server podle svého
++	# stavu parcely (klient nic nepodstrčí; cena čističe a výsledek se určí až po dokončení).
++	if bool(action.get("mould", false)):
++		var mbl: String = world.mould_command_block(sim, tgt, String(action_id)) if world.has_method("mould_command_block") else "unknown"
++		if mbl != "":
++			stats["rejected"] += 1
++			return sim.gendered(world.mould_block_text(mbl)) if world.has_method("mould_block_text") else "Tohle teď nejde."
+ 	# (a) Terapie: objednání, termín sezení, platba, úkol, ukončení – rozhoduje server (klient nic nepodstrčí).
+ 	if bool(action.get("therapy", false)):
+ 		var tb: String = world.therapy_command_block(sim, String(action_id)) if world.has_method("therapy_command_block") else "unknown"
+diff --git a/scripts/sim/action_library.gd b/scripts/sim/action_library.gd
+index d20cfb9..cee7399 100644
+--- a/scripts/sim/action_library.gd
++++ b/scripts/sim/action_library.gd
+@@ -74,6 +74,14 @@ const ACTIONS: Array = [
+ 		"interruptible": false,
+ 		"moodlet": ["svezi", "Svěží po sprše", "energicky", 7.0, 120.0],
+ 	},
++	# (b) Vydrhnout plíseň (MouldScrub + MouldHooks, 22. 12. 2026, Grok #681): u sprchy, čistí povrchy jejího regionu.
++	# Server ověřuje přes main.mould_command_block (je co drhnout); čistič (149 Kč) se platí až po dokončení, bez peněz
++	# octem. Plíseň se vrací, dokud trvá příčina (koupelna bez okna, porézní povrch). AI přes MouldHooks.ai_choice.
++	{
++		"id": "scrub_mould", "label": "Drhne plíseň", "object": "shower", "duration": 60.0,
++		"effects": {"energy": -12.0, "hygiene": -14.0, "fun": -6.0}, "tags": ["solo", "physical", "chores"],
++		"posture": "stand", "player_only": true, "mould": true, "effort": 0.55,
++	},
+ 	{
+ 		"id": "watch_tv", "label": "Kouká na televizi", "object": "tv", "duration": 60.0,
+ 		"effects": {"fun": 32.0, "comfort": 14.0}, "tags": ["fun", "rest", "solo"], "posture": "sit", "sound": "sfx_tv",
+@@ -618,7 +626,7 @@ const ACTIONS: Array = [
+ 	
+ 	## Výchozí námaha podle tagů (když akce nemá klíč `effort`). Bere se maximum.
+ ## Tag "physical" (BodyDrift v1.2) námahu sám nenastavuje – jen říká, že jde o fyzickou činnost (procházka,
+-## fuška načerno, později úklid a opravy), kterou kondice usnadní začít (méně než cvičení).
++## fuška načerno, drhnutí plísně, později opravy), kterou kondice usnadní začít (méně než cvičení).
+ const TAG_EFFORT := {"exercise": 0.9, "cooking": 0.6, "hygiene": 0.5, "social": 0.5, "reading": 0.3,
+ 	"coping": 0.3, "fun": 0.2, "food": 0.15}
+ ## Kolik z kladného zisku zábavy se počítá do očekávané radosti (vedle moodletu).
+diff --git a/scripts/sim/mould_hooks.gd b/scripts/sim/mould_hooks.gd
+new file mode 100644
+index 0000000..2f8e2fe
+--- /dev/null
++++ b/scripts/sim/mould_hooks.gd
+@@ -0,0 +1,168 @@
++extends RefCounted
++## MouldHooks – napojení „vydrhnout plíseň“ (MouldScrub) na svět ((b) svět, 22. 12. 2026, Grok #681).
++## Jen autorita (offline / server): region sprchy, povrchy v něm, čistič z rozpočtu parcely (LotGrid.funds),
++## nová vlhkost přes LotGrid.set_finish_damp a rozeslání snímku při změně pásma (main.finish_damp_changed).
++## Klient posílá jen příkaz (akce + index sprchy); NetSession ho ověří přes main.mould_command_block.
++
++const MouldScrub := preload("res://scripts/world/mould_scrub.gd")
++const SurfaceFinish := preload("res://scripts/world/surface_finish.gd")
++const RoomAtmosphere := preload("res://scripts/world/room_atmosphere.gd")
++const Traits := preload("res://scripts/sim/traits.gd")
++
++## AI se do drhnutí pouští jen přes den (ne v noci, ne brzy ráno).
++const AI_HOURS := [9, 20]
++
++
++static func _now(world) -> float:
++	return float(world.clock.total_minutes)
++
++
++static func _annex(world) -> bool:
++	return bool(world.get("_eight_household_enabled"))
++
++
++static func is_scrub(action_id: String) -> bool:
++	return action_id == MouldScrub.ACTION_ID
++
++
++## Fakta o regionu sprchy `obj`: {"ok", "key", "fids": [fid…], "ids": [id…], "damps": [vlhkost…], "wet", "vented"}.
++## ok = false, když objekt není sprcha nebo stojí venku. Povrchy = to, co v regionu platí (RoomAtmosphere.finish_map).
++static func region_info(world, obj) -> Dictionary:
++	var out := {"ok": false, "key": "", "fids": [], "ids": [], "damps": [], "wet": false, "vented": false}
++	var lot = world.get("lot") if world != null else null
++	if lot == null or obj == null or not is_instance_valid(obj) or String(obj.get("object_tag")) != "shower":
++		return out
++	var p: Vector3 = obj.global_position
++	var annex := _annex(world)
++	var reg: Dictionary = RoomAtmosphere.region_base(p, annex, lot, false)
++	var kind := String(reg.get("kind", "outside"))
++	if kind == "outside" or kind == "away":
++		return out
++	var key := String(reg["key"])
++	out["ok"] = true
++	out["key"] = key
++	out["vented"] = float(reg.get("df", 0.0)) > 0.0
++	out["wet"] = RoomAtmosphere.wet_keys(lot, annex).has(key)
++	if lot.get("finishes") == null or (lot.finishes as Dictionary).is_empty():
++		return out
++	var rec: Dictionary = RoomAtmosphere.finish_map(lot, annex).get(key, {})
++	for surface in ["floor", "wall"]:
++		if rec.has(surface):
++			var f: Dictionary = rec[surface]
++			out["fids"].append(int(f.get("fid", -1)))
++			out["ids"].append(String(f["id"]))
++			out["damps"].append(float(f["damp"]))
++	return out
++
++
++## "" = příkaz jde. Obj = sprcha (cíl akce).
++static func command_block(world, s, obj, action_id: String) -> String:
++	if world == null or s == null or not is_scrub(action_id) or world.get("lot") == null:
++		return "unknown"
++	var info := region_info(world, obj)
++	return MouldScrub.block({"away": s.get("away") == true, "has_region": bool(info["ok"]), "damps": info["damps"]})
++
++
++static func block_text(code: String) -> String:
++	return MouldScrub.block_text(code)
++
++
++## Dokončené (nebo přerušené) drhnutí. Přerušení = nic se nestalo, nic se neplatí.
++## Vrací {"ok", "paid", "cost", "changed", "line"} (kvůli testům).
++static func finished(world, s, act: Dictionary, obj, interrupted: bool) -> Dictionary:
++	var res := {"ok": false, "paid": false, "cost": 0, "changed": false, "line": ""}
++	var lot = world.get("lot") if world != null else null
++	if lot == null or s == null or interrupted or not is_scrub(String(act.get("id", ""))):
++		return res
++	var info := region_info(world, obj)
++	if MouldScrub.block({"away": false, "has_region": bool(info["ok"]), "damps": info["damps"]}) != "":
++		# Mezitím někdo povrch strhl / vyměnil – není co drhnout, nic se neplatí.
++		return res
++	var now := _now(world)
++	var n := String(s.sim_name)
++	var mould: bool = MouldScrub.needs_cleaner(info["damps"])
++	var paid := false
++	if mould and int(lot.funds) >= MouldScrub.CLEANER_COST:
++		lot.adjust_funds(-MouldScrub.CLEANER_COST, now, "mould", n.substr(0, 40))
++		paid = true
++		res["cost"] = MouldScrub.CLEANER_COST
++	res["paid"] = paid
++	var changed := false
++	var worst_days := INF
++	for i in (info["fids"] as Array).size():
++		var fid := int(info["fids"][i])
++		if fid < 0:
++			continue
++		var id := String(info["ids"][i])
++		var before := float(info["damps"][i])
++		var after: float = MouldScrub.scrub_damp(before, id, paid)
++		if after != before and lot.set_finish_damp(fid, after):
++			changed = true
++		if before >= SurfaceFinish.MOULD_AT:
++			worst_days = minf(worst_days, MouldScrub.return_days(after, id, bool(info["wet"]), bool(info["vented"])))
++	res["ok"] = true
++	res["changed"] = changed
++	# Revize parcely se mění i bez změny pásma (vlhkost) – snímek a vizuál jen při změně pásma.
++	if changed and world.has_method("finish_damp_changed"):
++		world.finish_damp_changed()
++	var line := ""
++	if mould:
++		var how := "Vydrhnuto." if paid else "Vydrhnuto octem – na čistič nebyly peníze."
++		line = "%s %s" % [how, MouldScrub.return_words(worst_days)]
++		var hint := MouldScrub.cause_hint(info["ids"], bool(info["wet"]), bool(info["vented"]))
++		if hint != "" and is_finite(worst_days):
++			line += " " + hint
++		s.mood.add_moodlet("vydrhnuto", "Konečně bez plísně", "stastny", 3.0, 240.0)
++	else:
++		line = "Vytřeno a vyvětráno."
++	res["line"] = line
++	s.say(line)
++	return res
++
++
++## AI: vrátí sprchu, u které se postava pustí do drhnutí plísně, jinak null. Jedna kostka na postavu a herní den,
++## nejvýš jedno drhnutí na parcelu a den (`memo` = slovník ve světě). Vlhko bez plísně AI neřeší.
++static func ai_choice(world, s, memo: Dictionary):
++	var lot = world.get("lot") if world != null else null
++	if lot == null or s == null or s.get("away") == true or lot.get("finishes") == null or (lot.finishes as Dictionary).is_empty():
++		return null
++	var now := _now(world)
++	var hr := int(fmod(now, 1440.0) / 60.0)
++	if hr < int(AI_HOURS[0]) or hr >= int(AI_HOURS[1]):
++		return null
++	var day := int(floor(now / 1440.0))
++	if int(memo.get("_done", -1)) == day:
++		return null
++	var n := String(s.sim_name)
++	if int(memo.get(n, -1)) == day:
++		return null
++	if float(s.needs.values.get("energy", 0.0)) < MouldScrub.AI_MIN_ENERGY:
++		return null
++	# Hledání plesnivé koupelny nejvýš jednou za herní hodinu pro celou parcelu (AI se ptá při každém rozhodování).
++	var hour_abs := int(floor(now / 60.0))
++	var target = null
++	if int(memo.get("_scan_h", -1)) == hour_abs:
++		target = memo.get("_scan_t")
++		if target != null and not is_instance_valid(target):
++			target = null
++	else:
++		for o in world.get_smart_objects():
++			if o == null or not is_instance_valid(o) or String(o.get("object_tag")) != "shower":
++				continue
++			if MouldScrub.needs_cleaner(region_info(world, o)["damps"]):
++				target = o
++				break
++		memo["_scan_h"] = hour_abs
++		memo["_scan_t"] = target
++	if target == null:
++		return null
++	memo[n] = day
++	var low := 0.0
++	if s.content_allowed("mental_health") and s.get("mental") != null:
++		low = clampf(float(s.mental.dep.burden), 0.0, 1.0) * 100.0
++	var p: float = MouldScrub.ai_chance({"pedant": Traits.weight(s.trait_profile, "pedant"),
++		"lenoch": Traits.weight(s.trait_profile, "lenoch"), "low": low})
++	if s.rng.randf() >= p:
++		return null
++	memo["_done"] = day
++	return target
+diff --git a/scripts/sim/sim_agent.gd b/scripts/sim/sim_agent.gd
+index c9e835e..1f17c8e 100644
+--- a/scripts/sim/sim_agent.gd
++++ b/scripts/sim/sim_agent.gd
+@@ -894,6 +894,15 @@ func _decide() -> void:
+ 				by_player = false
+ 				start_plan(pa, null)
+ 				return
++	# (b) Plíseň v mokré místnosti: přes den jedna kostka denně, nejvýš jedno drhnutí na parcelu (MouldHooks.ai_choice).
++	if world != null and world.has_method("mould_ai_choice"):
++		var mo = world.mould_ai_choice(self)
++		if mo != null and is_instance_valid(mo):
++			var mact: Dictionary = ActionLibrary.get_action("scrub_mould")
++			if not mact.is_empty():
++				by_player = false
++				start_plan(mact, mo)
++				return
+ 	# (g) Peníze: půjčka, podpora, splátky, přiznání dluhu – nejvýš jedno rozhodnutí denně (BillsHooks.ai_choice).
+ 	if world != null and world.has_method("bills_ai_choice"):
+ 		var mid: String = world.bills_ai_choice(self)
+@@ -1470,6 +1479,14 @@ func _begin_acting() -> void:
+ 			return
+ 		if String(target.object_tag) == "shower" and world.has_method("bills_power_off") and world.bills_power_off():
+ 			mood.add_moodlet("studena_sprcha", "Studená sprcha – nemáme proud na teplou vodu", "nesvuj", -5.0, 120.0)
++	# (b) Plíseň: mezitím ji někdo vydrhl nebo strhl povrch → není co drhnout, postava to nechá být.
++	if bool(current_action.get("mould", false)) and world != null and world.has_method("mould_command_block"):
++		var mb: String = world.mould_command_block(self, target, String(current_action.get("id", "")))
++		if mb != "":
++			if by_player:
++				say(world.mould_block_text(mb))
++			_abort()
++			return
+ 	# (g) Hazard: vsadit nejde (rejstřík, denní limit, prázdný rozpočet) → postava to vzdá hned.
+ 	if bool(current_action.get("gambling", false)) and world != null and world.has_method("gambling_active") \
+ 			and world.gambling_active():
+@@ -1665,6 +1682,9 @@ func _finish(interrupted: bool) -> void:
+ 	var therapy_act: Dictionary = current_action if bool(current_action.get("therapy", false)) else {}
+ 	# (b) Hospoda: piva, společnost, útrata, scény – vyhodnotí PubHooks po návratu.
+ 	var pub_act: Dictionary = current_action if bool(current_action.get("pub", false)) else {}
++	# (b) Drhnutí plísně: výsledek (vlhkost, čistič) vyhodnotí MouldHooks po dokončení – cíl (sprchu) si zapamatujeme.
++	var mould_act: Dictionary = current_action if bool(current_action.get("mould", false)) else {}
++	var mould_obj = target if not mould_act.is_empty() else null
+ 	_interrupt_reason = ""
+ 	if away:
+ 		_come_back()
+@@ -1818,6 +1838,8 @@ func _finish(interrupted: bool) -> void:
+ 		world.therapy_finished(self, therapy_act, career_frac, interrupted)
+ 	if not pub_act.is_empty() and world != null and world.has_method("pub_finished"):
+ 		world.pub_finished(self, pub_act, career_frac, interrupted)
++	if not mould_act.is_empty() and world != null and world.has_method("mould_finished"):
++		world.mould_finished(self, mould_act, mould_obj, interrupted)
+ 	action_finished.emit(self, id, interrupted)
+ 
+ 
+diff --git a/scripts/ui/hud.gd b/scripts/ui/hud.gd
+index 499dee8..07fa45a 100644
+--- a/scripts/ui/hud.gd
++++ b/scripts/ui/hud.gd
+@@ -749,6 +749,10 @@ func _rebuild_commands(sim) -> void:
+ 		var o = objs[i]
+ 		for a in ActionLibrary.ACTIONS:
+ 			if a.get("object", "") == o.object_tag and _cmd_allowed(a, gs):
++				# (b) Vydrhnout plíseň: offline/host jen tam, kde je co drhnout; klientovi rozhodne server.
++				if bool(a.get("mould", false)) and main.has_method("mould_command_block") and main._gossip_authority() \
++						and main.mould_command_block(sim, o, String(a["id"])) != "":
++					continue
+ 				_add_cmd("%s – %s%s" % [o.display_name, a["label"], heavy_hint(a, heavy)], [a["id"], i])
+ 	# Starší server bez stupňů (ChoiceStrain) – původní hrubá nápověda u povídání.
+ 	var social_hint := "  (náročné – úzkost)" if hard and not info.has("strain") else ""
+diff --git a/scripts/world/mould_scrub.gd b/scripts/world/mould_scrub.gd
+new file mode 100644
+index 0000000..2ccafd0
+--- /dev/null
++++ b/scripts/world/mould_scrub.gd
+@@ -0,0 +1,143 @@
++extends RefCounted
++## MouldScrub – „vydrhnout plíseň“ ((b) svět, 22. 12. 2026, Grok #681). ČISTÁ PRAVIDLA, žádné uzly, žádný stav.
++##
++## Proč: B5d (povrchy) zavedl vlhkost a plíseň, ale jediná cesta ven byla strhnout nebo vyměnit povrch. Ve
++## skutečném bytě se plíseň nejdřív drhne – a vrací se, dokud se nevyřeší příčina (koupelna bez okna, koberec
++## nebo papírová tapeta u sprchy). To je ten pravý „levný teď, drahý později“ moment: drhnutí stojí čistič,
++## hodinu práce a sílu, ale samo nic nevyřeší.
++##
++## Pravidla:
++##   * akce se nabízí u sprchy (každý mokrý region má sprchu – RoomAtmosphere.wet_keys) a čistí povrchy
++##     JEJÍHO regionu (podlaha i stěny); dřív mokrý region bez sprchy se dá jen strhnout (B5d, zdarma);
++##   * plíseň (damp ≥ MOULD_AT) → vlhkost klesne pod práh plísně, ale NE do sucha: na porézním povrchu
++##     (koberec, papírová tapeta) zůstane vysoko a plíseň se vrátí za pár dní, na malbě vydrží déle;
++##     kachličky a obklad neplesniví vůbec;
++##   * bez peněz na čistič se drhne octem a kartáčem (zdarma, o kus horší výsledek) – chudoba nesmí zamknout
++##     cestu ven, jen ji zhoršit;
++##   * „jen vlhko“ (pásmo 1) = vytřít a vyvětrat: zdarma, vlhkost o kus dolů;
++##   * přerušené drhnutí nic nezmění a nic nestojí;
++##   * po drhnutí postava ví (soukromě, slovy), jestli a jak rychle se plíseň vrátí a co by pomohlo
++##     (okno, obklad, jiná podlaha) – žádná čísla.
++## Peníze, vlhkost i výsledek určuje jen autorita (offline / server); klient posílá jen příkaz.
++
++const SurfaceFinish := preload("res://scripts/world/surface_finish.gd")
++
++const ACTION_ID := "scrub_mould"
++## Čistič na plísně (herní ceník, docs/world-building.md) – placeno z rozpočtu parcely.
++const CLEANER_COST := 149
++## Vlhkost po vydrhnutí plísně: BASE + POROUS × rychlost vlhnutí povrchu (0..1). Koberec (1,0) → 0,90,
++## papírová tapeta (0,9) → 0,865, malba (0,25) → 0,6375.
++const SCRUB_BASE := 0.55
++const SCRUB_POROUS := 0.35
++## Ocet a kartáč místo čističe: o tolik výš (horší výsledek).
++const VINEGAR_PENALTY := 0.08
++## Výsledek drhnutí vždy těsně pod prahem plísně – jinak by drhnutí nic nezměnilo.
++const SCRUB_CAP := 0.97
++## „Jen vlhko“: vytřít a vyvětrat.
++const WIPE_DROP := 0.3
++## AI: nejvýš jednou za herní den na parcelu, jen bdělá postava s trochou sil.
++const AI_MIN_ENERGY := 35.0
++
++const BLOCK_TEXT := {
++	"no_target": "Tady není co drhnout.",
++	"no_damp": "Tady je sucho – není co drhnout.",
++	"away": "Teď nejsem doma.",
++	"unknown": "Tohle teď nejde.",
++}
++
++
++## Nová vlhkost povrchu po dokončeném drhnutí. id = povrch (SurfaceFinish), paid = byl čistič (jinak ocet).
++## Mimo plíseň a vlhko beze změny; NaN / neznámé id beze změny (po ořezu do mezí).
++static func scrub_damp(damp: float, id: String, paid: bool) -> float:
++	if not is_finite(damp):
++		return 0.0
++	damp = clampf(damp, 0.0, SurfaceFinish.DAMP_MAX)
++	var sp: Dictionary = SurfaceFinish.get_spec(id)
++	if sp.is_empty():
++		return damp
++	if damp >= SurfaceFinish.MOULD_AT:
++		var porous := clampf(float(sp["damp"]), 0.0, 1.0)
++		var after := SCRUB_BASE + SCRUB_POROUS * porous + (0.0 if paid else VINEGAR_PENALTY)
++		return minf(after, SCRUB_CAP)
++	if damp >= SurfaceFinish.DAMP_BAND:
++		return maxf(damp - WIPE_DROP, 0.0)
++	return damp
++
++
++## Potřebuje drhnutí čistič? (jen plíseň; vytřít vlhko jde zdarma)
++static func needs_cleaner(damps: Array) -> bool:
++	for d in damps:
++		if is_finite(float(d)) and float(d) >= SurfaceFinish.MOULD_AT:
++			return true
++	return false
++
++
++## Kolik herních dní, než se po drhnutí plíseň vrátí (INF = nevrátí se, dokud region není mokrý / povrch neodolá).
++static func return_days(damp_after: float, id: String, wet: bool, vented: bool) -> float:
++	var sp: Dictionary = SurfaceFinish.get_spec(id)
++	if sp.is_empty() or not wet or not is_finite(damp_after):
++		return INF
++	var rate := clampf(float(sp["damp"]), 0.0, 1.0) * SurfaceFinish.DAMP_PER_DAY * (SurfaceFinish.VENT_MULT if vented else 1.0)
++	if rate <= 0.0:
++		return INF
++	return maxf(SurfaceFinish.MOULD_AT - damp_after, 0.0) / rate
++
++
++## Slovy (bez čísel): jak rychle se plíseň vrátí.
++static func return_words(days: float) -> String:
++	if not is_finite(days):
++		return "Tentokrát by to mělo vydržet."
++	if days <= 4.0:
++		return "Za pár dní je to tu zpátky."
++	if days <= 14.0:
++		return "Do týdne dvou se to vrátí."
++	return "Chvíli to vydrží, ale vrátí se to."
++
++
++## Co by pomohlo (slovy): porézní povrch → vyměnit; bez okna → větrat / okno. "" = není co radit.
++static func cause_hint(ids: Array, wet: bool, vented: bool) -> String:
++	if not wet:
++		return ""
++	var porous := false
++	for id in ids:
++		var sp: Dictionary = SurfaceFinish.get_spec(String(id))
++		if not sp.is_empty() and float(sp["damp"]) >= 0.6:
++			porous = true
++	if porous and not vented:
++		return "Dokud tu bude tohle a žádný okno, je to boj s větrnými mlýny."
++	if porous:
++		return "Tohle do mokra prostě nepatří – chtělo by to kachličky nebo obklad."
++	if not vented:
++		return "Bez okna se to tu nevyvětrá."
++	return ""
++
++
++## Blokace příkazu z faktů o regionu: info = {"away": bool, "has_region": bool, "damps": Array}.
++## "" = jde (je plíseň nebo vlhko).
++static func block(info: Dictionary) -> String:
++	if bool(info.get("away", false)):
++		return "away"
++	if not bool(info.get("has_region", false)):
++		return "no_target"
++	for d in info.get("damps", []):
++		if is_finite(float(d)) and float(d) >= SurfaceFinish.DAMP_BAND:
++			return ""
++	return "no_damp"
++
++
++static func block_text(code: String) -> String:
++	return String(BLOCK_TEXT.get(code, BLOCK_TEXT["unknown"]))
++
++
++## Pravděpodobnost, že se AI dnes do drhnutí pustí (jen při plísni; vlhko AI neřeší).
++## ctx = {"pedant": 0..1, "lenoch": 0..1, "low": 0..100 (tíha deprese)}. Hod padá jednou za den na parcelu,
++## takže i průměrná domácnost plíseň do pár dní vydrhne; pořádný člověk dřív, lenoch později, v depresi
++## výrazně méně (nikdy nula – i to se stává).
++static func ai_chance(ctx: Dictionary) -> float:
++	var p := 0.25
++	p *= 1.0 + 1.2 * clampf(float(ctx.get("pedant", 0.0)), 0.0, 1.0)
++	p *= 1.0 - 0.55 * clampf(float(ctx.get("lenoch", 0.0)), 0.0, 1.0)
++	var low := clampf(float(ctx.get("low", 0.0)), 0.0, 100.0)
++	if low > 45.0:
++		p *= 0.35
++	return clampf(p, 0.02, 0.75)
+diff --git a/tests/test_mould_scrub.gd b/tests/test_mould_scrub.gd
+new file mode 100644
+index 0000000..0f3770c
+--- /dev/null
++++ b/tests/test_mould_scrub.gd
+@@ -0,0 +1,452 @@
++extends "res://tests/test_base.gd"
++## Vydrhnout plíseň ((b) svět, 22. 12. 2026, Grok #681): MouldScrub (pravidla) + MouldHooks (svět).
++##  1) pravidla: drhnutí plíseň sundá pod práh, ale ne do sucha; porézní povrch hůř; ocet hůř než čistič; vlhko =
++##     vytřít zadarmo; NaN / neznámé id nic nerozbijí; návrat plísně slovy bez čísel; rady k příčině; AI šance;
++##  2) svět (offline, skutečné _act): koberec v koupelně zplesniví → příkaz u sprchy → čistič z rozpočtu, vlhkost
++##     pod práh, nálada, věta; za den je plíseň zpátky (příčina trvá); bez peněz octem; přerušení nic nestojí;
++##     mezitím vyměněný povrch → postava to vzdá bez platby; sucho → příkaz odmítnut; AI jednou denně;
++##  3) ENet: klient pošle příkaz, rozhodne server; klient vidí pásmo ze snímku; podvržený cíl / sucho odmítnuto;
++##     klient sám vlhkost nezmění.
++## Spuštění: godot --headless res://tests/test_mould_scrub.tscn
++const MS := preload("res://scripts/world/mould_scrub.gd")
++const MH := preload("res://scripts/sim/mould_hooks.gd")
++const SF := preload("res://scripts/world/surface_finish.gd")
++const ActionLibrary := preload("res://scripts/sim/action_library.gd")
++const Main := preload("res://main.gd")
++const GameClockScript := preload("res://scripts/core/game_clock.gd")
++
++var clock: Node
++var settings: Node
++var port := 0
++var save_dir := ""
++const BATH := Vector3(-5.0, 0.0, 2.5)
++
++
++func _ready() -> void:
++	watchdog_seconds = 240.0
++	randomize()
++	port = 27400 + randi() % 600
++	save_dir = "user://test-mould-scrub-%d" % OS.get_process_id()
++	clock = get_node("/root/GameClock")
++	clock.running = false
++	clock.set_speed(0)
++	settings = get_node("/root/GameSettings")
++	settings.persist = false
++	settings.reset()
++	_run.call_deferred()
++
++
++func _run() -> void:
++	_rules()
++	_ai_rules()
++	await _world()
++	await _multiplayer()
++	settings.reset()
++	clock.running = false
++	finish("test_mould_scrub")
++
++
++static func _has_digit(s: String) -> bool:
++	for ch in s:
++		if ch >= "0" and ch <= "9":
++			return true
++	return false
++
++
++# ------------------------------------------------------------------ 1) pravidla
++func _rules() -> void:
++	section("Pravidla: drhnutí sundá plíseň pod práh, ne do sucha")
++	check(is_equal_approx(MS.scrub_damp(1.05, "fl_carpet", true), 0.90), "koberec s čističem → 0,90 (%.4f)" % MS.scrub_damp(1.05, "fl_carpet", true))
++	check(is_equal_approx(MS.scrub_damp(1.2, "wa_paper", true), 0.865), "papírová tapeta → 0,865")
++	check(is_equal_approx(MS.scrub_damp(1.0, "wa_white", true), 0.6375), "malba → 0,6375")
++	check(is_equal_approx(MS.scrub_damp(1.0, "wa_white", false), 0.7175), "malba octem o 0,08 hůř")
++	check(MS.scrub_damp(1.0, "fl_carpet", false) == MS.SCRUB_CAP, "koberec octem narazí na strop pod prahem (%.3f)" % MS.scrub_damp(1.0, "fl_carpet", false))
++	var all_ok := true
++	for id in SF.FLOORS.keys() + SF.WALLS.keys():
++		for paid in [true, false]:
++			for d in [1.0, 1.1, 1.2]:
++				var a: float = MS.scrub_damp(d, String(id), paid)
++				if not (a < SF.MOULD_AT and a >= SF.DAMP_BAND):
++					all_ok = false
++	check(all_ok, "každý povrch × čistič/ocet × vlhkost: po drhnutí vlhko, nikdy plíseň ani sucho")
++	check(MS.scrub_damp(1.0, "wa_white", true) < MS.scrub_damp(1.0, "wa_paper", true)
++		and MS.scrub_damp(1.0, "wa_paper", true) < MS.scrub_damp(1.0, "fl_carpet", true), "porézní povrch dopadne hůř (malba < tapeta < koberec)")
++	check(is_equal_approx(MS.scrub_damp(0.7, "fl_carpet", true), 0.4) and is_equal_approx(MS.scrub_damp(0.55, "wa_white", false), 0.25),
++		"jen vlhko: vytřít a vyvětrat (−0,3), stejné s octem")
++	check(MS.scrub_damp(0.3, "fl_carpet", true) == 0.3 and MS.scrub_damp(0.0, "fl_oak", true) == 0.0, "sucho beze změny")
++	check(MS.scrub_damp(NAN, "fl_carpet", true) == 0.0 and MS.scrub_damp(INF, "fl_carpet", true) == 0.0
++		and MS.scrub_damp(1.1, "nic", true) == 1.1 and MS.scrub_damp(5.0, "nic", true) == SF.DAMP_MAX, "NaN / Inf / neznámé id nic nerozbijí")
++	check(MS.needs_cleaner([0.2, 1.0]) and not MS.needs_cleaner([0.99, 0.6]) and not MS.needs_cleaner([NAN]) and not MS.needs_cleaner([]),
++		"čistič jen na plíseň")
++
++	section("Návrat plísně: dokud trvá příčina")
++	var d_car := MS.return_days(0.9, "fl_carpet", true, false)
++	check(is_equal_approx(d_car, 1.0), "koberec v koupelně bez okna: zpátky za den (%.2f)" % d_car)
++	check(is_equal_approx(MS.return_days(0.9, "fl_carpet", true, true), 1.0 / SF.VENT_MULT), "s oknem pomaleji")
++	check(is_equal_approx(MS.return_days(0.6375, "wa_white", true, false), 14.5), "malba: dva týdny (%.2f)" % MS.return_days(0.6375, "wa_white", true, false))
++	check(MS.return_days(0.9, "fl_carpet", false, false) == INF and MS.return_days(0.5, "fl_tiles", true, false) == INF
++		and MS.return_days(NAN, "fl_carpet", true, false) == INF and MS.return_days(0.9, "nic", true, false) == INF,
++		"suchý region / dlažba / NaN / neznámé id: nevrátí se")
++	var words := [MS.return_words(1.0), MS.return_words(10.0), MS.return_words(30.0), MS.return_words(INF), MS.return_words(NAN)]
++	var no_digits := true
++	for w in words:
++		if _has_digit(String(w)) or String(w) == "":
++			no_digits = false
++	check(no_digits and words[0] != words[1] and words[1] != words[2] and words[3] == words[4], "věty slovy, bez čísel: %s" % " / ".join(words))
++	check(MS.cause_hint(["fl_carpet"], true, false).contains("okno") and MS.cause_hint(["wa_paper", "fl_tiles"], true, true).contains("kachličky")
++		and MS.cause_hint(["wa_white"], true, false).contains("okna") and MS.cause_hint(["wa_white"], true, true) == ""
++		and MS.cause_hint(["fl_carpet"], false, false) == "", "rady k příčině (porézní / bez okna / nic / suchý region)")
++	check(not _has_digit(MS.cause_hint(["fl_carpet"], true, false)), "rada bez čísel")
++
++	section("Blokace příkazu")
++	check(MS.block({"has_region": true, "damps": [1.0]}) == "" and MS.block({"has_region": true, "damps": [0.0, 0.5]}) == "", "plíseň i vlhko: jde")
++	check(MS.block({"has_region": true, "damps": [0.49]}) == "no_damp" and MS.block({"has_region": true, "damps": []}) == "no_damp"
++		and MS.block({"has_region": true, "damps": [NAN]}) == "no_damp", "sucho / bez povrchů / NaN: no_damp")
++	check(MS.block({"has_region": false, "damps": [1.0]}) == "no_target" and MS.block({"away": true, "has_region": true, "damps": [1.0]}) == "away",
++		"bez regionu / pryč z domu")
++	check(MS.block_text("no_damp") != MS.block_text("unknown") and MS.block_text("cokoli") == MS.block_text("unknown"), "texty blokací")
++	var act: Dictionary = ActionLibrary.get_action(MS.ACTION_ID)
++	check(String(act.get("object", "")) == "shower" and bool(act.get("player_only", false)) and bool(act.get("mould", false))
++		and (act.get("tags", []) as Array).has("physical") and not (act.get("tags", []) as Array).has("exercise"),
++		"akce u sprchy, AI jen přes hook, tag physical (ne cvičení)")
++
++
++func _ai_rules() -> void:
++	section("AI šance: pořádný dřív, lenoch později, deprese méně, nikdy nula")
++	var base: float = MS.ai_chance({})
++	var ped: float = MS.ai_chance({"pedant": 1.0})
++	var lazy: float = MS.ai_chance({"lenoch": 1.0})
++	var low: float = MS.ai_chance({"low": 70.0})
++	var worst: float = MS.ai_chance({"lenoch": 1.0, "low": 100.0})
++	check(ped > base and base > lazy and base > low, "pedant %.3f > základ %.3f > lenoch %.3f / deprese %.3f" % [ped, base, lazy, low])
++	check(worst >= 0.02 and ped <= 0.75 and MS.ai_chance({"pedant": 99.0, "lenoch": -5.0, "low": NAN}) <= 0.75, "meze 0,02..0,75 (%.3f)" % worst)
++	# Průměrná domácnost (3 lidi, základ): plíseň do 3 dní vydrhnutá s pravděpodobností > 90 %.
++	var p_day := 1.0 - pow(1.0 - base, 3.0)
++	check(1.0 - pow(1.0 - p_day, 3.0) > 0.9, "průměrná domácnost do 3 dní: %.0f %%" % (100.0 * (1.0 - pow(1.0 - p_day, 3.0))))
++
++
++# ------------------------------------------------------------------ 2) svět
++func _offline_world(wname: String) -> Node3D:
++	clock.total_minutes = 3.0 * 1440.0 + 10.0 * 60.0
++	clock._last_day = clock.get_day()
++	clock._last_hour = clock.get_hour()
++	Main.household_override = []
++	var w := Node3D.new()
++	w.set_script(Main)
++	w.name = wname
++	w.net_config = {"mode": "offline", "audio": false, "camera": false, "visuals": false, "hud": false,
++		"autoload": false, "autosave": false, "save_directory": save_dir + "-" + wname, "clock": clock,
++		"careers": false, "bills": false}
++	add_child(w)
++	return w
++
++
++func _shower_in(w: Node3D, key: String):
++	for o in w.get_smart_objects():
++		if String(o.get("object_tag")) == "shower" and String(MH.region_info(w, o)["key"]) == key:
++			return o
++	return null
++
++
++func _obj_index(w: Node3D, o) -> int:
++	return w.get_smart_objects().find(o)
++
++
++func _until(cond: Callable, max_minutes: float) -> bool:
++	var t := 0.0
++	while t < max_minutes:
++		if cond.call():
++			return true
++		clock.advance(2.0)
++		t += 2.0
++	return bool(cond.call())
++
++
++func _idle(s: Node3D) -> void:
++	# Rozhovor s jinou postavou (AI ostatních běží dál) by příkaz hned ukončil – vyčistit obě strany.
++	# Sprchu může zrovna držet jiná postava (AI ostatních běží dál) → „Obsazeno“; ostatní zastavit a odklidit.
++	for o in s.world.sims:
++		if o != s:
++			o.command({"id": "cancel"}, null)
++			o.social_partner = null
++			o.global_position = Vector3(8.0, o.global_position.y, -8.0)
++			o.think_cooldown = 120.0
++	s.social_partner = null
++	s.command({"id": "cancel"}, null)
++	s.away = false
++	s.state = s.State.IDLE
++	s.current_action = {}
++	s.target = null
++	s.needs.values["energy"] = 90.0
++	s.needs.values["hunger"] = 90.0
++	s.needs.values["hygiene"] = 90.0
++	s.needs.values["social"] = 90.0
++	s.needs.values["fun"] = 90.0
++	s.needs.values["comfort"] = 90.0
++
++
++func _mould_up(w: Node3D, fid: int) -> void:
++	var guard := 0
++	while float(w.lot.finishes[fid]["damp"]) < SF.MOULD_AT and guard < 24 * 30:
++		w.finish_damp_hour(1.0)
++		guard += 1
++
++
++func _has_moodlet(s, id: String) -> bool:
++	if s.mood.has_method("has_moodlet"):
++		return s.mood.has_moodlet(id)
++	for m in s.mood.moodlets:
++		if String(m.get("id", "")) == id:
++			return true
++	return false
++
++
++func _world() -> void:
++	section("Svět: koberec v koupelně zplesniví, sprcha nabídne drhnutí")
++	var w := _offline_world("MouldWorld")
++	await get_tree().process_frame
++	var lot = w.lot
++	lot.funds = 5000
++	var shower = _shower_in(w, "bathroom")
++	check(shower != null and w.sims.size() >= 2, "sprcha v koupelně a domácnost")
++	if shower == null or w.sims.size() < 2:
++		w.queue_free()
++		return
++	var s: Node3D = w.sims[0]
++	for o in w.sims:
++		if o != s:
++			o.global_position = Vector3(8.0, o.global_position.y, -8.0)
++			o.set("ai_enabled", false)
++	w.set("_mould_ai", {"_done": 999999})
++	var bc: Vector2i = lot.cell_of_world(Vector2(BATH.x, BATH.z))
++	check(w.mould_command_block(s, shower, MS.ACTION_ID) == "no_damp", "bez povrchů: není co drhnout")
++	var r: Dictionary = w.lot_apply_action("finish", ["floor", "fl_carpet", bc.x, bc.y], "tester")
++	check(bool(r["ok"]), "koberec do koupelny")
++	var fid := int(r["fid"])
++	_mould_up(w, fid)
++	check(float(lot.finishes[fid]["damp"]) >= SF.MOULD_AT, "koberec zplesnivěl (%.3f)" % float(lot.finishes[fid]["damp"]))
++	var info: Dictionary = MH.region_info(w, shower)
++	check(bool(info["ok"]) and bool(info["wet"]) and not bool(info["vented"]) and (info["fids"] as Array) == [fid], "region sprchy = mokrá koupelna bez okna, povrch %d" % fid, str(info))
++	check(w.mould_command_block(s, shower, MS.ACTION_ID) == "", "plíseň: příkaz jde")
++	var other_obj = null
++	for o in w.get_smart_objects():
++		if String(o.get("object_tag")) != "shower":
++			other_obj = o
++			break
++	check(w.mould_command_block(s, other_obj, MS.ACTION_ID) == "no_target" and w.mould_command_block(s, null, MS.ACTION_ID) == "no_target"
++		and w.mould_command_block(s, shower, "snack") == "unknown", "jiný objekt / nic / jiná akce: blok")
++
++	section("Hráč drhne: čistič z rozpočtu, plíseň pod práh, věta slovy")
++	_idle(s)
++	s.global_position = Vector3(-6.0, s.global_position.y, 1.5)
++	var f0: int = lot.funds
++	var ledger0: int = lot.ledger.size()
++	check(w.net.handle_command(1, String(s.name), MS.ACTION_ID, _obj_index(w, shower)) == "", "příkaz přes NetSession (offline) přijat")
++	check(await _until(func(): return s.last_action_id == MS.ACTION_ID, 200.0), "drhnutí proběhlo (%s)" % s.last_action_id)
++	var d1 := float(lot.finishes[fid]["damp"])
++	check(lot.funds == f0 - MS.CLEANER_COST, "čistič %d Kč z rozpočtu (%d → %d)" % [MS.CLEANER_COST, f0, lot.funds])
++	check(lot.ledger.size() > ledger0 and String(lot.ledger[lot.ledger.size() - 1]["kind"]) == "mould", "výdaj v účetní knize jako „mould“")
++	check(d1 < SF.MOULD_AT and d1 >= 0.9 and d1 < 0.92, "koberec po drhnutí vlhký, bez plísně (%.3f)" % d1)
++	check(SF.damp_band(d1) == 1 and int((w.room_info(BATH).get("fin", {}) as Dictionary).get("band", 9)) == 1, "pásmo 1 (vlhko), room_info to vidí")
++	check(_has_moodlet(s, "vydrhnuto"), "nálada „Konečně bez plísně“")
++	var sp := String(s.speech)
++	check(sp.contains("Vydrhnuto") and sp.contains("pár dní") and sp.contains("okno") and not _has_digit(sp), "věta: „%s“" % sp)
++
++	section("Příčina trvá: plíseň se vrátí")
++	var back := 0
++	for h in 36:
++		w.finish_damp_hour(1.0)
++		if float(lot.finishes[fid]["damp"]) >= SF.MOULD_AT and back == 0:
++			back = h + 1
++	check(back > 0 and back <= 26, "za ~den je plíseň zpátky (%d h)" % back)
++
++	section("Bez peněz: octem, zadarmo a hůř")
++	_idle(s)
++	lot.funds = 100
++	s.last_action_id = ""
++	check(w.net.handle_command(1, String(s.name), MS.ACTION_ID, _obj_index(w, shower)) == "", "příkaz bez peněz jde (cesta ven se nezamyká)")
++	check(await _until(func(): return s.last_action_id == MS.ACTION_ID, 200.0), "drhnutí octem proběhlo")
++	var d2 := float(lot.finishes[fid]["damp"])
++	check(lot.funds == 100 and d2 >= MS.SCRUB_CAP - 0.0001 and d2 < SF.MOULD_AT, "nic nezaplaceno, vlhkost těsně pod prahem (%.3f)" % d2)
++	check(String(s.speech).contains("octem"), "věta zmíní ocet: „%s“" % String(s.speech))
++
++	section("Přerušené drhnutí nic nestojí a nic nemění")
++	_mould_up(w, fid)
++	lot.funds = 5000
++	_idle(s)
++	s.last_action_id = ""
++	var dm := float(lot.finishes[fid]["damp"])
++	check(w.net.handle_command(1, String(s.name), MS.ACTION_ID, _obj_index(w, shower)) == "", "příkaz přijat")
++	check(await _until(func(): return s.state == s.State.ACTING and String(s.current_action.get("id", "")) == MS.ACTION_ID, 120.0), "drhne")
++	clock.advance(10.0)
++	s.command({"id": "cancel"}, null)
++	await _until(func(): return s.state != s.State.ACTING, 30.0)
++	check(lot.funds == 5000 and float(lot.finishes[fid]["damp"]) >= dm, "zrušeno: bez platby, plíseň zůstala (%.3f)" % float(lot.finishes[fid]["damp"]))
++
++	section("Mezitím vyměněný povrch: postava to vzdá, nic neplatí")
++	_idle(s)
++	s.global_position = Vector3(6.0, s.global_position.y, -6.0)
++	s.last_action_id = ""
++	check(w.net.handle_command(1, String(s.name), MS.ACTION_ID, _obj_index(w, shower)) == "", "příkaz přijat z druhého konce bytu")
++	var rt: Dictionary = w.lot_apply_action("finish", ["floor", "fl_tiles", bc.x, bc.y], "tester")
++	var f_after_tiles: int = lot.funds
++	check(bool(rt["ok"]), "koupelna mezitím vykachlíkovaná")
++	await _until(func(): return s.last_action_id == MS.ACTION_ID or s.state == s.State.IDLE and s.current_action.is_empty(), 200.0)
++	clock.advance(70.0)
++	check(lot.funds == f_after_tiles and s.last_action_id != MS.ACTION_ID, "postava to vzdala, nic nezaplaceno (%s)" % s.last_action_id)
++	check(w.net.handle_command(1, String(s.name), MS.ACTION_ID, _obj_index(w, shower)) == MS.block_text("no_damp"), "sucho: server příkaz odmítne srozumitelně")
++
++	section("Jen vlhko: vytřít zadarmo")
++	var tfid := int(rt["fid"])
++	lot.remove_finish(tfid, float(clock.total_minutes))
++	var rp: Dictionary = w.lot_apply_action("finish", ["wall", "wa_white", bc.x, bc.y], "tester")
++	var wfid := int(rp["fid"])
++	lot.set_finish_damp(wfid, 0.7)
++	_idle(s)
++	s.global_position = Vector3(-6.0, s.global_position.y, 1.5)
++	s.last_action_id = ""
++	var f3: int = lot.funds
++	check(w.net.handle_command(1, String(s.name), MS.ACTION_ID, _obj_index(w, shower)) == "", "vlhko: příkaz jde")
++	check(await _until(func(): return s.last_action_id == MS.ACTION_ID, 200.0), "vytírání proběhlo", "%s / %s / %s / %s" % [s.last_action_id, str(s.current_action.get("id", "")), str(s.state), String(s.speech)])
++	check(lot.funds == f3 and float(lot.finishes[wfid]["damp"]) < 0.45 and String(s.speech).contains("Vytřeno"), "zdarma, vlhkost dolů (%.3f)" % float(lot.finishes[wfid]["damp"]))
++
++	section("AI: jedna kostka denně, jen přes den, jen plíseň, nejvýš jedno drhnutí na parcelu")
++	_mould_up(w, wfid)
++	var memo := {}
++	clock.total_minutes = 4.0 * 1440.0 + 23.0 * 60.0
++	check(MH.ai_choice(w, s, memo) == null and memo.is_empty(), "v noci nic (ani hod)")
++	clock.total_minutes = 5.0 * 1440.0 + 11.0 * 60.0
++	_idle(s)
++	s.needs.values["energy"] = 20.0
++	check(MH.ai_choice(w, s, memo) == null and memo.is_empty(), "vyčerpaná postava nedrhne (ani hod)")
++	s.needs.values["energy"] = 90.0
++	var picks := 0
++	var rolls := 0
++	var bad_pick := 0
++	var second := 0
++	for day in 400:
++		clock.total_minutes = float(10 + day) * 1440.0 + 11.0 * 60.0
++		var m := {}
++		var o1 = MH.ai_choice(w, s, m)
++		rolls += 1
++		if o1 != null:
++			picks += 1
++			if o1 != shower or int(m["_done"]) != 10 + day:
++				bad_pick += 1
++		if MH.ai_choice(w, s, m) != null:
++			second += 1
++	check(picks > 0 and bad_pick == 0, "vybraná vždy sprcha z koupelny, den zapsán")
++	check(second == 0, "druhý dotaz týž den nikdy nic")
++	var frac := float(picks) / float(rolls)
++	check(frac > 0.08 and frac < 0.8, "AI se do drhnutí pustí v %.0f %% dní (rozumné, ne vždy, ne nikdy)" % (100.0 * frac))
++	var m2 := {"_done": int(floor(clock.total_minutes / 1440.0))}
++	check(MH.ai_choice(w, s, m2) == null, "dnes už se drhlo: nikdo další")
++	lot.set_finish_damp(wfid, 0.7)
++	check(MH.ai_choice(w, s, {}) == null, "jen vlhko: AI neřeší")
++	# Skutečná volba AI přes main → SimAgent: s jistotou (pedant, opakovaně) se postava jednou za den do drhnutí pustí.
++	_mould_up(w, wfid)
++	_idle(s)
++	s.last_action_id = ""
++	s.by_player = false
++	clock.total_minutes = 600.0 * 1440.0 + 10.0 * 60.0
++	w.set("_mould_ai", {})
++	var ai_scrubbed := false
++	for k in 40:
++		w.set("_mould_ai", {})
++		var o2 = w.mould_ai_choice(s)
++		if o2 != null:
++			s.start_plan(ActionLibrary.get_action(MS.ACTION_ID), o2)
++			ai_scrubbed = await _until(func(): return s.last_action_id == MS.ACTION_ID, 200.0)
++			break
++	check(ai_scrubbed and float(lot.finishes[wfid]["damp"]) < SF.MOULD_AT, "AI postava plíseň vydrhla přes skutečnou akci (%.3f)" % float(lot.finishes[wfid]["damp"]),
++		"%s / %s / %s / %s" % [s.last_action_id, str(s.current_action.get("id", "")), str(s.state), String(s.speech)])
++	w.queue_free()
++	await get_tree().process_frame
++
++
++# ------------------------------------------------------------------ 3) ENet
++func _branch(bname: String, cfg: Dictionary) -> Node3D:
++	var holder := Node.new()
++	holder.name = bname
++	add_child(holder)
++	get_tree().set_multiplayer(SceneMultiplayer.new(), holder.get_path())
++	if cfg.get("mode", "") == "client":
++		var c := Node.new()
++		c.set_script(GameClockScript)
++		c.name = "Clock"
++		holder.add_child(c)
++		cfg["clock"] = c
++	var w := Node3D.new()
++	w.set_script(Main)
++	w.name = "World"
++	w.net_config = cfg
++	holder.add_child(w)
++	return w
++
++
++func _multiplayer() -> void:
++	section("ENet: klient pošle příkaz, o drhnutí rozhodne server")
++	clock.total_minutes = 700.0 * 1440.0 + 10.0 * 60.0
++	clock._last_day = clock.get_day()
++	clock._last_hour = clock.get_hour()
++	var server := _branch("MouldServer", {"mode": "server", "port": port, "clock": clock, "audio": false,
++		"hud": false, "camera": false, "visuals": false, "careers": false, "bills": false})
++	server.lot.funds = 5000
++	server.set("_mould_ai", {"_done": 999999})
++	var a := _branch("MouldClient", {"mode": "client", "address": "127.0.0.1", "port": port, "name": "Uklizec",
++		"audio": false, "hud": false, "camera": false, "visuals": false})
++	check(await wait_until(func(): return a.net.my_sim != "", 6.0), "klient přivítán")
++	var shower = _shower_in(server, "bathroom")
++	var bc: Vector2i = server.lot.cell_of_world(Vector2(BATH.x, BATH.z))
++	var r: Dictionary = server.lot_apply_action("finish", ["floor", "fl_carpet", bc.x, bc.y], "tester")
++	var fid := int(r["fid"])
++	server.lot.funds = 5000
++	_mould_up(server, fid)
++	server.finish_damp_changed()
++	check(await wait_until(func(): return a.lot.finishes.has(fid) and SF.damp_band(float(a.lot.finishes[fid]["damp"])) == 2, 4.0), "klient vidí plíseň ze snímku")
++	var sim = server.find_sim(a.net.my_sim)
++	check(sim != null and shower != null, "postava klienta a sprcha na serveru")
++	if sim == null or shower == null:
++		for w in [a, server]:
++			w.net.shutdown()
++		await wait_seconds(0.3)
++		for w in [a, server]:
++			w.get_parent().queue_free()
++		return
++	_idle(sim)
++	sim.global_position = Vector3(-6.0, sim.global_position.y, 1.5)
++	var idx := _obj_index(server, shower)
++	# Podvržený cíl (není sprcha) a nesmyslný index → odmítnuto, nic se nestane.
++	var other := 0 if idx != 0 else 1
++	var rej0: int = int(server.net.stats.get("rejected", 0))
++	a.net.request_command(a.net.my_sim, MS.ACTION_ID, other)
++	a.net.request_command(a.net.my_sim, MS.ACTION_ID, 99999)
++	await wait_seconds(0.4)
++	check(int(server.net.stats.get("rejected", 0)) >= rej0 + 2 and server.lot.funds == 5000, "podvržený cíl / index: server odmítl")
++	# Klient sám vlhkost nezmění.
++	check(a.finish_damp_hour(500.0) == false and SF.damp_band(float(a.lot.finishes[fid]["damp"])) == 2, "klient vlhkost nepočítá")
++	a.mould_finished(a.find_sim(a.net.my_sim), ActionLibrary.get_action(MS.ACTION_ID), null, false)
++	check(server.lot.funds == 5000, "klientské mould_finished nic neudělá")
++	sim.last_action_id = ""
++	a.net.request_command(a.net.my_sim, MS.ACTION_ID, idx)
++	check(await wait_until(func(): return String(sim.current_action.get("id", "")) == MS.ACTION_ID or sim.last_action_id == MS.ACTION_ID, 3.0), "server přijal příkaz od klienta")
++	var t := 0.0
++	while sim.last_action_id != MS.ACTION_ID and t < 200.0:
++		clock.advance(2.0)
++		t += 2.0
++		if int(t) % 20 == 0:
++			await get_tree().process_frame
++	check(sim.last_action_id == MS.ACTION_ID and server.lot.funds == 5000 - MS.CLEANER_COST, "server vydrhl a zaplatil čistič")
++	check(await wait_until(func(): return SF.damp_band(float(a.lot.finishes[fid]["damp"])) == 1, 4.0), "klient dostal nové pásmo (vlhko)")
++	server.lot.remove_finish(fid, float(clock.total_minutes))
++	var rej1: int = int(server.net.stats.get("rejected", 0))
++	_idle(sim)
++	a.net.request_command(a.net.my_sim, MS.ACTION_ID, idx)
++	await wait_seconds(0.4)
++	check(int(server.net.stats.get("rejected", 0)) > rej1 and String(sim.current_action.get("id", "")) != MS.ACTION_ID, "bez plísně: server příkaz odmítl")
++	for w in [a, server]:
++		w.net.shutdown()
++	await wait_seconds(0.3)
++	for w in [a, server]:
++		w.get_parent().queue_free()
++	await wait_seconds(0.2)
+diff --git a/tests/test_mould_scrub.tscn b/tests/test_mould_scrub.tscn
+new file mode 100644
+index 0000000..e51eaa2
+--- /dev/null
++++ b/tests/test_mould_scrub.tscn
+@@ -0,0 +1,6 @@
++[gd_scene load_steps=2 format=3]
++
++[ext_resource type="Script" path="res://tests/test_mould_scrub.gd" id="1"]
++
++[node name="MouldScrubTest" type="Node"]
++script = ExtResource("1")
