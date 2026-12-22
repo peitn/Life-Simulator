@@ -1,0 +1,824 @@
+diff --git a/main.gd b/main.gd
+index 34c0d64..f78a51a 100644
+--- a/main.gd
++++ b/main.gd
+@@ -2428,6 +2428,23 @@ func seen_active() -> bool:
+ 	return seen_enabled and dynamics != null and dynamics.get("seen") != null and _gossip_authority()
+ 
+ 
++## „Jak se máš? Ale fakt.“ (SeenStruggle v2, 22. 12. 2026 večer): kód blokace hráčského dotazu ("" = smí).
++func seen_check_block(s: Node, x: Node, action_id: String) -> String:
++	if s == null or x == null or not seen_active():
++		return "unknown"
++	return SeenStruggleHooks.ask_command_block(self, s, x, action_id)
++
++
++func seen_check_block_text(code: String) -> String:
++	return SeenStruggleHooks.ask_block_text(code)
++
++
++func seen_check_start(s: Node, x: Node, action_id: String) -> Dictionary:
++	if s == null or x == null or not seen_active():
++		return {"outcome": "blocked", "block": "unknown"}
++	return SeenStruggleHooks.ask_start(self, s, x, action_id)
++
++
+ func _privacy_on() -> bool:
+ 	return privacy_enabled and dynamics != null and dynamics.get("privacy") != null and lot != null and _gossip_authority()
+ 
+diff --git a/scripts/net/net_session.gd b/scripts/net/net_session.gd
+index 347f05a..b158d1c 100644
+--- a/scripts/net/net_session.gd
++++ b/scripts/net/net_session.gd
+@@ -1937,6 +1937,13 @@ func handle_command(id: int, sim_node: Variant, action_id: Variant, target: Vari
+ 			if ebk != "":
+ 				stats["rejected"] += 1
+ 				return sim.gendered(world.echo_block_text(ebk)) if world.has_method("echo_block_text") else "Tohle teď nejde."
++		# (c) „Jak se máš? Ale fakt.“: jen dospělí, oba doma, cíl vzhůru, odstup dotazů, druhý dotaz jen hned po odbytém
++		# prvním – rozhoduje server, klient nic nepodstrčí (ani výsledek, ani znak, ani zátěž).
++		if bool(action.get("seen_check", false)):
++			var skb: String = world.seen_check_block(sim, tgt, String(action_id)) if world.has_method("seen_check_block") else "unknown"
++			if skb != "":
++				stats["rejected"] += 1
++				return sim.gendered(world.seen_check_block_text(skb)) if world.has_method("seen_check_block_text") else "Tohle teď nejde."
+ 		# (c) Tajemství z čekárny: oběť (sok potkaný na poliklinice) vybírá server; jen dospělí, jen se zapnutými tématy
+ 		# u všech tří, posluchač to ještě neví, odstup – klient nic nepodstrčí.
+ 		if bool(action.get("clinic_secret", false)):
+diff --git a/scripts/sim/action_library.gd b/scripts/sim/action_library.gd
+index cee7399..231c506 100644
+--- a/scripts/sim/action_library.gd
++++ b/scripts/sim/action_library.gd
+@@ -250,6 +250,19 @@ const ACTIONS: Array = [
+ 		"effects": {"social": 14.0}, "tags": ["social"], "posture": "stand", "player_only": true,
+ 		"chapter_echo": true, "base_appeal": 0.0, "effort": 0.8,
+ 	},
++	# --- (c) „Jak se máš? Ale fakt.“ (22. 12. 2026 večer, SeenStruggle v2 + SeenStruggleHooks.ask_start): hráčský dotaz
++	# a druhý dotaz po odbytí („Ask twice“). Jen hráč; server ověří dospělost, přítomnost, odstup a navázání. Dostupné
++	# i s vypnutým tématem duševního zdraví (pak jen obyčejné „Jak se máš?“). Veřejně jako povídání.
++	{
++		"id": "check_in", "label": "Ptá se, jak se má", "object": "sim", "duration": 20.0,
++		"effects": {"social": 6.0}, "tags": ["social"], "posture": "stand", "player_only": true,
++		"seen_check": true, "base_appeal": 0.0, "effort": 0.4,
++	},
++	{
++		"id": "ask_again", "label": "Ptá se znovu, doopravdy", "object": "sim", "duration": 15.0,
++		"effects": {"social": 4.0}, "tags": ["social"], "posture": "stand", "player_only": true,
++		"seen_check": true, "base_appeal": 0.0, "effort": 0.5,
++	},
+ 	# --- (c) tajemství z čekárny polikliniky (ClinicSecret + ClinicSecretHooks + SimAgent._start_clinic_secret). Cíl = POSLUCHAČ,
+ 	# oběť (sok, kterého jsem na klinice potkal(a)) vybírá autorita. Hráč přes příkaz, AI přes ClinicSecretHooks.ai_choice
+ 	# (player_only pro planner). Veřejně jen „Šušká si“ – nic o klinice. Hra to ničím neodměňuje.
+diff --git a/scripts/sim/seen_struggle.gd b/scripts/sim/seen_struggle.gd
+index 3a70166..37104a4 100644
+--- a/scripts/sim/seen_struggle.gd
++++ b/scripts/sim/seen_struggle.gd
+@@ -18,8 +18,14 @@ extends RefCounted
+ ## Pravidla citlivého obsahu: žádná čísla v UI (soukromé řádky jsou slovní), žádná „optimalizace“ – opora nikoho
+ ## „nevyléčí“ (jen kontakt a úleva přes Depression.on_connection s habituací), odsouzení není hratelná odměna.
+ ## Režim „ztlumeně“: žádné nové odsouzení (→ vyhnutí). „Vypnuto“: modul vůbec neběží (rozhoduje hooks).
++##
++## v2 (22. 12. 2026 večer, (c) vztahy): hráčský dotaz „Jak se máš? Ale fakt.“ (check_in) a „Zeptat se znovu –
++## doopravdy“ (ask_again, inspirace kampaní „Ask twice“). Dvojice nese časy dotazů ("at" poslední dotaz, "abt" odbytý
++## dotaz, na který jde navázat, "an"/"aw" počet dotazů v okně vyptávání a začátek okna); osoba nese "enc"/"encb" –
++## kdy a kdo jí po otevřeném rozhovoru řekl, ať to zkusí probrat s někým odborným (jen mírně ubere vlastní obavu ze
++## stigmatu při rozhodování o terapii; nic nevynucuje ani nezamyká). Snímek v1 se migruje (výchozí hodnoty).
+ 
+-const VERSION := 1
++const VERSION := 2
+ const MAX_PAIRS := 256
+ const MAX_PEOPLE := 64
+ const MAX_NAME := 64
+@@ -47,6 +53,32 @@ const MASK_BRUSHED_KEEP := 0.9
+ const MASK_DAILY_KEEP := 0.93
+ const MASK_STRAIN_AT := 0.3
+ const KINDS := ["support", "brushed", "dismiss", "avoid"]
++## --- v2: hráčský dotaz (check_in / ask_again).
++const ASK_KINDS := ["check_in", "ask_again"]
++## Odstup dotazů téže dvojice (minuty) – „jak se máš“ každou hodinu je výslech, ne zájem.
++const ASK_COOLDOWN := 360.0
++## Na odbytý dotaz jde navázat („Ne, fakt. Jak se máš doopravdy?“) jen chvíli a jen jednou.
++const ASK_AGAIN_WINDOW := 90.0
++## Vyptávání: od kolikátého dotazu v okně to druhou stranu začne obtěžovat.
++const PESTER_WINDOW := 3.0 * DAY
++const PESTER_AT := 3
++const PESTER_STEP := 0.1
++const PESTER_MAX := 0.3
++## Odbytí při vyptávání: člověk se víc uzavře (maskování mírně naroste – audit Gemini 22. 12. večer #2).
++const PESTER_MASK := 0.06
++## Záměrný rozhovor mezi čtyřma očima má větší šanci než mimochodná reakce AI; druhý dotaz po odbytí ještě větší.
++const ASK_BONUS := 0.1
++const AGAIN_BONUS := 0.15
++const ASK_P_MIN := 0.1
++const ASK_P_MAX := 0.92
++## Otevřený rozhovor povolí maskování víc než mimochodná opora (násobí se ještě po MASK_SUPPORT_KEEP).
++const OPEN_MASK_KEEP := 0.75
++const OPEN_BELIEF := 0.04
++## Povzbuzení k odborné pomoci: platí týden, jen při větší zátěži; o kolik ubere vlastní obavu ze stigmatu.
++const ENC_TIME := 7.0 * DAY
++const ENC_BURDEN := 0.5
++const ENC_RELIEF := 0.25
++const NONE_T := -1.0e9
+ const LASTS := ["", "support", "brushed", "dismiss", "avoid"]
+ 
+ var pairs := {}
+@@ -116,10 +148,15 @@ func _pair(obs: String, subj: String, create := true):
+ 		_prune()
+ 		if pairs.size() >= MAX_PAIRS:
+ 			return null
+-	pairs[k] = {"n": 0.0, "t": -1.0e9, "last": "", "c": [0, 0, 0, 0], "belief": 0.5}
++	pairs[k] = _new_pair()
+ 	return pairs[k]
+ 
+ 
++static func _new_pair() -> Dictionary:
++	return {"n": 0.0, "t": NONE_T, "last": "", "c": [0, 0, 0, 0], "belief": 0.5,
++		"at": NONE_T, "abt": NONE_T, "an": 0, "aw": NONE_T}
++
++
+ ## Uvolní místo: nejdřív dvojice, které si ničeho nevšimly a nikdy nereagovaly; když to nestačí, i vyprchané
+ ## dvojice s dávnou reakcí (od nejstarší) – jinak by se plná tabulka už nikdy neuvolnila (audit Gemini 10. 12. #2).
+ func _prune() -> void:
+@@ -157,6 +194,9 @@ func retain(names: Array) -> int:
+ 		if not keep.has(String(s)):
+ 			people.erase(s)
+ 			removed += 1
++		elif String(people[s].get("encb", "")) != "" and not keep.has(String(people[s]["encb"])):
++			people[s]["encb"] = ""
++			people[s]["enc"] = NONE_T
+ 	return removed
+ 
+ 
+@@ -174,7 +214,7 @@ func _person(subj: String):
+ 		return people[subj]
+ 	if subj == "" or subj.length() > MAX_NAME or people.size() >= MAX_PEOPLE:
+ 		return null
+-	people[subj] = {"mask": 0.0}
++	people[subj] = {"mask": 0.0, "enc": NONE_T, "encb": ""}
+ 	return people[subj]
+ 
+ 
+@@ -329,6 +369,10 @@ func daily() -> void:
+ ## Zapomene osobu (odstěhování, smazání postavy).
+ func forget(name: String) -> void:
+ 	people.erase(name)
++	for s in people:
++		if String(people[s].get("encb", "")) == name:
++			people[s]["encb"] = ""
++			people[s]["enc"] = NONE_T
+ 	for k in pairs.keys():
+ 		var parts := String(k).split("|")
+ 		if parts.size() == 2 and (parts[0] == name or parts[1] == name):
+@@ -362,6 +406,138 @@ func noticed_by(obs: String) -> Array:
+ 	return out
+ 
+ 
++# ------------------------------------------------------------------ v2: hráčský dotaz
++
++## Smí `obs` teď položit dotaz `kind` (check_in / ask_again)? "" = ano, jinak kód: too_soon (odstup dotazů),
++## no_again (není odbytý dotaz, na který by šlo navázat, nebo okno uplynulo), unknown.
++func ask_block(obs: String, subj: String, kind: String, now: float) -> String:
++	if not kind in ASK_KINDS or obs == "" or subj == "" or obs == subj:
++		return "unknown"
++	var t := _f(now)
++	var p := pair(obs, subj)
++	if kind == "check_in":
++		if not p.is_empty():
++			var at := float(p["at"])
++			if t >= at and t - at < ASK_COOLDOWN:
++				return "too_soon"
++		return ""
++	if p.is_empty():
++		return "no_again"
++	var abt := float(p["abt"])
++	if abt <= NONE_T or t < abt or t - abt > ASK_AGAIN_WINDOW:
++		return "no_again"
++	return ""
++
++
++## Kolikátý dotaz téže dvojice v okně vyptávání by tenhle byl (1 = první).
++func ask_ordinal(obs: String, subj: String, now: float) -> int:
++	var p := pair(obs, subj)
++	if p.is_empty():
++		return 1
++	var aw := float(p["aw"])
++	var t := _f(now)
++	if aw <= NONE_T or t < aw or t - aw > PESTER_WINDOW:
++		return 1
++	return int(p["an"]) + 1
++
++
++## Šance, že se subjekt na hráčův dotaz otevře. inp: accept_p vstupy {"rel" subjekt → tazatel, "mask", "burden"} +
++## "again" bool (druhý dotaz po odbytí) + "ordinal" int (kolikátý dotaz v okně vyptávání).
++static func ask_accept_p(inp: Dictionary) -> float:
++	var p := accept_p(inp) + ASK_BONUS
++	if typeof(inp.get("again")) == TYPE_BOOL and bool(inp["again"]):
++		p += AGAIN_BONUS
++	var o := int(_f(inp.get("ordinal", 1), 1.0))
++	if o >= PESTER_AT:
++		p -= minf(PESTER_STEP * float(o - PESTER_AT + 1), PESTER_MAX)
++	return clampf(p, ASK_P_MIN, ASK_P_MAX)
++
++
++## Jen poznamená dotaz (odstup a okno vyptávání) bez hodu – postava jiného hráče (MP) odpoví sama, až bude chtít.
++func note_ask(obs: String, subj: String, kind: String, now: float) -> bool:
++	if not kind in ASK_KINDS:
++		return false
++	var p = _pair(obs, subj)
++	if p == null:
++		return false
++	_note_ask(p, kind, _f(now))
++	return true
++
++
++func _note_ask(p: Dictionary, kind: String, t: float) -> void:
++	if kind == "check_in":
++		var aw := float(p["aw"])
++		if aw <= NONE_T or t < aw or t - aw > PESTER_WINDOW:
++			p["aw"] = t
++			p["an"] = 0
++		p["an"] = mini(int(p["an"]) + 1, 1000)
++		p["at"] = t
++	# Na odbytý dotaz jde navázat jen jednou – každý další dotaz okno zavře (případně ho znovu otevře odbytý check_in).
++	p["abt"] = NONE_T
++
++
++## Hráčův dotaz `obs` → `subj`. low = subjekt je opravdu na dně (zátěž nad branou a téma zapnuté) – rozhoduje hooks.
++## inp: vstupy ask_accept_p bez again/ordinal (doplní se). Vrací {"outcome": fine|opened|brushed, "p", "ordinal",
++## "pestered"} nebo {} (nelze zapsat). Hody z vlastního generátoru (deterministické).
++func ask(obs: String, subj: String, kind: String, inp: Dictionary, now: float, low: bool) -> Dictionary:
++	if ask_block(obs, subj, kind, now) != "":
++		return {}
++	var p = _pair(obs, subj)
++	if p == null:
++		return {}
++	var t := _f(now)
++	var ordinal := ask_ordinal(obs, subj, t) if kind == "check_in" else maxi(ask_ordinal(obs, subj, t) - 1, 1)
++	_note_ask(p, kind, t)
++	if not low:
++		return {"outcome": "fine", "p": 0.0, "ordinal": ordinal, "pestered": false}
++	var i2 := inp.duplicate()
++	i2["mask"] = mask_of(subj)
++	i2["again"] = kind == "ask_again"
++	i2["ordinal"] = ordinal
++	var pa := ask_accept_p(i2)
++	var opened := roll(pa)
++	if opened:
++		_record(p, subj, "support", t)
++		var who = people.get(subj)
++		if who != null:
++			who["mask"] = float(who["mask"]) * OPEN_MASK_KEEP
++			if float(who["mask"]) < 0.01:
++				who["mask"] = 0.0
++		p["belief"] = clampf(float(p["belief"]) + OPEN_BELIEF, 0.0, 1.0)
++	else:
++		_record(p, subj, "brushed", t)
++		if kind == "check_in":
++			p["abt"] = t
++		if ordinal >= PESTER_AT:
++			var w = people.get(subj)
++			if w != null:
++				w["mask"] = clampf(float(w["mask"]) + PESTER_MASK, 0.0, 1.0)
++	return {"outcome": "opened" if opened else "brushed", "p": pa, "ordinal": ordinal,
++		"pestered": ordinal >= PESTER_AT}
++
++
++## Po otevřeném rozhovoru: `by` řekl(a) `subj`, ať to zkusí probrat s někým odborným.
++func encourage(subj: String, by: String, now: float) -> bool:
++	var who = _person(subj)
++	if who == null or by == "" or by.length() > MAX_NAME or by == subj:
++		return false
++	who["enc"] = _f(now, NONE_T)
++	who["encb"] = by
++	return true
++
++
++## Platí ještě povzbuzení k odborné pomoci? Vrací jméno toho, kdo povzbudil, nebo "".
++func encouraged_by(subj: String, now: float) -> String:
++	var who: Dictionary = people.get(subj, {})
++	if who.is_empty():
++		return ""
++	var e := float(who.get("enc", NONE_T))
++	var t := _f(now)
++	if e <= NONE_T or t < e or t - e > ENC_TIME:
++		return ""
++	return String(who.get("encb", ""))
++
++
+ # ------------------------------------------------------------------ snímek
+ 
+ func to_dict() -> Dictionary:
+@@ -381,13 +557,15 @@ static func _num_ok(v, lo: float, hi: float) -> bool:
+ 
+ 
+ ## Striktní kontrola uloženého snímku (cizí / poškozený soubor). Prázdný slovník = platný (starší save).
++## Přijímá aktuální verzi i v1 (tvar před dotazy; from_dict ho migruje). Budoucí / neznámá verze = neplatný.
+ static func validate_snapshot(d: Variant) -> bool:
+ 	if typeof(d) != TYPE_DICTIONARY:
+ 		return false
+ 	if (d as Dictionary).is_empty():
+ 		return true
+-	if d.size() != 5 or typeof(d.get("v")) != TYPE_INT or int(d["v"]) != VERSION:
++	if d.size() != 5 or typeof(d.get("v")) != TYPE_INT or not int(d["v"]) in [1, VERSION]:
+ 		return false
++	var v2 := int(d["v"]) == VERSION
+ 	if typeof(d.get("pairs")) != TYPE_DICTIONARY or d["pairs"].size() > MAX_PAIRS:
+ 		return false
+ 	if typeof(d.get("people")) != TYPE_DICTIONARY or d["people"].size() > MAX_PEOPLE:
+@@ -404,7 +582,11 @@ static func validate_snapshot(d: Variant) -> bool:
+ 		if parts.size() != 2 or not _name_ok(parts[0]) or not _name_ok(parts[1]) or parts[0] == parts[1]:
+ 			return false
+ 		var p = d["pairs"][k]
+-		if typeof(p) != TYPE_DICTIONARY or p.size() != 5:
++		if typeof(p) != TYPE_DICTIONARY or p.size() != (9 if v2 else 5):
++			return false
++		if v2 and (not _num_ok(p.get("at"), -1.0e12, 1.0e12) or not _num_ok(p.get("abt"), -1.0e12, 1.0e12) \
++				or not _num_ok(p.get("aw"), -1.0e12, 1.0e12) or typeof(p.get("an")) != TYPE_INT \
++				or int(p["an"]) < 0 or int(p["an"]) > 1000):
+ 			return false
+ 		if not _num_ok(p.get("n"), 0.0, 1.0) or not _num_ok(p.get("t"), -1.0e12, 1.0e12) \
+ 				or not _num_ok(p.get("belief"), 0.0, 1.0):
+@@ -421,7 +603,10 @@ static func validate_snapshot(d: Variant) -> bool:
+ 		if not _name_ok(s):
+ 			return false
+ 		var r = d["people"][s]
+-		if typeof(r) != TYPE_DICTIONARY or r.size() != 1 or not _num_ok(r.get("mask"), 0.0, 1.0):
++		if typeof(r) != TYPE_DICTIONARY or r.size() != (3 if v2 else 1) or not _num_ok(r.get("mask"), 0.0, 1.0):
++			return false
++		if v2 and (not _num_ok(r.get("enc"), -1.0e12, 1.0e12) or typeof(r.get("encb")) != TYPE_STRING \
++				or (String(r["encb"]) != "" and (not _name_ok(r["encb"]) or String(r["encb"]) == String(s)))):
+ 			return false
+ 	return true
+ 
+@@ -439,10 +624,21 @@ func from_dict(d: Variant) -> bool:
+ 		var c: Array = []
+ 		for x in p["c"]:
+ 			c.append(int(x))
+-		pairs[String(k)] = {"n": float(p["n"]), "t": float(p["t"]), "last": String(p["last"]), "c": c,
+-			"belief": float(p["belief"])}
++		var np := _new_pair()
++		np["n"] = float(p["n"])
++		np["t"] = float(p["t"])
++		np["last"] = String(p["last"])
++		np["c"] = c
++		np["belief"] = float(p["belief"])
++		if p.has("at"):   # v2; v1 → výchozí (žádný dotaz)
++			np["at"] = float(p["at"])
++			np["abt"] = float(p["abt"])
++			np["an"] = int(p["an"])
++			np["aw"] = float(p["aw"])
++		pairs[String(k)] = np
+ 	for s in d["people"]:
+-		people[String(s)] = {"mask": float(d["people"][s]["mask"])}
++		var r: Dictionary = d["people"][s]
++		people[String(s)] = {"mask": float(r["mask"]), "enc": float(r.get("enc", NONE_T)), "encb": String(r.get("encb", ""))}
+ 	for k in d["stats"]:
+ 		if stats.has(String(k)):
+ 			stats[String(k)] = int(d["stats"][k])
+diff --git a/scripts/sim/seen_struggle_hooks.gd b/scripts/sim/seen_struggle_hooks.gd
+index 9446db9..023f078 100644
+--- a/scripts/sim/seen_struggle_hooks.gd
++++ b/scripts/sim/seen_struggle_hooks.gd
+@@ -16,6 +16,12 @@ extends RefCounted
+ ## nikdo nereaguje, maskování nic nestojí); ztlumeně → bez nového odsouzení, dopady × k.
+ ## Soukromí: subjekt vidí slovně, kdo z domu si čeho všiml; pozorovatel jen „X je poslední dobou na dně“.
+ ## Žádná čísla, žádná diagnóza – okolí vidí chování, ne nemoc.
++##
++## v2 (22. 12. 2026 večer): hráčský dotaz „Jak se máš? Ale fakt.“ (check_in) a „Zeptat se znovu – doopravdy“
++## (ask_again) – ask_command_block / ask_start (rozhoduje autorita, klient nic nepodstrčí). Repliky AI opory,
++## odsouzení i hráčova dotazu podle NEJVÍC viditelného znaku (postel přes den, hygiena, pláč, stažení, sklíčenost).
++## Po otevřeném rozhovoru při větší zátěži padne „nechtěl(a) bys to probrat s někým odborným?“ – týden mírně menší
++## vlastní obava ze stigmatu v rozhodování AI o terapii (TherapyHooks.ai_choice); nic nevynucuje.
+ 
+ const SeenStruggle := preload("res://scripts/sim/seen_struggle.gd")
+ const BillsHooks := preload("res://scripts/sim/bills_hooks.gd")
+@@ -41,6 +47,61 @@ const LINES := {
+ 		"Tohle není nemoc, to je lenost.",
+ 		"Zase celej den v posteli? To si děláš prdel.",
+ 		"Ostatní taky maj problémy a nefňukaj."],
++	# --- v2: hráčský dotaz
++	"ask": ["Jak se máš? Ale fakt, ne jen tak.", "Hele… jak se máš? Doopravdy."],
++	"again": ["Hele, ptám se ještě jednou. Jak se máš doopravdy?", "Jo, slyšel(a) jsem. Ale jak se máš doopravdy?",
++		"Nemusíš to hrát. Jak se máš doopravdy?"],
++	"fine": ["Jo, dobrý. Proč?", "V pohodě, fakt. Co je?", "Ujde to. Díky, že se ptáš."],
++	"open": ["Popravdě? Nic moc. Už nějakou dobu.", "Je to těžký. Už dlouho. Jen jsem to nikomu neříkal(a)."],
++	"pester": ["Už se ptáš zase. Řekl(a) jsem, že dobrý.", "Furt se mě někdo vyptává. Nech to bejt, jo?"],
++	"encourage": ["Nechtěl(a) bys to probrat s někým, kdo se tomu věnuje? Na Vinici maj psychology.",
++		"Jestli chceš, pomůžu ti najít terapeuta. Nemusíš to táhnout bez pomoci."],
++	"heard": ["Jo… díky, že se ptáš.", "Hm. Promyslím to."],
++}
++
++## Znaky, které jde vidět, v pořadí přednosti při shodě (SeenStruggle.raw_signs: pláč 0,5, postel 0,45, hygiena ≤ 0,3,
++## stažení 0,25, sklíčenost 0,25).
++const SIGNS := ["crying", "bed", "hygiene", "withdrawn", "downcast"]
++## Repliky podle konkrétního znaku. Jen pohlaví MLUVČÍHO; o posluchači nic, co by se skloňovalo.
++const SIGN_LINES := {
++	"ask": {
++		"bed": "Všiml(a) jsem si, že poslední dny skoro nevstáváš. Jak se máš? Ale fakt.",
++		"hygiene": "Nechci tě soudit, jen… nějak na sebe kašleš. Jak se máš? Doopravdy.",
++		"crying": "Slyšel(a) jsem tě brečet. Nemusíš nic vysvětlovat – jak se máš?",
++		"withdrawn": "Skoro tě poslední dobou nevidím. Jak se máš? Ale fakt.",
++		"downcast": "Vypadáš poslední dobou dost na dně. Jak se máš? Ale fakt.",
++	},
++	"open": {
++		"bed": "Upřímně? Ráno se nedokážu ani zvednout. Nevím, co se mnou je.",
++		"hygiene": "Je mi to jedno. Všechno je mi jedno. A to mě děsí.",
++		"crying": "Je to na hovno. Brečím a ani nevím proč.",
++		"withdrawn": "Nechci nikoho otravovat. Tak radši zalezu.",
++		"downcast": "Je to těžký. Už dlouho. Jen jsem to nikomu neříkal(a).",
++	},
++	"support": {
++		"bed": "Udělal(a) jsem ti čaj. Nemusíš vstávat, jen ho vypij.",
++		"hygiene": "Napustil(a) jsem ti vanu. Žádný kázání, jen jestli se ti bude chtít.",
++		"crying": "Pojď sem. Nemusíš nic říkat.",
++		"withdrawn": "Nechceš se se mnou jen tak projít? Nemusíme mluvit.",
++		"downcast": "Hele, vidím, že to teď máš těžký. Nemusíš nic vysvětlovat.",
++	},
++	"dismiss": {
++		"bed": "Zase celej den v posteli? To si děláš prdel.",
++		"hygiene": "Ty se fakt nemyješ? Smrdí to tu po celým bytě.",
++		"crying": "Zase bulíš? Ostatní taky maj problémy a nefňukaj.",
++		"withdrawn": "Celý dny s nikým nemluvíš. Co si myslíš, že tím vyřešíš?",
++		"downcast": "Nedělej takovej ksicht. Seber se, kurva.",
++	},
++}
++const ASK_ACTIONS := ["check_in", "ask_again"]
++const ASKER_ENERGY := 4.0
++const ASK_BLOCK_TEXT := {
++	"self": "Sám sebe se ptát nemusíš.",
++	"minor": "Tohle nejde.",
++	"busy": "Teď ne – není tu, nebo spí.",
++	"too_soon": "Před chvílí ses ptal(a). Dej tomu čas.",
++	"no_again": "Teď není na co navázat.",
++	"unknown": "Tohle teď nejde.",
+ }
+ 
+ 
+@@ -71,6 +132,36 @@ static func line(kind: String, s, rng: RandomNumberGenerator) -> String:
+ 	return String(s.gendered(String(arr[rng.randi() % arr.size()])))
+ 
+ 
++## Replika podle konkrétního znaku (sign z dominant_sign); bez znaku / bez varianty obecná z LINES.
++## Hod generátoru mluvčího se spotřebuje vždy stejně (determinismus nezávisí na tom, jestli znak je).
++static func sign_line(kind: String, sign: String, s, rng: RandomNumberGenerator) -> String:
++	var generic := line(kind, s, rng)
++	var d: Dictionary = SIGN_LINES.get(kind, {})
++	if sign != "" and d.has(sign):
++		return String(s.gendered(String(d[sign])))
++	return generic
++
++
++## Nejvíc viditelný znak (klíč ze SIGNS) z týchž vstupů jako SeenStruggle.raw_signs; "" = nic není vidět.
++static func dominant_sign(inp: Dictionary) -> String:
++	if SeenStruggle.raw_signs(inp) <= 0.0:
++		return ""
++	var w := {
++		"crying": 0.5 if typeof(inp.get("crying")) == TYPE_BOOL and bool(inp["crying"]) else 0.0,
++		"bed": 0.45 if typeof(inp.get("day_bed")) == TYPE_BOOL and bool(inp["day_bed"]) else 0.0,
++		"hygiene": 0.3 * clampf((30.0 - clampf(SeenStruggle._f(inp.get("hygiene", 100.0), 100.0), 0.0, 100.0)) / 30.0, 0.0, 1.0),
++		"withdrawn": 0.25 if typeof(inp.get("withdrawn")) == TYPE_BOOL and bool(inp["withdrawn"]) else 0.0,
++		"downcast": 0.25 if typeof(inp.get("downcast")) == TYPE_BOOL and bool(inp["downcast"]) else 0.0,
++	}
++	var best := ""
++	var bw := 0.0
++	for k in SIGNS:
++		if float(w[k]) > bw + 1e-6:
++			bw = float(w[k])
++			best = k
++	return best
++
++
+ static func _owner(world, s) -> int:
+ 	var n = world.get("net")
+ 	if n == null or not is_instance_valid(n) or not n.has_method("owner_peer_of"):
+@@ -163,7 +254,9 @@ static func _subject_step(world, sc, s, live: Array, dm: float, now: float) -> v
+ 	if k <= 0.0 or _age(s) < 18 or s.get("away") == true:
+ 		sc.fade(sn, dm)
+ 		return
+-	var vis: float = SeenStruggle.visible(SeenStruggle.raw_signs(sign_inputs(world, s)), sc.mask_of(sn))
++	var sinp := sign_inputs(world, s)
++	var vis: float = SeenStruggle.visible(SeenStruggle.raw_signs(sinp), sc.mask_of(sn))
++	var sign := dominant_sign(sinp) if vis > 0.0 else ""
+ 	# Co pozorovatelé viděli dřív, pozvolna vyprchává (i u těch, kdo teď nejsou poblíž); přítomní pak přičtou nové.
+ 	sc.fade(sn, dm)
+ 	var company := 0
+@@ -182,7 +275,7 @@ static func _subject_step(world, sc, s, live: Array, dm: float, now: float) -> v
+ 		var ev: Dictionary = sc.react(String(x.sim_name), sn, reaction_inputs(x, s, k < 1.0),
+ 			{"rel": float(s.relationships.get(String(x.sim_name), 0.0)), "burden": float(s.mental.dep.burden)}, now)
+ 		if not ev.is_empty():
+-			apply_reaction(world, s, x, String(ev["kind"]), now)
++			apply_reaction(world, s, x, String(ev["kind"]), now, sign)
+ 			reacted = true
+ 	_mask_strain(sc, s, company, k, dm)
+ 
+@@ -201,13 +294,14 @@ static func _mask_strain(sc, s, company: int, k: float, dm: float) -> void:
+ # ------------------------------------------------------------------ dopady
+ 
+ ## Dopady reakce pozorovatele `x` na subjekt `s` (kind: support / brushed / dismiss / avoid).
+-static func apply_reaction(world, s, x, kind: String, now: float) -> void:
++## sign = nejvíc viditelný znak (repliky podle něj; "" = obecné).
++static func apply_reaction(world, s, x, kind: String, now: float, sign := "") -> void:
+ 	var k := _k(s)
+ 	var cfg: Dictionary = s.mental_cfg()
+ 	var xn := String(x.first_name())
+ 	match kind:
+ 		"support":
+-			x.say(line("support", x, x.rng), s)
++			x.say(sign_line("support", sign, x, x.rng), s)
+ 			s.say(line("accept", s, s.rng), x)
+ 			if k > 0.0:
+ 				s.mental.receive_support(float(x.relationships.get(String(s.sim_name), 0.0)), 0.7 * k, now)
+@@ -225,7 +319,7 @@ static func apply_reaction(world, s, x, kind: String, now: float) -> void:
+ 				[xn, String(x.gendered("(a)")), String(x.gendered("(a)")), String(x.gendered("(a)"))]))
+ 			x.remember(x.gendered("%s je na tom poslední dobou špatně. Zkusil(a) jsem tam pro to být." % String(s.first_name())))
+ 		"brushed":
+-			x.say(line("support", x, x.rng), s)
++			x.say(sign_line("support", sign, x, x.rng), s)
+ 			s.say(line("brush", s, s.rng), x)
+ 			s.add_joy_moodlet("zeptal_se_" + String(x.name), "Aspoň se někdo zeptal", "spokojeny", 2.0, 360.0)
+ 			s.socdep_contact("talk", x, 0.4)
+@@ -233,7 +327,7 @@ static func apply_reaction(world, s, x, kind: String, now: float) -> void:
+ 				"nesvuj", -1.0, 360.0)
+ 			s.remember(s.gendered("%s se ptal%s, jestli jsem v pohodě. Řekl(a) jsem, že jo." % [xn, String(x.gendered("(a)"))]))
+ 		"dismiss":
+-			x.say(line("dismiss", x, x.rng), s)
++			x.say(sign_line("dismiss", sign, x, x.rng), s)
+ 			s.mood.add_moodlet("odbyti_" + String(x.name), s.gendered("%s mi řekl%s, ať se seberu" % [xn, String(x.gendered("(a)"))]),
+ 				"smutny", -(5.0 + 7.0 * k), 1440.0)
+ 			if k > 0.0:
+@@ -256,6 +350,136 @@ static func apply_reaction(world, s, x, kind: String, now: float) -> void:
+ 	x._detail_dirty = true
+ 
+ 
++# ------------------------------------------------------------------ v2: hráčský dotaz „Jak se máš? Ale fakt.“
++
++static func is_ask(id: String) -> bool:
++	return id in ASK_ACTIONS
++
++
++## Smí `s` teď položit dotaz `action_id` (check_in / ask_again) postavě `x`? "" = ano, jinak kód (ASK_BLOCK_TEXT).
++## Jen dospělí, oba doma, `x` vzhůru; odstup dotazů a navázání na odbytý dotaz hlídá SeenStruggle.ask_block.
++## Dotaz je dostupný i při vypnutém tématu duševního zdraví – pak je to jen „Jak se máš?“ s obyčejnou odpovědí.
++static func ask_command_block(world, s, x, action_id: String) -> String:
++	var sc = seen_of(world)
++	if sc == null or s == null or x == null or not is_ask(action_id):
++		return "unknown"
++	if x == s:
++		return "self"
++	if _age(s) < 18 or _age(x) < 18:
++		return "minor"
++	var b: String = sc.ask_block(String(s.sim_name), String(x.sim_name), action_id, _now(world))
++	if b != "":
++		return b
++	if x.get("away") == true or s.get("away") == true or x._is_sleeping():
++		return "busy"
++	return ""
++
++
++static func ask_block_text(code: String) -> String:
++	return String(ASK_BLOCK_TEXT.get(code, ASK_BLOCK_TEXT["unknown"]))
++
++
++## Je `x` opravdu na dně (zátěž nad branou, téma zapnuté)? Tazatel to neví – jen z toho plyne, jak odpoví.
++static func _low(x) -> bool:
++	if _k(x) <= 0.0 or x.get("mental") == null or x.mental.get("dep") == null:
++		return false
++	return float(x.mental.dep.burden) >= SeenStruggle.BURDEN_GATE
++
++
++static func _in_therapy(world, x) -> bool:
++	var d = world.get("dynamics")
++	var t = d.get("therapy") if d != null else null
++	return t != null and t.has_method("in_course") and bool(t.in_course(String(x.sim_name)))
++
++
++## Začátek dotazu (SimAgent._start_seen_check). Vrací {"outcome": fine|opened|brushed|noted|blocked, "opener",
++## "reply", "extra" (povzbuzení tazatele, může být ""), "block", "p"}. Dopady se aplikují rovnou (rozhovor trvá jako
++## akce, výsledek je známý hned – jako u offer_talk). Jen autorita.
++static func ask_start(world, s, x, action_id: String) -> Dictionary:
++	var block := ask_command_block(world, s, x, action_id)
++	if block != "":
++		return {"outcome": "blocked", "block": block}
++	var sc = seen_of(world)
++	var now := _now(world)
++	var sn := String(s.sim_name)
++	var xn := String(x.sim_name)
++	var low := _low(x)
++	var sinp := sign_inputs(world, x) if low else {}
++	# Konkrétní znak zmíní tazatel jen tehdy, když ho opravdu vidí (maskování skryje).
++	var sign := ""
++	if low and SeenStruggle.visible(SeenStruggle.raw_signs(sinp), sc.mask_of(xn)) > 0.0:
++		sign = dominant_sign(sinp)
++	var opener := line("again", s, s.rng) if action_id == "ask_again" else sign_line("ask", sign, s, s.rng)
++	if _player_owned(world, s, x):
++		# Postava JINÉHO hráče: jen soukromá vzpomínka, žádný dopad na náladu bez jeho rozhodnutí (jako offer_talk).
++		sc.note_ask(sn, xn, action_id, now)
++		x.remember(x.gendered("%s se mě ptal%s, jak se mám. Doopravdy." % [String(s.first_name()), String(s.gendered("(a)"))]))
++		x._detail_dirty = true
++		return {"outcome": "noted", "opener": opener, "reply": line("heard", x, x.rng), "extra": "", "p": 0.0}
++	var inp := {"rel": float(x.relationships.get(sn, 0.0)), "burden": float(x.mental.dep.burden) if low else 0.0}
++	var ev: Dictionary = sc.ask(sn, xn, action_id, inp, now, low)
++	if ev.is_empty():
++		return {"outcome": "blocked", "block": "unknown"}
++	var outcome := String(ev["outcome"])
++	var k := _k(x)
++	var reply := ""
++	var extra := ""
++	var sf := String(s.first_name())
++	var g := String(s.gendered("(a)"))
++	match outcome:
++		"fine":
++			reply = line("fine", x, x.rng)
++			_rel(x, s, 1.0)
++			x.socdep_contact("talk", s, 0.3)
++		"opened":
++			reply = sign_line("open", sign, x, x.rng)
++			x.mental.receive_support(float(x.relationships.get(sn, 0.0)), 0.85 * k, now)
++			x.mental.dep.on_connection(0.8, now)
++			x.inner_positive("warm", s)
++			x.add_joy_moodlet("zeptal_se_doopravdy_" + String(s.name),
++				x.gendered("%s se zeptal%s doopravdy – a já to poprvé řekl(a) nahlas" % [sf, g]), "spokojeny", 8.0 * maxf(k, 0.5), 1440.0)
++			x.socdep_contact("support", s)
++			x.ledger.record_trust(sn, "support", 6.0)
++			x.remember_social(s, "support", 0.7)
++			_rel(x, s, 4.0)
++			_rel(s, x, 2.0)
++			s.emotions.impulse("comforted_other", xn, 0.6)
++			# Poslouchat to něco stojí i tazatele (audit Gemini 22. 12. večer #4) – mírně, ať to neodrazuje.
++			if s.get("needs") != null:
++				s.needs.add("energy", -ASKER_ENERGY)
++			x.remember(x.gendered("%s se mě zeptal%s, jak se mám – doopravdy. Poprvé jsem to řekl(a) nahlas." % [sf, g]))
++			s.remember(s.gendered("Zeptal(a) jsem se %s, jak se má. Doopravdy. Je to horší, než jsem myslel(a)." % String(x.first_name())))
++			if float(x.mental.dep.burden) >= SeenStruggle.ENC_BURDEN and not _in_therapy(world, x):
++				extra = line("encourage", s, s.rng)
++				sc.encourage(xn, sn, now)
++				x.remember(x.gendered("%s říkal%s, ať to zkusím probrat s někým odborným. Možná má pravdu." % [sf, g]))
++		"brushed":
++			if bool(ev.get("pestered", false)):
++				reply = line("pester", x, x.rng)
++				BillsHooks._bad(x, "vyptavani_" + String(s.name), "Furt se mě někdo vyptává", "nesvuj", -2.0, 360.0)
++				_rel(x, s, -1.0)
++			else:
++				reply = line("brush", x, x.rng)
++				x.add_joy_moodlet("zeptal_se_" + String(s.name), "Aspoň se někdo zeptal", "spokojeny", 2.0, 360.0)
++				x.socdep_contact("talk", s, 0.4)
++			BillsHooks._bad(s, "odbyl_me_" + String(x.name), "%s tvrdí, že je v pohodě. Nevěřím tomu" % String(x.first_name()),
++				"nesvuj", -1.0, 360.0)
++			x.remember(x.gendered("%s se ptal%s, jak se mám. Řekl(a) jsem, že dobrý." % [sf, g]))
++	s._detail_dirty = true
++	x._detail_dirty = true
++	return {"outcome": outcome, "opener": opener, "reply": reply, "extra": extra, "p": float(ev.get("p", 0.0)),
++		"sign": sign}
++
++
++## O kolik je teď menší vlastní obava `s` ze stigmatu při rozhodování o terapii (TherapyHooks.ai_choice): po
++## povzbuzení blízkého člověka týden ENC_RELIEF, jinak 0. Při vypnutém tématu 0.
++static func encourage_relief(world, s) -> float:
++	var sc = seen_of(world)
++	if sc == null or s == null or _k(s) <= 0.0:
++		return 0.0
++	return SeenStruggle.ENC_RELIEF if String(sc.encouraged_by(String(s.sim_name), _now(world))) != "" else 0.0
++
++
+ # ------------------------------------------------------------------ HUD
+ 
+ const PRIVATE_TEXT := {
+@@ -292,6 +516,11 @@ static func private_lines(world, s) -> PackedStringArray:
+ 		bits.append(txt)
+ 	if not bits.is_empty():
+ 		out.append("Doma vidí, že mi není dobře: " + "; ".join(bits))
++	var eb := String(sc.encouraged_by(sn, now))
++	if eb != "":
++		var ey = BillsHooks._sim_by_name(world, eb)
++		if ey != null:
++			out.append("%s mi řekl%s, ať to zkusím probrat s někým odborným" % [String(ey.first_name()), String(ey.gendered("(a)"))])
+ 	if sc.mask_of(sn) >= SeenStruggle.MASK_STRAIN_AT:
+ 		out.append("Před ostatními hraju, že jsem v pohodě – stojí to sílu")
+ 	var noticed: Array = sc.noticed_by(sn)
+diff --git a/scripts/sim/sim_agent.gd b/scripts/sim/sim_agent.gd
+index 1f17c8e..5c795cd 100644
+--- a/scripts/sim/sim_agent.gd
++++ b/scripts/sim/sim_agent.gd
+@@ -2028,6 +2028,9 @@ func _start_social(partner: Node3D) -> void:
+ 	if bool(act.get("chapter_echo", false)):
+ 		_start_echo(partner, act)
+ 		return
++	if bool(act.get("seen_check", false)):
++		_start_seen_check(partner, act)
++		return
+ 	if bool(act.get("clinic_secret", false)):
+ 		_start_clinic_secret(partner, act)
+ 		return
+@@ -4083,6 +4086,51 @@ func _start_echo(partner: Node3D, act: Dictionary) -> void:
+ 	_begin_acting()
+ 
+ 
++## (c) „Jak se máš? Ale fakt.“ (SeenStruggleHooks.ask_start): hráčský dotaz / druhý dotaz po odbytí. Výsledek
++## rozhoduje autorita hned; veřejně jen povídání (popisek a repliky), co se ví o psychice, je v soukromých řádcích.
++func _start_seen_check(partner: Node3D, act: Dictionary) -> void:
++	var aid := String(act.get("id", ""))
++	var ev: Dictionary = world.seen_check_start(self, partner, aid) if world != null and world.has_method("seen_check_start") \
++		else {"outcome": "blocked", "block": "unknown"}
++	var outcome := String(ev.get("outcome", "blocked"))
++	if outcome == "blocked":
++		if by_player and world != null and world.has_method("seen_check_block_text"):
++			say(gendered(world.seen_check_block_text(String(ev.get("block", "")))))
++		act["label"] = "Chtěl(a) se zeptat, jak se má: ".replace("(a)", Grammar.past(grammar)) + partner.first_name()
++		act["duration"] = 5.0
++		act["effects"] = {}
++		current_action = act
++		target = null
++		_begin_acting()
++		return
++	say(String(ev.get("opener", "")), partner)
++	var opened := outcome == "opened"
++	act["label"] = ("Naslouchá: " if opened else "Ptá se, jak se má: ") + partner.first_name()
++	if outcome in ["fine", "noted"]:
++		act["duration"] = 8.0
++		act["effects"] = {"social": 4.0}
++	elif outcome == "brushed":
++		act["duration"] = 6.0
++		act["effects"] = {"social": 2.0}
++	var partner_act: Dictionary = act.duplicate(true)
++	partner_act["label"] = ("Mluví od srdce: " if opened else "Odpovídá: ") + first_name()
++	partner_act["effects"] = {"social": 8.0 if opened else 2.0}
++	partner.join_social(self, partner_act)
++	partner.say(String(ev.get("reply", "")), self)
++	if String(ev.get("extra", "")) != "":
++		say(String(ev["extra"]), partner)
++	_social_positive = outcome != "brushed"
++	partner._social_positive = outcome in ["opened", "fine", "noted"]
++	_detail_dirty = true
++	partner._detail_dirty = true
++	conversation.emit(self, partner, {"success": outcome != "brushed", "argued": false,
++		"outcome": "chat" if outcome != "brushed" else "awkward", "avg_mood": (mood.value + partner.mood.value) * 0.5,
++		"complaint": "", "deescalated": false, "p": float(ev.get("p", 0.0)), "seen_check": true})
++	current_action = act
++	social_partner = partner
++	_begin_acting()
++
++
+ ## (c) Tajemství z čekárny (ClinicSecretHooks): před posluchačem `partner` vynést, koho jsem potkal(a) na poliklinice.
+ ## Oběť (sok) i celé vyhodnocení určuje autorita (main.clinic_secret_start). Nahlas jen neutrální repliky a popisek
+ ## „Šušká si“ – nic o klinice. Hra to ničím neodměňuje.
+diff --git a/scripts/sim/therapy_hooks.gd b/scripts/sim/therapy_hooks.gd
+index 6958d42..758306d 100644
+--- a/scripts/sim/therapy_hooks.gd
++++ b/scripts/sim/therapy_hooks.gd
+@@ -21,6 +21,8 @@ const MedicationHooks := preload("res://scripts/sim/medication_hooks.gd")
+ const Medication := preload("res://scripts/sim/medication.gd")
+ ## Poliklinika (13. 12. 2026): krizové centrum (akce „crisis_center“ nese příznak „therapy“) a čekárna.
+ const ClinicHooks := preload("res://scripts/sim/clinic_hooks.gd")
++## Povzbuzení blízkého po otevřeném rozhovoru (SeenStruggle v2) týden mírně ubere vlastní obavu ze stigmatu.
++const SeenStruggleHooks := preload("res://scripts/sim/seen_struggle_hooks.gd")
+ 
+ const TICK := 10.0
+ ## Citlivost úzkosti po sezení klesá nejvýš na tento podíl výchozí (zranitelnost nezmizí).
+@@ -522,7 +524,7 @@ static func ai_choice(world, s) -> String:
+ 	if r.is_empty() and need < 0.45:
+ 		return ""
+ 	var inp := {"need": need, "barrier": float(s.mental.dep.barrier(0.6)), "funds": _funds(world),
+-		"stigma_fear": stigma_fear(s), "honesty": float(s.infidelity_profile("").get("honesty", 0.5)), "rng": s.rng}
++		"stigma_fear": maxf(stigma_fear(s) - SeenStruggleHooks.encourage_relief(world, s), 0.0), "honesty": float(s.infidelity_profile("").get("honesty", 0.5)), "rng": s.rng}
+ 	var id: String = t.ai_choice(n, inp, now)
+ 	if id != "" and command_block(world, s, id) != "":
+ 		return ""
+diff --git a/scripts/ui/hud.gd b/scripts/ui/hud.gd
+index 07fa45a..653ea51 100644
+--- a/scripts/ui/hud.gd
++++ b/scripts/ui/hud.gd
+@@ -764,6 +764,13 @@ func _rebuild_commands(sim) -> void:
+ 		if _cmd_allowed(ActionLibrary.get_action("comfort_panic"), gs) and other.display_action() == "Panická ataka":
+ 			_add_cmd("Jít uklidnit: " + other.sim_name, ["comfort_panic", String(other.name)])
+ 		_add_cmd("Omluvit se: " + other.sim_name, ["apologize", String(other.name)])
++		# „Jak se máš? Ale fakt.“: offline/host podle odstupu; „zeptat se znovu“ jen hned po odbytém dotazu. Klientovi
++		# v MP nabídne obojí a rozhodne server (výsledek dotazu klient nikdy nezná dopředu).
++		var sk_auth: bool = main.has_method("seen_check_block") and main._gossip_authority()
++		if not sk_auth or main.seen_check_block(sim, other, "check_in") in ["", "busy"]:
++			_add_cmd("Zeptat se, jak se má (doopravdy): " + other.sim_name, ["check_in", String(other.name)])
++		if not sk_auth or main.seen_check_block(sim, other, "ask_again") == "":
++			_add_cmd("Zeptat se znovu – nemusí to hrát: " + other.sim_name, ["ask_again", String(other.name)])
+ 		# Coming out: offline/host jen když je co říct (a ten druhý to neví); klientovi v MP rozhodne server.
+ 		if main.has_method("disclosure_command_block") and (not main._gossip_authority() \
+ 				or main.disclosure_command_block(sim, other, "come_out") in ["", "busy"]):
+diff --git a/tests/test_seen_struggle.gd b/tests/test_seen_struggle.gd
+index 7340d59..2050e6d 100644
+--- a/tests/test_seen_struggle.gd
++++ b/tests/test_seen_struggle.gd
+@@ -242,7 +242,7 @@ func _units_react_mask() -> void:
+ 	for i in SeenStruggle.MAX_PAIRS:
+ 		full.record("F%d" % i, "G", "avoid", T(1))
+ 		full.pairs["F%d|G" % i]["n"] = 0.0
+-	check(full.pairs.size() == SeenStruggle.MAX_PAIRS and full.observe("novy", "G", 1.0, 300.0) and full.pair("novy", "G").size() == 5,
++	check(full.pairs.size() == SeenStruggle.MAX_PAIRS and full.observe("novy", "G", 1.0, 300.0) and full.pair("novy", "G").size() == 9,
+ 		"plná tabulka vyprchaných dvojic uvolní místo pro nové všimnutí")
+ 	check(full.retain(["novy", "G"]) > 0 and full.pairs.size() == 1 and full.people.size() == 1, "retain: záznamy zmizelých postav pryč")
+ 	var long_name := "x".repeat(SeenStruggle.MAX_NAME + 1)
+@@ -264,7 +264,7 @@ func _units_snapshot() -> void:
+ 	check(SeenStruggle.validate_snapshot({}) and not e.from_dict({}) and e.pairs.is_empty(), "prázdný (starší save) = čistý stav")
+ 	var bads := []
+ 	var b1 := snap.duplicate(true)
+-	b1["v"] = 2
++	b1["v"] = 99
+ 	bads.append(b1)
+ 	var b2 := snap.duplicate(true)
+ 	b2["pairs"]["B|A"]["n"] = NAN
